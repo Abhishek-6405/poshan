@@ -1,0 +1,22 @@
+{
+  "name": "poshan",
+  "private": true,
+  "packageManager": "pnpm@12.6.0",
+  "scripts": {
+    "prepare": "pnpm --filter @poshan/shared build && pnpm --filter @poshan/api-client build",
+    "dev": "turbo run dev --filter=@poshan/web --filter=@poshan/api",
+    "build": "turbo run build --filter=@poshan/shared --filter=@poshan/api-client --filter=@poshan/web --filter=@poshan/api",
+    "lint": "turbo run lint --filter=@poshan/web --filter=@poshan/api",
+    "test": "turbo run test --filter=@poshan/api",
+    "dev:web": "pnpm --filter @poshan/web dev",
+    "dev:api": "pnpm --filter @poshan/api dev",
+    "typecheck": "turbo run typecheck --filter=@poshan/shared --filter=@poshan/api-client --filter=@poshan/web --filter=@poshan/api"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

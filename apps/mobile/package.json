@@ -1,0 +1,13 @@
+{
+  "name": "@poshan/mobile",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Expo app — Phase 3 stub",
+  "scripts": {
+    "dev": "echo \"Mobile is Phase 3 — not started yet\"",
+    "build": "echo \"Mobile is Phase 3 — not started yet\"",
+    "lint": "echo \"Mobile is Phase 3 — not started yet\"",
+    "test": "echo \"Mobile is Phase 3 — not started yet\"",
+    "typecheck": "echo \"Mobile is Phase 3 — not started yet\""
+  }
+}

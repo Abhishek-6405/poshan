@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+apps/web/dist/
+packages/*/dist/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+apps/api/.env
+apps/web/.env
+
+# IDE / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Logs & coverage
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+coverage/
+.nyc_output/
+
+# Prisma
+apps/api/prisma/*.db
+apps/api/prisma/*.db-journal
+
+# Test / temp
+tmp/
+temp/
+.cache/
+
+# Mobile (Phase 3)
+apps/mobile/.expo/
+apps/mobile/ios/
+apps/mobile/android/
+
+# Misc
+*.pem
+.vercel
+
+
