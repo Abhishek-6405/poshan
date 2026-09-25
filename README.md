@@ -32,9 +32,27 @@ pnpm install
 copy .env.example .env
 # macOS/Linux: cp .env.example .env
 
-# Build shared packages once
+# Build shared packages once (also runs via pnpm prepare)
 pnpm --filter @poshan/shared build
 pnpm --filter @poshan/api-client build
+```
+
+## Database
+
+Requires PostgreSQL with `DATABASE_URL` set in `.env`.
+
+```bash
+# Apply migrations
+pnpm db:migrate
+
+# Seed Indian foods + streak kinds + companion defaults (safe to re-run)
+pnpm db:seed
+
+# Browse data in Prisma Studio (http://localhost:5555)
+pnpm db:studio
+
+# Wipe DB and re-apply migrations + seed
+pnpm db:reset
 ```
 
 ## Run
@@ -61,4 +79,5 @@ Quick check: open http://localhost:3000/health — you should see
 
 ## Current step
 
-**Step B (setup)** — monorepo scaffold. Next: Step C (Prisma + seed).
+**Step C (database)** — Prisma schema, first migration (`pg_trgm`), and seed data.
+Next: Phase 1 auth module.

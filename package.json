@@ -10,9 +10,14 @@
     "test": "turbo run test --filter=@poshan/api",
     "dev:web": "pnpm --filter @poshan/web dev",
     "dev:api": "pnpm --filter @poshan/api dev",
-    "typecheck": "turbo run typecheck --filter=@poshan/shared --filter=@poshan/api-client --filter=@poshan/web --filter=@poshan/api"
+    "typecheck": "turbo run typecheck --filter=@poshan/shared --filter=@poshan/api-client --filter=@poshan/web --filter=@poshan/api",
+    "db:migrate": "dotenv -e .env -- pnpm --dir apps/api exec prisma migrate dev",
+    "db:seed": "dotenv -e .env -- pnpm --dir apps/api exec prisma db seed",
+    "db:studio": "dotenv -e .env -- pnpm --dir apps/api exec prisma studio",
+    "db:reset": "dotenv -e .env -- pnpm --dir apps/api exec prisma migrate reset --force"
   },
   "devDependencies": {
+    "dotenv-cli": "^11.0.0",
     "turbo": "^2.5.0",
     "typescript": "^5.8.2"
   },
