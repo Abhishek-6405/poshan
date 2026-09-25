@@ -1,23 +1,97 @@
-import { APP_NAME } from '@poshan/shared'
+import { useEffect, type ReactNode } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { LoginPage, SignupPage } from './features/auth/AuthPages.tsx'
+import { HomePage } from './features/home/HomePage.tsx'
+import { api, useAuthStore } from './lib/api.ts'
 import './App.css'
 
-function App() {
-  return (
-    <main className="mx-auto flex min-h-svh max-w-lg flex-col items-center justify-center gap-6 px-6 py-12 text-center">
-      <p className="text-sm font-medium tracking-wide text-amber-700 uppercase">
-        Step B · Setup
-      </p>
-      <h1 className="text-5xl font-semibold tracking-tight text-stone-900">
-        {APP_NAME}
-      </h1>
-      <p className="max-w-md text-lg text-stone-600">
-        Eat smarter without feeling like you&apos;re doing homework.
-      </p>
-      <p className="rounded-2xl bg-white/70 px-4 py-3 text-sm text-stone-500 shadow-sm">
-        Web app is ready. Next: database (Step C), then auth.
-      </p>
-    </main>
-  )
+function ProtectedRoute({ children }: { children: ReactNode }) {
+  const user = useAuthStore((s) => s.user)
+  const ready = useAuthStore((s) => s.ready)
+  if (!ready) {
+    return (
+      <main className="flex min-h-svh items-center justify-center text-stone-600">
+        Loading…
+      </main>
+    )
+  }
+  if (!user) {
+    return <Navigate to="/login" replace />
+  }
+  return children
 }
 
-export default App
+function PublicOnlyRoute({ children }: { children: ReactNode }) {
+  const user = useAuthStore((s) => s.user)
+  const ready = useAuthStore((s) => s.ready)
+  if (!ready) {
+    return (
+      <main className="flex min-h-svh items-center justify-center text-stone-600">
+        Loading…
+      </main>
+    )
+  }
+  if (user) {
+    return <Navigate to="/" replace />
+  }
+  return children
+}
+
+export default function App() {
+  const setSession = useAuthStore((s) => s.setSession)
+  const clearSession = useAuthStore((s) => s.clearSession)
+  const setReady = useAuthStore((s) => s.setReady)
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function restore() {
+      try {
+        const refreshed = await api.refresh()
+        if (cancelled) return
+        const me = await api.getMe()
+        if (cancelled) return
+        setSession(me.user, refreshed.accessToken)
+      } catch {
+        if (!cancelled) clearSession()
+      } finally {
+        if (!cancelled) setReady(true)
+      }
+    }
+
+    void restore()
+    return () => {
+      cancelled = true
+    }
+  }, [setSession, clearSession, setReady])
+
+  return (
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <ProtectedRoute>
+            <HomePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/login"
+        element={
+          <PublicOnlyRoute>
+            <LoginPage />
+          </PublicOnlyRoute>
+        }
+      />
+      <Route
+        path="/signup"
+        element={
+          <PublicOnlyRoute>
+            <SignupPage />
+          </PublicOnlyRoute>
+        }
+      />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}

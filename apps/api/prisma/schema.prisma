@@ -145,7 +145,7 @@ model User {
 model RefreshToken {
   id        String    @id @default(uuid())
   userId    String
-  tokenHash String
+  tokenHash String    @unique
   expiresAt DateTime
   revokedAt DateTime?
   createdAt DateTime  @default(now())
@@ -169,6 +169,21 @@ model UserProfile {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Phone OTP challenges (codes are stored hashed; expire after a short window).
+model OtpChallenge {
+  id          String    @id @default(uuid())
+  phoneE164   String
+  codeHash    String
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([phoneE164, createdAt])
 }
 
 model Goal {
@@ -261,6 +276,8 @@ model Food {
   @@unique([source, sourceRef])
   @@index([nameEn])
   @@index([source])
+  @@index([nameEn(ops: raw("gin_trgm_ops"))], type: Gin, map: "Food_nameEn_trgm_idx")
+  // Food_search_trgm_idx is an expression trigram index kept in the SQL migration.
 }
 
 model FoodNutrient {

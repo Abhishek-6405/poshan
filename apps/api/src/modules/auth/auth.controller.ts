@@ -1,0 +1,169 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Post,
+  Req,
+  Res,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Request, Response } from 'express';
+import {
+  GoogleLoginRequestSchema,
+  LoginRequestSchema,
+  OtpRequestSchema,
+  OtpVerifyRequestSchema,
+  RegisterRequestSchema,
+  type AuthTokensResponse,
+  type GoogleLoginRequest,
+  type LoginRequest,
+  type OtpRequest,
+  type OtpVerifyRequest,
+  type RegisterRequest,
+} from '@poshan/shared';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { AuthService } from './auth.service';
+import {
+  CurrentUser,
+  type AuthRequestUser,
+} from './decorators/current-user.decorator';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+
+@Controller()
+export class AuthController {
+  constructor(private readonly authService: AuthService) {}
+
+  @Post('auth/register')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  async register(
+    @Body(new ZodValidationPipe(RegisterRequestSchema)) body: RegisterRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.register(body);
+    this.setRefreshCookie(res, result.refreshToken!);
+    return this.publicAuthPayload(result);
+  }
+
+  @Post('auth/login')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async login(
+    @Body(new ZodValidationPipe(LoginRequestSchema)) body: LoginRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.login(body);
+    this.setRefreshCookie(res, result.refreshToken!);
+    return this.publicAuthPayload(result);
+  }
+
+  @Post('auth/google')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async google(
+    @Body(new ZodValidationPipe(GoogleLoginRequestSchema))
+    body: GoogleLoginRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.loginWithGoogle(body);
+    this.setRefreshCookie(res, result.refreshToken!);
+    return this.publicAuthPayload(result);
+  }
+
+  @Post('auth/otp/request')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  requestOtp(
+    @Body(new ZodValidationPipe(OtpRequestSchema)) body: OtpRequest,
+  ) {
+    return this.authService.requestOtp(body);
+  }
+
+  @Post('auth/otp/verify')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async verifyOtp(
+    @Body(new ZodValidationPipe(OtpVerifyRequestSchema)) body: OtpVerifyRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.verifyOtp(body);
+    this.setRefreshCookie(res, result.refreshToken!);
+    return this.publicAuthPayload(result);
+  }
+
+  @Post('auth/refresh')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const fromCookie = (
+      req.cookies as Record<string, string> | undefined
+    )?.[this.authService.refreshCookieName];
+    const fromBody =
+      typeof req.body?.refreshToken === 'string'
+        ? req.body.refreshToken
+        : undefined;
+    const raw = fromCookie ?? fromBody;
+    if (!raw) {
+      throw new UnauthorizedException('Missing refresh token');
+    }
+
+    const result = await this.authService.refresh(raw);
+    this.setRefreshCookie(res, result.refreshToken!);
+    return this.publicAuthPayload(result);
+  }
+
+  @Post('auth/logout')
+  @HttpCode(200)
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const fromCookie = (
+      req.cookies as Record<string, string> | undefined
+    )?.[this.authService.refreshCookieName];
+    const fromBody =
+      typeof req.body?.refreshToken === 'string'
+        ? req.body.refreshToken
+        : undefined;
+    await this.authService.logout(fromCookie ?? fromBody);
+    this.clearRefreshCookie(res);
+    return { ok: true };
+  }
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  me(@CurrentUser() user: AuthRequestUser) {
+    return this.authService.getMe(user.userId);
+  }
+
+  private publicAuthPayload(result: AuthTokensResponse) {
+    // Refresh token is delivered via httpOnly cookie for the web app.
+    return {
+      user: result.user,
+      accessToken: result.accessToken,
+    };
+  }
+
+  private setRefreshCookie(res: Response, refreshToken: string): void {
+    const isProd = process.env.NODE_ENV === 'production';
+    res.cookie(this.authService.refreshCookieName, refreshToken, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: isProd ? 'strict' : 'lax',
+      path: '/',
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+  }
+
+  private clearRefreshCookie(res: Response): void {
+    res.clearCookie(this.authService.refreshCookieName, {
+      httpOnly: true,
+      path: '/',
+    });
+  }
+}

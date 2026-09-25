@@ -45,6 +45,9 @@ Requires PostgreSQL with `DATABASE_URL` set in `.env`.
 # Apply migrations
 pnpm db:migrate
 
+# Show SQL difference: live DB vs schema.prisma (read-only, safe)
+pnpm db:diff
+
 # Seed Indian foods + streak kinds + companion defaults (safe to re-run)
 pnpm db:seed
 
@@ -54,6 +57,12 @@ pnpm db:studio
 # Wipe DB and re-apply migrations + seed
 pnpm db:reset
 ```
+
+## Auth (Phase 1)
+
+Email signup/login is live. Refresh tokens are stored hashed in the DB and sent
+to the browser as an httpOnly cookie. Google login needs `GOOGLE_CLIENT_ID` in
+`.env`. Phone OTP uses a terminal stub in development (code printed in the API log).
 
 ## Run
 
@@ -79,5 +88,6 @@ Quick check: open http://localhost:3000/health — you should see
 
 ## Current step
 
-**Step C (database)** — Prisma schema, first migration (`pg_trgm`), and seed data.
-Next: Phase 1 auth module.
+**Phase 1 · Module 1 (Authentication)** — email signup/login, JWT + refresh
+cookies, Google + OTP stubs, protected `/me`.
+Next: Onboarding flow and user profile / goals.
