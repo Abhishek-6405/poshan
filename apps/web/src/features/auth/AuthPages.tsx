@@ -22,7 +22,7 @@ export function SignupPage() {
         displayName: displayName.trim() || undefined,
       })
       setSession(result.user, result.accessToken)
-      navigate('/', { replace: true })
+      navigate('/onboarding', { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Signup failed')
     } finally {

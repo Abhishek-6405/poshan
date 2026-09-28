@@ -4,12 +4,16 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './modules/auth/auth.module';
+import { OnboardingModule } from './modules/onboarding/onboarding.module';
+import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
   imports: [
     PrismaModule,
     AuthModule,
+    UsersModule,
+    OnboardingModule,
     ThrottlerModule.forRoot([
       {
         // Global soft limit; auth routes set tighter @Throttle overrides.

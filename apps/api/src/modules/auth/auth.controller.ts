@@ -25,6 +25,7 @@ import {
   type RegisterRequest,
 } from '@poshan/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { UsersService } from '../users/users.service';
 import { AuthService } from './auth.service';
 import {
   CurrentUser,
@@ -34,7 +35,10 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 @Controller()
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly usersService: UsersService,
+  ) {}
 
   @Post('auth/register')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
@@ -137,8 +141,10 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
-  me(@CurrentUser() user: AuthRequestUser) {
-    return this.authService.getMe(user.userId);
+  async me(@CurrentUser() user: AuthRequestUser) {
+    const base = await this.authService.getMe(user.userId);
+    const details = await this.usersService.getMeDetails(user.userId);
+    return { ...base, ...details };
   }
 
   private publicAuthPayload(result: AuthTokensResponse) {

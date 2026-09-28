@@ -6,9 +6,10 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { OTP_PROVIDER } from './otp/otp-provider.interface';
 import { StubOtpProvider } from './otp/stub-otp.provider';
 import { Msg91OtpProvider } from './otp/msg91-otp.provider';
+import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [JwtModule.register({})],
+  imports: [JwtModule.register({}), UsersModule],
   controllers: [AuthController],
   providers: [
     AuthService,

@@ -113,6 +113,7 @@ model User {
   gentleMode       Boolean   @default(false)
   doctorSupervised Boolean   @default(false)
   consentHealthAt  DateTime?
+  onboardingCompletedAt DateTime?
   deletedAt        DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt

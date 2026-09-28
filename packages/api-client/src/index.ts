@@ -5,18 +5,32 @@
 import {
   APP_NAME,
   AuthTokensResponseSchema,
+  CreateGoalResponseSchema,
+  GoalsListResponseSchema,
   HealthResponseSchema,
   MeResponseSchema,
+  OnboardingCompleteResponseSchema,
   OtpRequestResponseSchema,
+  UpdateProfileResponseSchema,
+  UpdateSettingsResponseSchema,
   type AuthTokensResponse,
+  type CreateGoalRequest,
+  type CreateGoalResponse,
+  type GoalsListResponse,
   type GoogleLoginRequest,
   type HealthResponse,
   type LoginRequest,
   type MeResponse,
+  type OnboardingCompleteRequest,
+  type OnboardingCompleteResponse,
   type OtpRequest,
   type OtpRequestResponse,
   type OtpVerifyRequest,
   type RegisterRequest,
+  type UpdateProfileRequest,
+  type UpdateProfileResponse,
+  type UpdateSettingsRequest,
+  type UpdateSettingsResponse,
 } from "@poshan/shared";
 
 export type ApiClientOptions = {
@@ -132,6 +146,37 @@ export class PoshanApiClient {
   async getMe(): Promise<MeResponse> {
     const res = await this.request("/me", { method: "GET", auth: true });
     return MeResponseSchema.parse(await res.json());
+  }
+
+  async completeOnboarding(
+    body: OnboardingCompleteRequest,
+  ): Promise<OnboardingCompleteResponse> {
+    const res = await this.request("/onboarding/complete", {
+      method: "POST",
+      body,
+      auth: true,
+    });
+    return OnboardingCompleteResponseSchema.parse(await res.json());
+  }
+
+  async updateProfile(body: UpdateProfileRequest): Promise<UpdateProfileResponse> {
+    const res = await this.request("/me/profile", { method: "PATCH", body, auth: true });
+    return UpdateProfileResponseSchema.parse(await res.json());
+  }
+
+  async updateSettings(body: UpdateSettingsRequest): Promise<UpdateSettingsResponse> {
+    const res = await this.request("/me/settings", { method: "PATCH", body, auth: true });
+    return UpdateSettingsResponseSchema.parse(await res.json());
+  }
+
+  async createGoal(body: CreateGoalRequest): Promise<CreateGoalResponse> {
+    const res = await this.request("/me/goals", { method: "POST", body, auth: true });
+    return CreateGoalResponseSchema.parse(await res.json());
+  }
+
+  async listGoals(): Promise<GoalsListResponse> {
+    const res = await this.request("/me/goals", { method: "GET", auth: true });
+    return GoalsListResponseSchema.parse(await res.json());
   }
 
   private async request(

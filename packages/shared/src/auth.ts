@@ -3,6 +3,13 @@
  */
 
 import { z } from "zod";
+import {
+  CompanionSchema,
+  GoalSchema,
+  MacroTargetSchema,
+  ProfileSchema,
+  SettingsSchema,
+} from "./profile";
 
 export const PASSWORD_MIN_LENGTH = 8 as const;
 
@@ -74,6 +81,14 @@ export type AuthTokensResponse = z.infer<typeof AuthTokensResponseSchema>;
 
 export const MeResponseSchema = z.object({
   user: AuthUserSchema,
+  profile: ProfileSchema.nullable(),
+  settings: SettingsSchema,
+  onboardingCompleted: z.boolean(),
+  consentHealthAt: z.string().nullable(),
+  activeGoal: GoalSchema.nullable(),
+  currentTarget: MacroTargetSchema.nullable(),
+  latestWeightKg: z.number().nullable(),
+  companion: CompanionSchema.nullable(),
 });
 export type MeResponse = z.infer<typeof MeResponseSchema>;
 

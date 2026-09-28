@@ -26,3 +26,41 @@ body {
 #root {
   min-height: 100svh;
 }
+
+/* Companion micro-animations */
+@keyframes poshan-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes poshan-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+@keyframes poshan-fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.poshan-bob {
+  animation: poshan-bob 3s ease-in-out infinite;
+}
+
+.poshan-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: poshan-blink 4s infinite;
+}
+
+.poshan-fade-in {
+  animation: poshan-fade-in 0.35s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poshan-bob,
+  .poshan-blink,
+  .poshan-fade-in {
+    animation: none;
+  }
+}

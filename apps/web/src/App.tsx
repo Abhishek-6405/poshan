@@ -1,8 +1,10 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { LoginPage, SignupPage } from './features/auth/AuthPages.tsx'
 import { HomePage } from './features/home/HomePage.tsx'
-import { api, useAuthStore } from './lib/api.ts'
+import { OnboardingPage } from './features/onboarding/OnboardingPage.tsx'
+import { ProfilePage } from './features/profile/ProfilePage.tsx'
+import { api, loadMe, useAuthStore } from './lib/api.ts'
 import './App.css'
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
@@ -37,10 +39,52 @@ function PublicOnlyRoute({ children }: { children: ReactNode }) {
   return children
 }
 
+/** Loads /me and sends users to onboarding (or away from it) based on their status. */
+function OnboardingGate({
+  requireOnboarded,
+  children,
+}: {
+  requireOnboarded: boolean
+  children: ReactNode
+}) {
+  const me = useAuthStore((s) => s.me)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (me) return
+    loadMe().catch((err: unknown) => {
+      setError(err instanceof Error ? err.message : 'Could not load your profile')
+    })
+  }, [me])
+
+  if (error) {
+    return (
+      <main className="flex min-h-svh items-center justify-center px-4 text-center text-red-700">
+        {error}
+      </main>
+    )
+  }
+  if (!me) {
+    return (
+      <main className="flex min-h-svh items-center justify-center text-stone-600">
+        Loading…
+      </main>
+    )
+  }
+  if (requireOnboarded && !me.onboardingCompleted) {
+    return <Navigate to="/onboarding" replace />
+  }
+  if (!requireOnboarded && me.onboardingCompleted) {
+    return <Navigate to="/" replace />
+  }
+  return children
+}
+
 export default function App() {
   const setSession = useAuthStore((s) => s.setSession)
   const clearSession = useAuthStore((s) => s.clearSession)
   const setReady = useAuthStore((s) => s.setReady)
+  const setMe = useAuthStore((s) => s.setMe)
 
   useEffect(() => {
     let cancelled = false
@@ -52,6 +96,7 @@ export default function App() {
         const me = await api.getMe()
         if (cancelled) return
         setSession(me.user, refreshed.accessToken)
+        setMe(me)
       } catch {
         if (!cancelled) clearSession()
       } finally {
@@ -63,7 +108,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [setSession, clearSession, setReady])
+  }, [setSession, clearSession, setReady, setMe])
 
   return (
     <Routes>
@@ -71,7 +116,29 @@ export default function App() {
         path="/"
         element={
           <ProtectedRoute>
-            <HomePage />
+            <OnboardingGate requireOnboarded>
+              <HomePage />
+            </OnboardingGate>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/onboarding"
+        element={
+          <ProtectedRoute>
+            <OnboardingGate requireOnboarded={false}>
+              <OnboardingPage />
+            </OnboardingGate>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <OnboardingGate requireOnboarded>
+              <ProfilePage />
+            </OnboardingGate>
           </ProtectedRoute>
         }
       />

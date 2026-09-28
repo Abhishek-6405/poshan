@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { AuthUser } from '@poshan/shared'
+import type { AuthUser, MeResponse } from '@poshan/shared'
 import { createApiClient } from '@poshan/api-client'
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
@@ -8,18 +8,23 @@ type AuthState = {
   user: AuthUser | null
   accessToken: string | null
   ready: boolean
+  /** Full /me payload (profile, goal, targets); loaded lazily after login. */
+  me: MeResponse | null
   setSession: (user: AuthUser, accessToken: string) => void
   clearSession: () => void
   setReady: (ready: boolean) => void
+  setMe: (me: MeResponse | null) => void
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   accessToken: null,
   ready: false,
+  me: null,
   setSession: (user, accessToken) => set({ user, accessToken }),
-  clearSession: () => set({ user: null, accessToken: null }),
+  clearSession: () => set({ user: null, accessToken: null, me: null }),
   setReady: (ready) => set({ ready }),
+  setMe: (me) => set(me ? { me, user: me.user } : { me }),
 }))
 
 export const api = createApiClient({
@@ -33,3 +38,10 @@ export const api = createApiClient({
     useAuthStore.setState({ accessToken: token })
   },
 })
+
+/** Fetches /me and caches it in the store. */
+export async function loadMe(): Promise<MeResponse> {
+  const me = await api.getMe()
+  useAuthStore.getState().setMe(me)
+  return me
+}

@@ -1,0 +1,625 @@
+import { useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  DateOfBirthSchema,
+  DisplayNameSchema,
+  HeightCmSchema,
+  OnboardingCompleteRequestSchema,
+  WeightKgSchema,
+  ageFromDateOfBirth,
+  checkGoalAllowed,
+  parseDateOfBirth,
+  type ActivityLevel,
+  type DietType,
+  type GoalType,
+  type Language,
+  type OnboardingCompleteResponse,
+  type Sex,
+} from '@poshan/shared'
+import { Companion } from '../../components/Companion.tsx'
+import { api, loadMe, useAuthStore } from '../../lib/api.ts'
+import {
+  ACTIVITY_OPTIONS,
+  DIET_OPTIONS,
+  GENTLE_HABITS,
+  GOAL_OPTIONS,
+  LANGUAGE_OPTIONS,
+  MEDICAL_DISCLAIMER,
+  SEX_OPTIONS,
+} from '../../lib/labels.ts'
+
+const STEPS = [
+  'name',
+  'consent',
+  'dob',
+  'sex',
+  'height',
+  'weight',
+  'activity',
+  'diet',
+  'goal',
+  'language',
+  'gentle',
+] as const
+type StepId = (typeof STEPS)[number]
+
+type Answers = {
+  displayName: string
+  consentHealth: boolean
+  dateOfBirth: string
+  sex: Sex | null
+  heightUnit: 'cm' | 'ft'
+  heightCm: string
+  heightFt: string
+  heightIn: string
+  weightKg: string
+  activityLevel: ActivityLevel | null
+  dietType: DietType | null
+  goalType: GoalType | null
+  language: Language
+  gentleMode: boolean | null
+}
+
+function heightInCm(a: Answers): number {
+  if (a.heightUnit === 'cm') return Number(a.heightCm)
+  const totalInches = Number(a.heightFt || 0) * 12 + Number(a.heightIn || 0)
+  return Math.round(totalInches * 2.54 * 10) / 10
+}
+
+function ageOf(dateOfBirth: string): number | null {
+  return parseDateOfBirth(dateOfBirth) ? ageFromDateOfBirth(dateOfBirth) : null
+}
+
+function firstIssue(result: { success: boolean; error?: { issues: { message: string }[] } }) {
+  return result.success ? null : (result.error?.issues[0]?.message ?? 'Please check this answer')
+}
+
+function validateStep(step: StepId, a: Answers): string | null {
+  switch (step) {
+    case 'name':
+      return firstIssue(DisplayNameSchema.safeParse(a.displayName))
+    case 'consent':
+      return a.consentHealth ? null : 'Please agree so we can save your details safely.'
+    case 'dob':
+      return firstIssue(DateOfBirthSchema.safeParse(a.dateOfBirth))
+    case 'sex':
+      return a.sex ? null : 'Please pick one option.'
+    case 'height':
+      return firstIssue(HeightCmSchema.safeParse(heightInCm(a)))
+    case 'weight':
+      return firstIssue(WeightKgSchema.safeParse(Number(a.weightKg)))
+    case 'activity':
+      return a.activityLevel ? null : 'Please pick one option.'
+    case 'diet':
+      return a.dietType ? null : 'Please pick one option.'
+    case 'goal': {
+      if (!a.goalType) return 'Please pick a goal.'
+      const check = checkGoalAllowed(a.goalType, a.dateOfBirth)
+      return 'reason' in check ? check.reason : null
+    }
+    case 'language':
+      return null
+    case 'gentle':
+      return a.gentleMode === null ? 'Please choose yes or no.' : null
+  }
+}
+
+export function OnboardingPage() {
+  const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const [stepIndex, setStepIndex] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [result, setResult] = useState<OnboardingCompleteResponse | null>(null)
+  const [answers, setAnswers] = useState<Answers>({
+    displayName: user?.displayName && !user.displayName.startsWith('+') ? user.displayName : '',
+    consentHealth: false,
+    dateOfBirth: '',
+    sex: null,
+    heightUnit: 'cm',
+    heightCm: '',
+    heightFt: '',
+    heightIn: '',
+    weightKg: '',
+    activityLevel: null,
+    dietType: null,
+    goalType: null,
+    language: 'EN',
+    gentleMode: null,
+  })
+
+  const step = STEPS[stepIndex] ?? 'name'
+  const firstName = answers.displayName.trim().split(/\s+/)[0] || 'friend'
+  const age = ageOf(answers.dateOfBirth)
+
+  function update<K extends keyof Answers>(key: K, value: Answers[K]) {
+    setAnswers((prev) => ({ ...prev, [key]: value }))
+    setError(null)
+  }
+
+  function onBack() {
+    setError(null)
+    setStepIndex((i) => Math.max(0, i - 1))
+  }
+
+  async function onNext() {
+    const problem = validateStep(step, answers)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    if (stepIndex < STEPS.length - 1) {
+      setStepIndex((i) => i + 1)
+      return
+    }
+    await submit()
+  }
+
+  async function submit() {
+    const parsed = OnboardingCompleteRequestSchema.safeParse({
+      consentHealth: answers.consentHealth,
+      displayName: answers.displayName,
+      dateOfBirth: answers.dateOfBirth,
+      sex: answers.sex,
+      heightCm: heightInCm(answers),
+      weightKg: Number(answers.weightKg),
+      activityLevel: answers.activityLevel,
+      dietType: answers.dietType,
+      goalType: answers.goalType,
+      language: answers.language,
+      gentleMode: answers.gentleMode,
+    })
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Please check your answers')
+      return
+    }
+
+    setSubmitting(true)
+    setError(null)
+    try {
+      setResult(await api.completeOnboarding(parsed.data))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not save your answers'
+      if (message.toLowerCase().includes('already complete')) {
+        await loadMe()
+        navigate('/', { replace: true })
+        return
+      }
+      setError(message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function goHome() {
+    try {
+      await loadMe()
+    } finally {
+      navigate('/', { replace: true })
+    }
+  }
+
+  if (result) {
+    return <PlanReady result={result} name={firstName} onContinue={goHome} />
+  }
+
+  const messages: Record<StepId, string> = {
+    name: "Hi, I'm Mango! I'll help you eat smarter without the homework. What should I call you?",
+    consent: 'Before we talk about you, a quick promise about your data.',
+    dob: `Lovely to meet you, ${firstName}! When is your birthday? Your age helps me keep your plan safe.`,
+    sex: 'This helps me estimate how much energy your body uses.',
+    height: 'How tall are you?',
+    weight: "And your weight today? No judgement — it's just a starting point.",
+    activity: 'How active is a normal week for you?',
+    diet: 'What do you usually eat?',
+    goal: 'What would you like to work towards?',
+    language: 'Which language feels most comfortable?',
+    gentle: 'Some people prefer not to see calorie numbers. Would you like gentle mode?',
+  }
+
+  return (
+    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col px-4 py-6">
+      <header className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onBack}
+          disabled={stepIndex === 0}
+          className="min-h-11 rounded-2xl px-3 text-sm font-semibold text-stone-700 transition hover:bg-white/70 disabled:invisible"
+        >
+          ← Back
+        </button>
+        <ol className="flex gap-1.5" aria-label={`Step ${stepIndex + 1} of ${STEPS.length}`}>
+          {STEPS.map((id, i) => (
+            <li
+              key={id}
+              className={`h-2 rounded-full transition-all ${
+                i === stepIndex ? 'w-5 bg-amber-500' : i < stepIndex ? 'w-2 bg-amber-300' : 'w-2 bg-stone-200'
+              }`}
+            />
+          ))}
+        </ol>
+        <span className="w-16" aria-hidden />
+      </header>
+
+      <section key={step} className="poshan-fade-in mt-8 flex flex-1 flex-col">
+        <Companion message={messages[step]} mood={step === 'consent' ? 'thinking' : 'happy'} />
+
+        <div className="mt-6 flex flex-col gap-3">
+          {step === 'name' ? (
+            <TextInput
+              label="Your name"
+              value={answers.displayName}
+              onChange={(v) => update('displayName', v)}
+              autoComplete="given-name"
+              onEnter={onNext}
+            />
+          ) : null}
+
+          {step === 'consent' ? (
+            <ConsentCard
+              checked={answers.consentHealth}
+              onChange={(v) => update('consentHealth', v)}
+            />
+          ) : null}
+
+          {step === 'dob' ? (
+            <TextInput
+              label="Date of birth"
+              type="date"
+              value={answers.dateOfBirth}
+              onChange={(v) => update('dateOfBirth', v)}
+              max={new Date().toISOString().slice(0, 10)}
+              onEnter={onNext}
+            />
+          ) : null}
+
+          {step === 'sex' ? (
+            <ChoiceList options={SEX_OPTIONS} value={answers.sex} onSelect={(v) => update('sex', v)} />
+          ) : null}
+
+          {step === 'height' ? (
+            <HeightInput answers={answers} update={update} onEnter={onNext} />
+          ) : null}
+
+          {step === 'weight' ? (
+            <TextInput
+              label="Weight (kg)"
+              type="number"
+              inputMode="decimal"
+              value={answers.weightKg}
+              onChange={(v) => update('weightKg', v)}
+              onEnter={onNext}
+            />
+          ) : null}
+
+          {step === 'activity' ? (
+            <ChoiceList
+              options={ACTIVITY_OPTIONS}
+              value={answers.activityLevel}
+              onSelect={(v) => update('activityLevel', v)}
+            />
+          ) : null}
+
+          {step === 'diet' ? (
+            <ChoiceList options={DIET_OPTIONS} value={answers.dietType} onSelect={(v) => update('dietType', v)} />
+          ) : null}
+
+          {step === 'goal' ? (
+            <>
+              <ChoiceList
+                options={GOAL_OPTIONS.map((o) =>
+                  o.value === 'FAT_LOSS' && age !== null && age < 18
+                    ? { ...o, disabled: true, hint: 'Available from age 18' }
+                    : o,
+                )}
+                value={answers.goalType}
+                onSelect={(v) => update('goalType', v)}
+              />
+              {age !== null && age < 18 ? (
+                <p className="text-sm text-stone-600">
+                  While you are still growing, we focus on healthy habits instead of weight loss.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+
+          {step === 'language' ? (
+            <>
+              <ChoiceList
+                options={LANGUAGE_OPTIONS}
+                value={answers.language}
+                onSelect={(v) => update('language', v)}
+              />
+              <p className="text-sm text-stone-500">Full Hindi and Marathi screens are coming soon.</p>
+            </>
+          ) : null}
+
+          {step === 'gentle' ? (
+            <ChoiceList
+              options={[
+                { value: 'yes', label: 'Yes, hide the numbers', hint: 'Focus on habits and food variety' },
+                { value: 'no', label: 'No, show me the numbers', hint: 'Calories and macros' },
+              ]}
+              value={answers.gentleMode === null ? null : answers.gentleMode ? 'yes' : 'no'}
+              onSelect={(v) => update('gentleMode', v === 'yes')}
+            />
+          ) : null}
+        </div>
+
+        {error ? (
+          <p className="mt-4 text-sm text-red-700" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="mt-auto pt-8">
+          <button
+            type="button"
+            onClick={() => void onNext()}
+            disabled={submitting}
+            className="min-h-12 w-full rounded-2xl bg-amber-600 px-4 py-3 text-base font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
+          >
+            {submitting ? 'Making your plan…' : stepIndex === STEPS.length - 1 ? 'Make my plan' : 'Next'}
+          </button>
+        </div>
+      </section>
+    </main>
+  )
+}
+
+function PlanReady({
+  result,
+  name,
+  onContinue,
+}: {
+  result: OnboardingCompleteResponse
+  name: string
+  onContinue: () => void
+}) {
+  const gentle = result.settings.gentleMode
+  const t = result.macroTarget
+  return (
+    <main className="poshan-fade-in mx-auto flex min-h-svh w-full max-w-md flex-col px-4 py-10">
+      <Companion mood="excited" message={`Your plan is ready, ${name}!`} />
+      <div className="mt-6 rounded-3xl bg-white/85 p-6 shadow-sm ring-1 ring-amber-100">
+        {gentle ? (
+          <>
+            <h1 className="text-2xl font-semibold text-stone-900">Your habits to start with</h1>
+            <HabitList />
+          </>
+        ) : (
+          <>
+            <h1 className="text-2xl font-semibold text-stone-900">Your first daily targets</h1>
+            <TargetGrid calories={t.caloriesKcal} protein={t.proteinG} carbs={t.carbsG} fat={t.fatG} />
+            <p className="mt-4 text-sm text-stone-600">{result.plan.explanation}</p>
+          </>
+        )}
+      </div>
+      <p className="mt-4 text-xs text-stone-500">{MEDICAL_DISCLAIMER}</p>
+      <button
+        type="button"
+        onClick={onContinue}
+        className="mt-auto min-h-12 w-full rounded-2xl bg-amber-600 px-4 py-3 text-base font-semibold text-white transition hover:bg-amber-700"
+      >
+        Go to Home
+      </button>
+    </main>
+  )
+}
+
+export function TargetGrid({
+  calories,
+  protein,
+  carbs,
+  fat,
+}: {
+  calories: number
+  protein: number
+  carbs: number
+  fat: number
+}) {
+  const items = [
+    { label: 'Calories', value: `${calories.toLocaleString('en-IN')} kcal`, tone: 'bg-amber-100 text-amber-900' },
+    { label: 'Protein', value: `${protein} g`, tone: 'bg-emerald-100 text-emerald-900' },
+    { label: 'Carbs', value: `${carbs} g`, tone: 'bg-yellow-100 text-yellow-900' },
+    { label: 'Fat', value: `${fat} g`, tone: 'bg-orange-100 text-orange-900' },
+  ]
+  return (
+    <dl className="mt-4 grid grid-cols-2 gap-3">
+      {items.map((item) => (
+        <div key={item.label} className={`rounded-2xl p-4 ${item.tone}`}>
+          <dt className="text-sm font-medium opacity-80">{item.label}</dt>
+          <dd className="mt-1 text-xl font-semibold">{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export function HabitList() {
+  return (
+    <ul className="mt-4 flex flex-col gap-2">
+      {GENTLE_HABITS.map((habit) => (
+        <li key={habit} className="rounded-2xl bg-emerald-50 px-4 py-3 text-stone-800">
+          {habit}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ConsentCard({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="rounded-3xl bg-white/85 p-5 text-stone-700 shadow-sm ring-1 ring-amber-100">
+      <h2 className="text-lg font-semibold text-stone-900">Your health data, in simple words</h2>
+      <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm">
+        <li>
+          <strong>What we store:</strong> your date of birth, sex, height, weight, activity level,
+          diet type and goal.
+        </li>
+        <li>
+          <strong>Why:</strong> to work out safe calorie and protein targets for you.
+        </li>
+        <li>
+          <strong>Who sees it:</strong> only you. We never share your weight or body data with
+          friends or advertisers.
+        </li>
+        <li>Download and delete options are coming to your Profile.</li>
+      </ul>
+      <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3">
+        <input
+          type="checkbox"
+          className="size-5 accent-amber-600"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span className="text-sm font-medium text-stone-900">
+          I agree to Poshan storing my health data for these reasons.
+        </span>
+      </label>
+    </div>
+  )
+}
+
+function HeightInput({
+  answers,
+  update,
+  onEnter,
+}: {
+  answers: Answers
+  update: <K extends keyof Answers>(key: K, value: Answers[K]) => void
+  onEnter: () => void
+}) {
+  return (
+    <>
+      <div className="flex gap-2" role="group" aria-label="Height unit">
+        {(['cm', 'ft'] as const).map((unit) => (
+          <button
+            key={unit}
+            type="button"
+            onClick={() => update('heightUnit', unit)}
+            aria-pressed={answers.heightUnit === unit}
+            className={`min-h-11 flex-1 rounded-2xl px-4 text-sm font-semibold ring-1 transition ${
+              answers.heightUnit === unit
+                ? 'bg-amber-500 text-white ring-amber-500'
+                : 'bg-white text-stone-700 ring-stone-200'
+            }`}
+          >
+            {unit === 'cm' ? 'Centimetres' : 'Feet & inches'}
+          </button>
+        ))}
+      </div>
+      {answers.heightUnit === 'cm' ? (
+        <TextInput
+          label="Height (cm)"
+          type="number"
+          inputMode="decimal"
+          value={answers.heightCm}
+          onChange={(v) => update('heightCm', v)}
+          onEnter={onEnter}
+        />
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          <TextInput
+            label="Feet"
+            type="number"
+            inputMode="numeric"
+            value={answers.heightFt}
+            onChange={(v) => update('heightFt', v)}
+            onEnter={onEnter}
+          />
+          <TextInput
+            label="Inches"
+            type="number"
+            inputMode="numeric"
+            value={answers.heightIn}
+            onChange={(v) => update('heightIn', v)}
+            onEnter={onEnter}
+          />
+        </div>
+      )}
+    </>
+  )
+}
+
+export function ChoiceList<T extends string>({
+  options,
+  value,
+  onSelect,
+}: {
+  options: { value: T; label: string; hint?: string; disabled?: boolean }[]
+  value: T | null
+  onSelect: (value: T) => void
+}) {
+  return (
+    <div className="flex flex-col gap-2" role="radiogroup">
+      {options.map((option) => {
+        const selected = option.value === value
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            disabled={option.disabled}
+            onClick={() => onSelect(option.value)}
+            className={`min-h-12 rounded-2xl px-4 py-3 text-left ring-1 transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              selected
+                ? 'bg-amber-500 text-white ring-amber-500'
+                : 'bg-white text-stone-800 ring-stone-200 hover:ring-amber-300'
+            }`}
+          >
+            <span className="block font-semibold">{option.label}</span>
+            {option.hint ? (
+              <span className={`block text-sm ${selected ? 'text-amber-50' : 'text-stone-500'}`}>
+                {option.hint}
+              </span>
+            ) : null}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function TextInput({
+  label,
+  value,
+  onChange,
+  type = 'text',
+  inputMode,
+  autoComplete,
+  max,
+  onEnter,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  type?: string
+  inputMode?: 'text' | 'decimal' | 'numeric'
+  autoComplete?: string
+  max?: string
+  onEnter?: () => void
+}): ReactNode {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium text-stone-700">{label}</span>
+      <input
+        className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-lg text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+        type={type}
+        inputMode={inputMode}
+        autoComplete={autoComplete}
+        max={max}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && onEnter) {
+            e.preventDefault()
+            onEnter()
+          }
+        }}
+        autoFocus
+      />
+    </label>
+  )
+}
