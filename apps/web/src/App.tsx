@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { LoginPage, SignupPage } from './features/auth/AuthPages.tsx'
+import { FoodSearchPage } from './features/foods/FoodSearchPage.tsx'
 import { HomePage } from './features/home/HomePage.tsx'
 import { OnboardingPage } from './features/onboarding/OnboardingPage.tsx'
 import { ProfilePage } from './features/profile/ProfilePage.tsx'
@@ -138,6 +139,16 @@ export default function App() {
           <ProtectedRoute>
             <OnboardingGate requireOnboarded>
               <ProfilePage />
+            </OnboardingGate>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/foods"
+        element={
+          <ProtectedRoute>
+            <OnboardingGate requireOnboarded>
+              <FoodSearchPage />
             </OnboardingGate>
           </ProtectedRoute>
         }

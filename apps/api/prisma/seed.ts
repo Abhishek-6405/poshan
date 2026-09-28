@@ -8,10 +8,10 @@
  */
 
 import { config as loadEnv } from 'dotenv';
-import path from 'node:path';
 import { PrismaClient, FoodSource } from '@prisma/client';
+import { findRepoRootEnvPath } from '../src/common/repo-root-env';
 
-loadEnv({ path: path.resolve(__dirname, '../../../.env') });
+loadEnv({ path: findRepoRootEnvPath(__dirname) });
 
 const prisma = new PrismaClient();
 
@@ -31,6 +31,26 @@ type ServingInput = {
   isDefault?: boolean;
 };
 
+type DietTags = {
+  isVegetarian: boolean;
+  isVegan: boolean;
+  isJain: boolean;
+  containsEgg: boolean;
+  containsMeat: boolean;
+};
+
+/**
+ * Diet presets follow the most common home recipe and stay conservative:
+ * a dish is Jain only without root vegetables, onion, garlic or ginger,
+ * and vegan only when it is usually cooked without dairy or ghee.
+ */
+const VEGAN_JAIN: DietTags = { isVegetarian: true, isVegan: true, isJain: true, containsEgg: false, containsMeat: false };
+const VEGAN: DietTags = { isVegetarian: true, isVegan: true, isJain: false, containsEgg: false, containsMeat: false };
+const LACTO_JAIN: DietTags = { isVegetarian: true, isVegan: false, isJain: true, containsEgg: false, containsMeat: false };
+const LACTO: DietTags = { isVegetarian: true, isVegan: false, isJain: false, containsEgg: false, containsMeat: false };
+const EGG: DietTags = { isVegetarian: false, isVegan: false, isJain: false, containsEgg: true, containsMeat: false };
+const MEAT: DietTags = { isVegetarian: false, isVegan: false, isJain: false, containsEgg: false, containsMeat: true };
+
 type FoodSeed = {
   /** Stable id for upserts: used as sourceRef with source IFCT */
   slug: string;
@@ -38,6 +58,7 @@ type FoodSeed = {
   nameHi?: string;
   nameMr?: string;
   aliases?: string[];
+  diet: DietTags;
   nutrients: NutrientInput;
   servings: ServingInput[];
 };
@@ -45,6 +66,7 @@ type FoodSeed = {
 const FOODS: FoodSeed[] = [
   {
     slug: 'roti',
+    diet: VEGAN_JAIN,
     nameEn: 'Roti',
     nameHi: 'रोटी',
     nameMr: 'पोळी',
@@ -57,6 +79,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'paratha',
+    diet: LACTO,
     nameEn: 'Paratha',
     nameHi: 'पराठा',
     nameMr: 'पराठा',
@@ -69,6 +92,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'steamed-rice',
+    diet: VEGAN_JAIN,
     nameEn: 'Steamed rice',
     nameHi: 'चावल',
     nameMr: 'भात',
@@ -77,12 +101,12 @@ const FOODS: FoodSeed[] = [
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
       { name: 'plate', gramsPerUnit: 300 },
-      { name: 'spoon', gramsPerUnit: 15 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'jeera-rice',
+    diet: LACTO_JAIN,
     nameEn: 'Jeera rice',
     nameHi: 'जीरा राइस',
     nameMr: 'जिरे भात',
@@ -96,6 +120,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'dal-tadka',
+    diet: LACTO,
     nameEn: 'Dal tadka',
     nameHi: 'दाल तड़का',
     nameMr: 'डाळ तडका',
@@ -103,13 +128,13 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 110, proteinG: 6.5, carbsG: 14, fatG: 3.2, fiberG: 3.5 },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
-      { name: 'plate', gramsPerUnit: 250 },
       { name: 'spoon', gramsPerUnit: 15 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'moong-dal',
+    diet: LACTO,
     nameEn: 'Moong dal',
     nameHi: 'मूंग दाल',
     nameMr: 'मुग डाळ',
@@ -117,11 +142,13 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 105, proteinG: 7.2, carbsG: 15, fatG: 1.8, fiberG: 3.8 },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
+      { name: 'spoon', gramsPerUnit: 15 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'masoor-dal',
+    diet: VEGAN,
     nameEn: 'Masoor dal',
     nameHi: 'मसूर दाल',
     nameMr: 'मसूर डाळ',
@@ -129,11 +156,13 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 116, proteinG: 7.8, carbsG: 16, fatG: 2.0, fiberG: 4.0 },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
+      { name: 'spoon', gramsPerUnit: 15 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'rajma',
+    diet: VEGAN,
     nameEn: 'Rajma',
     nameHi: 'राजमा',
     nameMr: 'राजमा',
@@ -141,12 +170,13 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 140, proteinG: 8.5, carbsG: 18, fatG: 3.5, fiberG: 5.5 },
     servings: [
       { name: 'katori', gramsPerUnit: 160, isDefault: true },
-      { name: 'plate', gramsPerUnit: 280 },
+      { name: 'spoon', gramsPerUnit: 15 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'chole',
+    diet: VEGAN,
     nameEn: 'Chole',
     nameHi: 'छोले',
     nameMr: 'छोले',
@@ -154,12 +184,13 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 160, proteinG: 8.0, carbsG: 20, fatG: 5.5, fiberG: 6.0 },
     servings: [
       { name: 'katori', gramsPerUnit: 160, isDefault: true },
-      { name: 'plate', gramsPerUnit: 280 },
+      { name: 'spoon', gramsPerUnit: 15 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'paneer',
+    diet: LACTO_JAIN,
     nameEn: 'Paneer',
     nameHi: 'पनीर',
     nameMr: 'पनीर',
@@ -173,6 +204,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'palak-paneer',
+    diet: LACTO,
     nameEn: 'Palak paneer',
     nameHi: 'पालक पनीर',
     nameMr: 'पालक पनीर',
@@ -180,12 +212,13 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 180, proteinG: 10, carbsG: 6, fatG: 13, fiberG: 2.5 },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
-      { name: 'plate', gramsPerUnit: 250 },
+      { name: 'spoon', gramsPerUnit: 15 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'curd',
+    diet: LACTO_JAIN,
     nameEn: 'Curd',
     nameHi: 'दही',
     nameMr: 'दही',
@@ -193,13 +226,13 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 60, proteinG: 3.5, carbsG: 4.5, fatG: 3.0, sugarG: 4.0 },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
-      { name: 'glass', gramsPerUnit: 200 },
       { name: 'spoon', gramsPerUnit: 15 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'milk-toned',
+    diet: LACTO_JAIN,
     nameEn: 'Milk (toned)',
     nameHi: 'दूध',
     nameMr: 'दूध',
@@ -208,11 +241,11 @@ const FOODS: FoodSeed[] = [
     servings: [
       { name: 'glass', gramsPerUnit: 200, isDefault: true },
       { name: 'ml', gramsPerUnit: 1 },
-      { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'chai',
+    diet: LACTO,
     nameEn: 'Chai',
     nameHi: 'चाय',
     nameMr: 'चहा',
@@ -226,6 +259,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'poha',
+    diet: VEGAN,
     nameEn: 'Poha',
     nameHi: 'पोहा',
     nameMr: 'पोहे',
@@ -239,6 +273,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'upma',
+    diet: VEGAN,
     nameEn: 'Upma',
     nameHi: 'उपमा',
     nameMr: 'उपमा',
@@ -252,6 +287,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'idli',
+    diet: VEGAN,
     nameEn: 'Idli',
     nameHi: 'इडली',
     nameMr: 'इडली',
@@ -259,12 +295,12 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 120, proteinG: 3.5, carbsG: 24, fatG: 0.5, fiberG: 1.2 },
     servings: [
       { name: 'piece', gramsPerUnit: 40, isDefault: true },
-      { name: 'plate', gramsPerUnit: 120 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'dosa',
+    diet: VEGAN,
     nameEn: 'Dosa',
     nameHi: 'डोसा',
     nameMr: 'डोसा',
@@ -277,6 +313,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'sambar',
+    diet: VEGAN,
     nameEn: 'Sambar',
     nameHi: 'सांबर',
     nameMr: 'सांबार',
@@ -284,12 +321,13 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 70, proteinG: 3.5, carbsG: 10, fatG: 1.8, fiberG: 2.5 },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
-      { name: 'glass', gramsPerUnit: 200 },
+      { name: 'spoon', gramsPerUnit: 15 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'coconut-chutney',
+    diet: VEGAN,
     nameEn: 'Coconut chutney',
     nameHi: 'नारियल चटनी',
     nameMr: 'नारळ चटणी',
@@ -297,12 +335,12 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 180, proteinG: 2.5, carbsG: 8, fatG: 15, fiberG: 3.0 },
     servings: [
       { name: 'spoon', gramsPerUnit: 20, isDefault: true },
-      { name: 'katori', gramsPerUnit: 60 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'aloo-sabzi',
+    diet: VEGAN,
     nameEn: 'Aloo sabzi',
     nameHi: 'आलू सब्जी',
     nameMr: 'बटाटा भाजी',
@@ -310,12 +348,13 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 120, proteinG: 2.0, carbsG: 16, fatG: 5.5, fiberG: 2.0 },
     servings: [
       { name: 'katori', gramsPerUnit: 140, isDefault: true },
-      { name: 'plate', gramsPerUnit: 220 },
+      { name: 'spoon', gramsPerUnit: 15 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'bhindi-sabzi',
+    diet: VEGAN,
     nameEn: 'Bhindi sabzi',
     nameHi: 'भिंडी सब्जी',
     nameMr: 'भेंडी भाजी',
@@ -323,11 +362,13 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 95, proteinG: 2.2, carbsG: 8, fatG: 6.0, fiberG: 3.0 },
     servings: [
       { name: 'katori', gramsPerUnit: 120, isDefault: true },
+      { name: 'spoon', gramsPerUnit: 15 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'khichdi',
+    diet: LACTO,
     nameEn: 'Khichdi',
     nameHi: 'खिचड़ी',
     nameMr: 'खिचडी',
@@ -341,6 +382,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'thepla',
+    diet: LACTO,
     nameEn: 'Thepla',
     nameHi: 'थेपला',
     nameMr: 'थेपला',
@@ -353,6 +395,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'dhokla',
+    diet: LACTO,
     nameEn: 'Dhokla',
     nameHi: 'ढोकला',
     nameMr: 'ढोकळा',
@@ -360,12 +403,12 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 160, proteinG: 6.0, carbsG: 24, fatG: 4.5, fiberG: 2.5 },
     servings: [
       { name: 'piece', gramsPerUnit: 50, isDefault: true },
-      { name: 'plate', gramsPerUnit: 150 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'besan-cheela',
+    diet: VEGAN,
     nameEn: 'Besan cheela',
     nameHi: 'बेसन चीला',
     nameMr: 'बेसन चिला',
@@ -378,6 +421,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'lassi',
+    diet: LACTO_JAIN,
     nameEn: 'Lassi',
     nameHi: 'लस्सी',
     nameMr: 'लस्सी',
@@ -390,6 +434,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'chaas',
+    diet: LACTO_JAIN,
     nameEn: 'Chaas',
     nameHi: 'छाछ',
     nameMr: 'ताक',
@@ -402,6 +447,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'boiled-egg',
+    diet: EGG,
     nameEn: 'Boiled egg',
     nameHi: 'उबला अंडा',
     nameMr: 'उकडलेले अंडे',
@@ -414,6 +460,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'omelette',
+    diet: EGG,
     nameEn: 'Omelette',
     nameHi: 'ऑमलेट',
     nameMr: 'ऑमलेट',
@@ -426,6 +473,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'chicken-curry',
+    diet: MEAT,
     nameEn: 'Chicken curry',
     nameHi: 'चिकन करी',
     nameMr: 'चिकन रस्सा',
@@ -433,13 +481,14 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 165, proteinG: 18, carbsG: 4, fatG: 9, fiberG: 0.5 },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
-      { name: 'plate', gramsPerUnit: 250 },
       { name: 'piece', gramsPerUnit: 60 },
+      { name: 'spoon', gramsPerUnit: 15 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'veg-biryani',
+    diet: LACTO,
     nameEn: 'Veg biryani',
     nameHi: 'वेज बिरयानी',
     nameMr: 'वेज बिर्याणी',
@@ -453,6 +502,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'samosa',
+    diet: VEGAN,
     nameEn: 'Samosa',
     nameHi: 'समोसा',
     nameMr: 'समोसा',
@@ -465,6 +515,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'pav-bhaji',
+    diet: LACTO,
     nameEn: 'Pav bhaji',
     nameHi: 'पाव भाजी',
     nameMr: 'पाव भाजी',
@@ -477,6 +528,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'misal-pav',
+    diet: VEGAN,
     nameEn: 'Misal pav',
     nameHi: 'मिसळ पाव',
     nameMr: 'मिसळ पाव',
@@ -489,6 +541,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'bhakri',
+    diet: VEGAN_JAIN,
     nameEn: 'Bhakri',
     nameHi: 'भाकरी',
     nameMr: 'भाकरी',
@@ -501,6 +554,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'ragi-roti',
+    diet: VEGAN_JAIN,
     nameEn: 'Ragi roti',
     nameHi: 'रागी रोटी',
     nameMr: 'नाचणी भाकरी',
@@ -513,6 +567,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'sprouts-salad',
+    diet: VEGAN,
     nameEn: 'Sprouts salad',
     nameHi: 'स्प्राउट्स',
     nameMr: 'मोड आलेली डाळ',
@@ -520,13 +575,13 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 90, proteinG: 7.5, carbsG: 12, fatG: 0.8, fiberG: 4.0 },
     servings: [
       { name: 'katori', gramsPerUnit: 100, isDefault: true },
-      { name: 'plate', gramsPerUnit: 180 },
       { name: 'handful', gramsPerUnit: 40 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'cucumber-tomato-salad',
+    diet: VEGAN,
     nameEn: 'Cucumber tomato salad',
     nameHi: 'ककड़ी टमाटर सलाद',
     nameMr: 'काकडी टोमॅटो कोशिंबीर',
@@ -534,12 +589,12 @@ const FOODS: FoodSeed[] = [
     nutrients: { energyKcal: 25, proteinG: 1.0, carbsG: 4.5, fatG: 0.2, fiberG: 1.5 },
     servings: [
       { name: 'katori', gramsPerUnit: 100, isDefault: true },
-      { name: 'plate', gramsPerUnit: 150 },
       { name: 'g', gramsPerUnit: 1 },
     ],
   },
   {
     slug: 'banana',
+    diet: VEGAN_JAIN,
     nameEn: 'Banana',
     nameHi: 'केला',
     nameMr: 'केळे',
@@ -552,6 +607,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'apple',
+    diet: VEGAN_JAIN,
     nameEn: 'Apple',
     nameHi: 'सेब',
     nameMr: 'सफरचंद',
@@ -564,6 +620,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'peanuts',
+    diet: VEGAN_JAIN,
     nameEn: 'Peanuts',
     nameHi: 'मूंगफली',
     nameMr: 'शेंगदाणे',
@@ -577,6 +634,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'almonds',
+    diet: VEGAN_JAIN,
     nameEn: 'Almonds',
     nameHi: 'बादाम',
     nameMr: 'बदाम',
@@ -590,6 +648,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'ghee',
+    diet: LACTO_JAIN,
     nameEn: 'Ghee',
     nameHi: 'घी',
     nameMr: 'तुप',
@@ -602,6 +661,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'mango-pickle',
+    diet: VEGAN,
     nameEn: 'Mango pickle',
     nameHi: 'आम का अचार',
     nameMr: 'आंबा लोणचे',
@@ -614,6 +674,7 @@ const FOODS: FoodSeed[] = [
   },
   {
     slug: 'papad',
+    diet: VEGAN,
     nameEn: 'Papad',
     nameHi: 'पापड़',
     nameMr: 'पापड',
@@ -661,6 +722,12 @@ const COMPANION_DEFAULT = {
 };
 
 async function upsertFood(food: FoodSeed): Promise<void> {
+  const names = food.servings.map((s) => s.name);
+  const defaults = food.servings.filter((s) => s.isDefault).length;
+  if (defaults !== 1 || new Set(names).size !== names.length) {
+    throw new Error(`Seed food "${food.slug}" needs exactly one default unit and unique unit names`);
+  }
+
   const sourceRef = `placeholder:${food.slug}`;
 
   const row = await prisma.food.upsert({
@@ -675,6 +742,7 @@ async function upsertFood(food: FoodSeed): Promise<void> {
       nameHi: food.nameHi,
       nameMr: food.nameMr,
       aliases: food.aliases ?? [],
+      ...food.diet,
       source: FoodSource.IFCT,
       sourceRef,
       isVerified: false,
@@ -695,6 +763,7 @@ async function upsertFood(food: FoodSeed): Promise<void> {
       nameHi: food.nameHi,
       nameMr: food.nameMr,
       aliases: food.aliases ?? [],
+      ...food.diet,
       isVerified: false,
       isIndian: true,
       deletedAt: null,
@@ -727,6 +796,14 @@ async function upsertFood(food: FoodSeed): Promise<void> {
       },
     });
   }
+
+  // Remove seeded units no longer listed (only this seeded food; never OFF or user foods).
+  await prisma.servingUnit.deleteMany({
+    where: {
+      foodId: row.id,
+      name: { notIn: food.servings.map((s) => s.name) },
+    },
+  });
 }
 
 async function seedStreakKinds(): Promise<void> {

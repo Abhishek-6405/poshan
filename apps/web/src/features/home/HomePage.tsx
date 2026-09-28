@@ -47,7 +47,7 @@ export function HomePage() {
           />
         </div>
         {gentle ? (
-          <HabitList />
+          <HabitList dietType={me?.profile?.dietType} />
         ) : target ? (
           <TargetGrid
             calories={target.caloriesKcal}
@@ -58,6 +58,12 @@ export function HomePage() {
         ) : (
           <p className="mt-4 text-stone-600">Your targets will show here once your goal is set.</p>
         )}
+        <Link
+          to="/foods"
+          className="mt-6 flex min-h-12 items-center justify-center rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700"
+        >
+          Search foods &amp; scan barcodes
+        </Link>
         <p className="mt-4 text-sm text-stone-500">Food logging and the full dashboard come next.</p>
         <button
           type="button"

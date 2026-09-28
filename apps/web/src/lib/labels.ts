@@ -51,13 +51,24 @@ export function labelFor<T extends string>(
   return options.find((o) => o.value === value)?.label ?? '—'
 }
 
-/** Shown instead of numbers when gentle mode is on. */
-export const GENTLE_HABITS: string[] = [
-  'Add a protein food (dal, paneer, curd, eggs, chana) to each meal',
-  'Add one colourful vegetable or fruit to lunch and dinner',
-  'Sip water through the day',
-  'Log what you eat — no judging, just noticing',
-]
+/** Friendly names for portion units in pickers and result rows. */
+export const UNIT_LABELS: Record<string, string> = {
+  katori: 'katori (bowl)',
+  plate: 'plate',
+  piece: 'piece',
+  glass: 'glass',
+  cup: 'cup',
+  spoon: 'spoon',
+  handful: 'handful',
+  serving: 'serving',
+  pack: 'pack',
+  g: 'g',
+  ml: 'ml',
+}
+
+export function unitLabel(name: string): string {
+  return UNIT_LABELS[name] ?? name
+}
 
 export const MEDICAL_DISCLAIMER =
   'Poshan gives general wellness guidance, not medical advice. If you are pregnant, have a medical condition, or take medication, please check with a doctor before changing how you eat.'

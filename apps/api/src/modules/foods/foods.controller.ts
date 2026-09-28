@@ -1,0 +1,79 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import {
+  AddFavoriteRequestSchema,
+  BarcodeSchema,
+  FoodSearchQuerySchema,
+  type AddFavoriteRequest,
+  type FoodSearchQuery,
+} from '@poshan/shared';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import {
+  CurrentUser,
+  type AuthRequestUser,
+} from '../auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { FoodsService } from './foods.service';
+
+@Controller('foods')
+@UseGuards(JwtAuthGuard)
+export class FoodsController {
+  constructor(private readonly foodsService: FoodsService) {}
+
+  @Get('search')
+  search(
+    @CurrentUser() user: AuthRequestUser,
+    @Query(new ZodValidationPipe(FoodSearchQuerySchema)) query: FoodSearchQuery,
+  ) {
+    return this.foodsService.search(user.userId, query);
+  }
+
+  @Get('favorites')
+  listFavorites(@CurrentUser() user: AuthRequestUser) {
+    return this.foodsService.listFavorites(user.userId);
+  }
+
+  @Post('favorites')
+  addFavorite(
+    @CurrentUser() user: AuthRequestUser,
+    @Body(new ZodValidationPipe(AddFavoriteRequestSchema))
+    body: AddFavoriteRequest,
+  ) {
+    return this.foodsService.addFavorite(user.userId, body.foodId);
+  }
+
+  @Delete('favorites/:foodId')
+  removeFavorite(
+    @CurrentUser() user: AuthRequestUser,
+    @Param('foodId', new ParseUUIDPipe()) foodId: string,
+  ) {
+    return this.foodsService.removeFavorite(user.userId, foodId);
+  }
+
+  @Get('barcode/:code')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  lookupBarcode(
+    @CurrentUser() user: AuthRequestUser,
+    @Param('code', new ZodValidationPipe(BarcodeSchema)) code: string,
+  ) {
+    return this.foodsService.lookupBarcode(user.userId, code);
+  }
+
+  @Get(':id')
+  getById(
+    @CurrentUser() user: AuthRequestUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.foodsService.getById(user.userId, id);
+  }
+}

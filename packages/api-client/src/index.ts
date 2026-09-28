@@ -4,8 +4,13 @@
 
 import {
   APP_NAME,
+  AddFavoriteResponseSchema,
   AuthTokensResponseSchema,
+  BarcodeLookupResponseSchema,
   CreateGoalResponseSchema,
+  FavoritesListResponseSchema,
+  FoodDetailResponseSchema,
+  FoodSearchResponseSchema,
   GoalsListResponseSchema,
   HealthResponseSchema,
   MeResponseSchema,
@@ -13,9 +18,14 @@ import {
   OtpRequestResponseSchema,
   UpdateProfileResponseSchema,
   UpdateSettingsResponseSchema,
+  type AddFavoriteResponse,
   type AuthTokensResponse,
+  type BarcodeLookupResponse,
   type CreateGoalRequest,
   type CreateGoalResponse,
+  type FavoritesListResponse,
+  type FoodDetailResponse,
+  type FoodSearchResponse,
   type GoalsListResponse,
   type GoogleLoginRequest,
   type HealthResponse,
@@ -177,6 +187,46 @@ export class PoshanApiClient {
   async listGoals(): Promise<GoalsListResponse> {
     const res = await this.request("/me/goals", { method: "GET", auth: true });
     return GoalsListResponseSchema.parse(await res.json());
+  }
+
+  async searchFoods(q: string, limit = 20): Promise<FoodSearchResponse> {
+    const params = new URLSearchParams({ q, limit: String(limit) });
+    const res = await this.request(`/foods/search?${params.toString()}`, { method: "GET", auth: true });
+    return FoodSearchResponseSchema.parse(await res.json());
+  }
+
+  async getFood(id: string): Promise<FoodDetailResponse> {
+    const res = await this.request(`/foods/${encodeURIComponent(id)}`, { method: "GET", auth: true });
+    return FoodDetailResponseSchema.parse(await res.json());
+  }
+
+  async lookupBarcode(code: string): Promise<BarcodeLookupResponse> {
+    const res = await this.request(`/foods/barcode/${encodeURIComponent(code)}`, {
+      method: "GET",
+      auth: true,
+    });
+    return BarcodeLookupResponseSchema.parse(await res.json());
+  }
+
+  async listFavorites(): Promise<FavoritesListResponse> {
+    const res = await this.request("/foods/favorites", { method: "GET", auth: true });
+    return FavoritesListResponseSchema.parse(await res.json());
+  }
+
+  async addFavorite(foodId: string): Promise<AddFavoriteResponse> {
+    const res = await this.request("/foods/favorites", {
+      method: "POST",
+      body: { foodId },
+      auth: true,
+    });
+    return AddFavoriteResponseSchema.parse(await res.json());
+  }
+
+  async removeFavorite(foodId: string): Promise<void> {
+    await this.request(`/foods/favorites/${encodeURIComponent(foodId)}`, {
+      method: "DELETE",
+      auth: true,
+    });
   }
 
   private async request(

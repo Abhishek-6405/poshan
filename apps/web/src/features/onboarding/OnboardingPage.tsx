@@ -8,6 +8,7 @@ import {
   WeightKgSchema,
   ageFromDateOfBirth,
   checkGoalAllowed,
+  getGentleHabits,
   parseDateOfBirth,
   type ActivityLevel,
   type DietType,
@@ -21,7 +22,6 @@ import { api, loadMe, useAuthStore } from '../../lib/api.ts'
 import {
   ACTIVITY_OPTIONS,
   DIET_OPTIONS,
-  GENTLE_HABITS,
   GOAL_OPTIONS,
   LANGUAGE_OPTIONS,
   MEDICAL_DISCLAIMER,
@@ -385,7 +385,7 @@ function PlanReady({
         {gentle ? (
           <>
             <h1 className="text-2xl font-semibold text-stone-900">Your habits to start with</h1>
-            <HabitList />
+            <HabitList dietType={result.profile.dietType} />
           </>
         ) : (
           <>
@@ -436,10 +436,10 @@ export function TargetGrid({
   )
 }
 
-export function HabitList() {
+export function HabitList({ dietType }: { dietType: DietType | null | undefined }) {
   return (
     <ul className="mt-4 flex flex-col gap-2">
-      {GENTLE_HABITS.map((habit) => (
+      {getGentleHabits(dietType).map((habit) => (
         <li key={habit} className="rounded-2xl bg-emerald-50 px-4 py-3 text-stone-800">
           {habit}
         </li>

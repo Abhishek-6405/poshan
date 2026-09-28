@@ -265,6 +265,12 @@ model Food {
   barcode      String?    @unique
   isVerified   Boolean    @default(false)
   isIndian     Boolean    @default(false)
+  // Diet tags. false means "not known to be", so unknown foods never match a strict diet.
+  isVegetarian Boolean    @default(false) // no meat, fish or egg
+  isVegan      Boolean    @default(false)
+  isJain       Boolean    @default(false)
+  containsEgg  Boolean    @default(false)
+  containsMeat Boolean    @default(false) // meat, poultry or fish
   deletedAt    DateTime?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt

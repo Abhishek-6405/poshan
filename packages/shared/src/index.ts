@@ -6,3 +6,6 @@ export * from "./auth";
 export * from "./safety";
 export * from "./profile";
 export * from "./targets";
+export * from "./nutrition";
+export * from "./foods";
+export * from "./habits";
