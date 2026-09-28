@@ -1,0 +1,33 @@
+import { useToastStore } from '../lib/toast.ts'
+
+export function Toaster() {
+  const toast = useToastStore((s) => s.toast)
+  const dismiss = useToastStore((s) => s.dismiss)
+  if (!toast) return null
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+      <div
+        role="status"
+        aria-live="polite"
+        className="poshan-fade-in pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-stone-900 px-4 py-3 text-white shadow-lg"
+      >
+        <span className="text-lg" aria-hidden>
+          🥭
+        </span>
+        <span className="text-sm font-medium">{toast.message}</span>
+        {toast.actionLabel && toast.onAction ? (
+          <button
+            type="button"
+            onClick={() => {
+              toast.onAction?.()
+              dismiss(toast.id)
+            }}
+            className="min-h-9 rounded-xl bg-amber-500 px-3 text-sm font-semibold text-stone-900"
+          >
+            {toast.actionLabel}
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+}

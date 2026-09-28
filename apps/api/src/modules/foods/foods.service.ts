@@ -48,7 +48,7 @@ export class FoodsService {
   async search(
     userId: string,
     query: FoodSearchQuery,
-  ): Promise<FoodSearchResponse> {
+  ): Promise<Omit<FoodSearchResponse, 'recipes'>> {
     const term = normalizeSearchText(query.q);
     if (!term) return { items: [] };
 

@@ -2,6 +2,8 @@
  * Portion-based nutrition math. Foods store nutrients per 100 g (or 100 ml).
  */
 
+import { z } from "zod";
+
 /** Display order for portion units in pickers. */
 export const PORTION_UNITS = [
   "katori",
@@ -112,4 +114,89 @@ export function sortPortionUnits<T extends { name: string }>(units: T[]): T[] {
     return i === -1 ? PORTION_UNITS.length : i;
   };
   return [...units].sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
+}
+
+// --- Logged nutrition snapshots ---
+
+/** What a logged item stores, so later food edits never change old logs. */
+export const NutritionSnapshotSchema = z.object({
+  grams: z.number(),
+  energyKcal: z.number(),
+  proteinG: z.number(),
+  carbsG: z.number(),
+  fatG: z.number(),
+});
+export type NutritionSnapshot = z.infer<typeof NutritionSnapshotSchema>;
+
+export const EMPTY_SNAPSHOT: NutritionSnapshot = {
+  grams: 0,
+  energyKcal: 0,
+  proteinG: 0,
+  carbsG: 0,
+  fatG: 0,
+};
+
+/** Exact (unrounded) snapshot for a portion. */
+export function snapshotForPortion(
+  per100g: NutrientsPer100g,
+  quantity: number,
+  gramsPerUnit: number,
+): NutritionSnapshot {
+  const grams = gramsForPortion(quantity, gramsPerUnit);
+  const n = nutrientsForGrams(per100g, grams);
+  return { grams, energyKcal: n.energyKcal, proteinG: n.proteinG, carbsG: n.carbsG, fatG: n.fatG };
+}
+
+/** Multiplies every value, e.g. when a logged quantity changes from 2 to 3 (factor 1.5). */
+export function scaleSnapshot(snapshot: NutritionSnapshot, factor: number): NutritionSnapshot {
+  const f = Number.isFinite(factor) && factor > 0 ? factor : 0;
+  return {
+    grams: snapshot.grams * f,
+    energyKcal: snapshot.energyKcal * f,
+    proteinG: snapshot.proteinG * f,
+    carbsG: snapshot.carbsG * f,
+    fatG: snapshot.fatG * f,
+  };
+}
+
+/** Adds snapshots exactly; round only when displaying. */
+export function sumSnapshots(snapshots: NutritionSnapshot[]): NutritionSnapshot {
+  return snapshots.reduce(
+    (acc, s) => ({
+      grams: acc.grams + s.grams,
+      energyKcal: acc.energyKcal + s.energyKcal,
+      proteinG: acc.proteinG + s.proteinG,
+      carbsG: acc.carbsG + s.carbsG,
+      fatG: acc.fatG + s.fatG,
+    }),
+    { ...EMPTY_SNAPSHOT },
+  );
+}
+
+export function roundSnapshotForDisplay(snapshot: NutritionSnapshot): NutritionSnapshot {
+  return {
+    grams: roundGrams(snapshot.grams),
+    energyKcal: Math.round(snapshot.energyKcal),
+    proteinG: roundGrams(snapshot.proteinG),
+    carbsG: roundGrams(snapshot.carbsG),
+    fatG: roundGrams(snapshot.fatG),
+  };
+}
+
+export const MacroAmountsSchema = z.object({
+  caloriesKcal: z.number(),
+  proteinG: z.number(),
+  carbsG: z.number(),
+  fatG: z.number(),
+});
+export type MacroAmounts = z.infer<typeof MacroAmountsSchema>;
+
+/** Target minus eaten, rounded for display. Negative means over the target. */
+export function remainingForDay(targets: MacroAmounts, eaten: NutritionSnapshot): MacroAmounts {
+  return {
+    caloriesKcal: Math.round(targets.caloriesKcal - eaten.energyKcal),
+    proteinG: Math.round(targets.proteinG - eaten.proteinG),
+    carbsG: Math.round(targets.carbsG - eaten.carbsG),
+    fatG: Math.round(targets.fatG - eaten.fatG),
+  };
 }

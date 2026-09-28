@@ -4,10 +4,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  localDateOf,
   parseDateOfBirth,
   type OnboardingCompleteRequest,
   type OnboardingCompleteResponse,
 } from '@poshan/shared';
+import { toDbDate } from '../../common/local-date';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   toCompanionDto,
@@ -33,7 +35,9 @@ export class OnboardingService {
     userId: string,
     input: OnboardingCompleteRequest,
   ): Promise<OnboardingCompleteResponse> {
-    const existing = await this.prisma.user.findUnique({ where: { id: userId } });
+    const existing = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
     if (!existing || existing.deletedAt) {
       throw new NotFoundException('User not found');
     }
@@ -69,7 +73,12 @@ export class OnboardingService {
       });
 
       await tx.weightLog.create({
-        data: { userId, weightKg: input.weightKg, loggedAt: now },
+        data: {
+          userId,
+          weightKg: input.weightKg,
+          loggedAt: now,
+          localDate: toDbDate(localDateOf(now, profile.timezone)),
+        },
       });
 
       const { goal, macroTarget, targets } =

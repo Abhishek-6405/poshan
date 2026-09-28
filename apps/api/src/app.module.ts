@@ -5,8 +5,11 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './modules/auth/auth.module';
 import { FoodsModule } from './modules/foods/foods.module';
+import { MealsModule } from './modules/meals/meals.module';
 import { OnboardingModule } from './modules/onboarding/onboarding.module';
+import { RecipesModule } from './modules/recipes/recipes.module';
 import { UsersModule } from './modules/users/users.module';
+import { WeightModule } from './modules/weight/weight.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -16,6 +19,9 @@ import { PrismaModule } from './prisma/prisma.module';
     UsersModule,
     OnboardingModule,
     FoodsModule,
+    RecipesModule,
+    MealsModule,
+    WeightModule,
     ThrottlerModule.forRoot([
       {
         // Global soft limit; auth routes set tighter @Throttle overrides.

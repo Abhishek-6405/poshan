@@ -1,0 +1,112 @@
+import { useState } from 'react'
+import {
+  roundSnapshotForDisplay,
+  scaleSnapshot,
+  type MealType,
+  type RecipeSummary,
+} from '@poshan/shared'
+import { MealTypePicker } from '../../components/MealTypePicker.tsx'
+import { currentMealType, useGentleMode, useTimezone } from '../../lib/day.ts'
+
+/** Log a saved recipe by servings (e.g. 1.5). */
+export function RecipeLogSheet({
+  recipe,
+  onClose,
+  onLog,
+}: {
+  recipe: RecipeSummary
+  onClose: () => void
+  onLog: (input: { recipeId: string; servings: number; mealType: MealType }) => Promise<void>
+}) {
+  const timezone = useTimezone()
+  const gentle = useGentleMode()
+  const [servingsText, setServingsText] = useState('1')
+  const [mealType, setMealType] = useState<MealType>(() => currentMealType(timezone))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const servings = Number(servingsText)
+  const valid = Number.isFinite(servings) && servings > 0 && servings <= 100
+  const portion = valid ? roundSnapshotForDisplay(scaleSnapshot(recipe.perServing, servings)) : null
+
+  async function log() {
+    if (!valid) return
+    setSaving(true)
+    setError(null)
+    try {
+      await onLog({ recipeId: recipe.id, servings, mealType })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not log this recipe')
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-stone-900/40" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="recipe-sheet-title"
+        className="poshan-fade-in w-full max-w-lg rounded-t-3xl bg-white p-6 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-100">
+              My recipe
+            </span>
+            <h2 id="recipe-sheet-title" className="mt-2 text-2xl font-semibold text-stone-900">
+              {recipe.name}
+            </h2>
+            <p className="text-sm text-stone-500">Makes {recipe.servings} servings</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="size-11 rounded-2xl text-xl text-stone-500 hover:bg-stone-100"
+          >
+            ✕
+          </button>
+        </div>
+
+        <label className="mt-5 flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-stone-700">Servings</span>
+          <input
+            className="min-h-12 rounded-2xl border border-stone-200 px-4 text-center text-xl font-semibold outline-none ring-amber-500/30 focus:ring-2"
+            type="number"
+            inputMode="decimal"
+            min="0.25"
+            step="0.25"
+            value={servingsText}
+            onChange={(e) => setServingsText(e.target.value)}
+          />
+        </label>
+
+        {portion ? (
+          <p className="mt-3 rounded-2xl bg-amber-50 p-3 text-stone-700" aria-live="polite">
+            About {portion.grams} g
+            {gentle ? '' : ` · ${portion.energyKcal} kcal · P ${portion.proteinG} g · C ${portion.carbsG} g · F ${portion.fatG} g`}
+          </p>
+        ) : null}
+
+        <div className="mt-4">
+          <MealTypePicker value={mealType} onChange={setMealType} />
+        </div>
+        <button
+          type="button"
+          onClick={() => void log()}
+          disabled={!valid || saving}
+          className="mt-3 min-h-12 w-full rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
+        >
+          {saving ? 'Logging…' : 'Add to log'}
+        </button>
+        {error ? (
+          <p className="mt-2 text-sm text-red-700" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  )
+}

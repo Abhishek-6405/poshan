@@ -18,6 +18,28 @@ import {
   OtpRequestResponseSchema,
   UpdateProfileResponseSchema,
   UpdateSettingsResponseSchema,
+  CreateWeightResponseSchema,
+  DaySummarySchema,
+  MealResponseSchema,
+  MealsListResponseSchema,
+  ParseMealTextResponseSchema,
+  RecipeResponseSchema,
+  RecipesListResponseSchema,
+  WeightListResponseSchema,
+  type CreateMealRequest,
+  type CreateRecipeRequest,
+  type CreateWeightRequest,
+  type CreateWeightResponse,
+  type DaySummary,
+  type LogAgainRequest,
+  type MealResponse,
+  type MealsListResponse,
+  type ParseMealTextResponse,
+  type RecipeResponse,
+  type RecipesListResponse,
+  type UpdateMealRequest,
+  type UpdateRecipeRequest,
+  type WeightListResponse,
   type AddFavoriteResponse,
   type AuthTokensResponse,
   type BarcodeLookupResponse,
@@ -227,6 +249,90 @@ export class PoshanApiClient {
       method: "DELETE",
       auth: true,
     });
+  }
+
+  // --- Meals ---
+
+  async createMeal(body: CreateMealRequest): Promise<MealResponse> {
+    const res = await this.request("/meals", { method: "POST", body, auth: true });
+    return MealResponseSchema.parse(await res.json());
+  }
+
+  async getDay(date: string): Promise<DaySummary> {
+    const res = await this.request(`/meals/day/${encodeURIComponent(date)}`, { method: "GET", auth: true });
+    return DaySummarySchema.parse(await res.json());
+  }
+
+  async listMeals(from: string, to: string): Promise<MealsListResponse> {
+    const params = new URLSearchParams({ from, to });
+    const res = await this.request(`/meals?${params.toString()}`, { method: "GET", auth: true });
+    return MealsListResponseSchema.parse(await res.json());
+  }
+
+  async updateMeal(id: string, body: UpdateMealRequest): Promise<MealResponse> {
+    const res = await this.request(`/meals/${encodeURIComponent(id)}`, { method: "PATCH", body, auth: true });
+    return MealResponseSchema.parse(await res.json());
+  }
+
+  async deleteMeal(id: string): Promise<MealResponse> {
+    const res = await this.request(`/meals/${encodeURIComponent(id)}`, { method: "DELETE", auth: true });
+    return MealResponseSchema.parse(await res.json());
+  }
+
+  async logMealAgain(body: LogAgainRequest): Promise<MealResponse> {
+    const res = await this.request("/meals/log-again", { method: "POST", body, auth: true });
+    return MealResponseSchema.parse(await res.json());
+  }
+
+  async parseMealText(text: string): Promise<ParseMealTextResponse> {
+    const res = await this.request("/meals/parse-text", { method: "POST", body: { text }, auth: true });
+    return ParseMealTextResponseSchema.parse(await res.json());
+  }
+
+  // --- Recipes ---
+
+  async listRecipes(): Promise<RecipesListResponse> {
+    const res = await this.request("/recipes", { method: "GET", auth: true });
+    return RecipesListResponseSchema.parse(await res.json());
+  }
+
+  async getRecipe(id: string): Promise<RecipeResponse> {
+    const res = await this.request(`/recipes/${encodeURIComponent(id)}`, { method: "GET", auth: true });
+    return RecipeResponseSchema.parse(await res.json());
+  }
+
+  async createRecipe(body: CreateRecipeRequest): Promise<RecipeResponse> {
+    const res = await this.request("/recipes", { method: "POST", body, auth: true });
+    return RecipeResponseSchema.parse(await res.json());
+  }
+
+  async updateRecipe(id: string, body: UpdateRecipeRequest): Promise<RecipeResponse> {
+    const res = await this.request(`/recipes/${encodeURIComponent(id)}`, { method: "PATCH", body, auth: true });
+    return RecipeResponseSchema.parse(await res.json());
+  }
+
+  async deleteRecipe(id: string): Promise<void> {
+    await this.request(`/recipes/${encodeURIComponent(id)}`, { method: "DELETE", auth: true });
+  }
+
+  // --- Weight ---
+
+  async logWeight(body: CreateWeightRequest): Promise<CreateWeightResponse> {
+    const res = await this.request("/weight", { method: "POST", body, auth: true });
+    return CreateWeightResponseSchema.parse(await res.json());
+  }
+
+  async listWeight(from?: string, to?: string): Promise<WeightListResponse> {
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    const qs = params.toString();
+    const res = await this.request(`/weight${qs ? `?${qs}` : ""}`, { method: "GET", auth: true });
+    return WeightListResponseSchema.parse(await res.json());
+  }
+
+  async deleteWeight(id: string): Promise<void> {
+    await this.request(`/weight/${encodeURIComponent(id)}`, { method: "DELETE", auth: true });
   }
 
   private async request(

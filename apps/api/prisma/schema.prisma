@@ -209,6 +209,7 @@ model WeightLog {
   userId    String
   weightKg  Float
   loggedAt  DateTime
+  localDate DateTime  @db.Date // calendar day in the user's timezone when logged
   note      String?
   deletedAt DateTime?
   createdAt DateTime  @default(now())
@@ -216,6 +217,7 @@ model WeightLog {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, loggedAt])
+  @@index([userId, localDate])
 }
 
 model TdeeEstimate {
@@ -362,6 +364,7 @@ model MealLog {
   userId       String
   mealType     MealType
   loggedAt     DateTime
+  localDate    DateTime       @db.Date // calendar day in the user's timezone when logged
   notes        String?
   deletedAt    DateTime?
   createdAt    DateTime       @default(now())
@@ -372,6 +375,7 @@ model MealLog {
   moodCheckins MoodCheckin[]
 
   @@index([userId, loggedAt])
+  @@index([userId, localDate])
 }
 
 model MealLogItem {

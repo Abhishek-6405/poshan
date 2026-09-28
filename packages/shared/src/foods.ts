@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import type { DietType } from "./profile";
+import { RecipeSummarySchema } from "./recipes";
 
 export const FoodSourceSchema = z.enum([
   "IFCT",
@@ -93,7 +94,11 @@ export const FoodSearchQuerySchema = z.object({
 });
 export type FoodSearchQuery = z.infer<typeof FoodSearchQuerySchema>;
 
-export const FoodSearchResponseSchema = z.object({ items: z.array(FoodSummarySchema) });
+export const FoodSearchResponseSchema = z.object({
+  items: z.array(FoodSummarySchema),
+  /** The user's own recipes that match, shown as "My recipe". */
+  recipes: z.array(RecipeSummarySchema).default([]),
+});
 export type FoodSearchResponse = z.infer<typeof FoodSearchResponseSchema>;
 
 export const FoodDetailResponseSchema = z.object({ food: FoodDetailSchema });

@@ -5,6 +5,10 @@ import { FoodSearchPage } from './features/foods/FoodSearchPage.tsx'
 import { HomePage } from './features/home/HomePage.tsx'
 import { OnboardingPage } from './features/onboarding/OnboardingPage.tsx'
 import { ProfilePage } from './features/profile/ProfilePage.tsx'
+import { ProgressPage } from './features/progress/ProgressPage.tsx'
+import { RecipeBuilderPage, RecipesListPage } from './features/recipes/RecipesPages.tsx'
+import { TodayPage } from './features/today/TodayPage.tsx'
+import { Toaster } from './components/Toaster.tsx'
 import { api, loadMe, useAuthStore } from './lib/api.ts'
 import './App.css'
 
@@ -81,6 +85,15 @@ function OnboardingGate({
   return children
 }
 
+/** Requires login and finished onboarding. */
+function guarded(page: ReactNode) {
+  return (
+    <ProtectedRoute>
+      <OnboardingGate requireOnboarded>{page}</OnboardingGate>
+    </ProtectedRoute>
+  )
+}
+
 export default function App() {
   const setSession = useAuthStore((s) => s.setSession)
   const clearSession = useAuthStore((s) => s.clearSession)
@@ -112,6 +125,7 @@ export default function App() {
   }, [setSession, clearSession, setReady, setMe])
 
   return (
+    <>
     <Routes>
       <Route
         path="/"
@@ -153,6 +167,11 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/today" element={guarded(<TodayPage />)} />
+      <Route path="/progress" element={guarded(<ProgressPage />)} />
+      <Route path="/recipes" element={guarded(<RecipesListPage />)} />
+      <Route path="/recipes/new" element={guarded(<RecipeBuilderPage />)} />
+      <Route path="/recipes/:id" element={guarded(<RecipeBuilderPage />)} />
       <Route
         path="/login"
         element={
@@ -171,5 +190,7 @@ export default function App() {
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    <Toaster />
+    </>
   )
 }

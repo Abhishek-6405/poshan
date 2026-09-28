@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { BarcodeSchema, type FoodDetail, type FoodSummary } from '@poshan/shared'
+import {
+  BarcodeSchema,
+  type FoodDetail,
+  type FoodSummary,
+  type MealType,
+  type RecipeSummary,
+} from '@poshan/shared'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts'
 import { api, useAuthStore } from '../../lib/api.ts'
 import { unitLabel } from '../../lib/labels.ts'
+import { cheer, useToastStore } from '../../lib/toast.ts'
 import { BarcodeScanner } from './BarcodeScanner.tsx'
-import { FoodDetailSheet } from './FoodDetailSheet.tsx'
+import { FoodDetailSheet, type AddToLogInput } from './FoodDetailSheet.tsx'
 import { DietMismatchBadge, OpenFoodFactsCredit, UnverifiedBadge } from './FoodBits.tsx'
 import { defaultPortionKcal, defaultQuantityFor } from './portion.ts'
+import { RecipeLogSheet } from './RecipeLogSheet.tsx'
 
 type Tab = 'search' | 'favorites' | 'scan'
 
@@ -25,6 +33,24 @@ export function FoodSearchPage() {
   const [favorites, setFavorites] = useState<FoodSummary[] | null>(null)
   const [favoritesError, setFavoritesError] = useState<string | null>(null)
   const [results, setResults] = useState<FoodSummary[]>([])
+  const [recipes, setRecipes] = useState<RecipeSummary[]>([])
+  const [selectedRecipe, setSelectedRecipe] = useState<RecipeSummary | null>(null)
+  const showToast = useToastStore((s) => s.show)
+
+  async function addFoodToLog({ food, quantity, unitName, mealType }: AddToLogInput) {
+    await api.createMeal({ mealType, items: [{ foodId: food.id, quantity, unitName }] })
+    setSelected(null)
+    showToast({ message: cheer() })
+  }
+
+  async function logRecipe(input: { recipeId: string; servings: number; mealType: MealType }) {
+    await api.createMeal({
+      mealType: input.mealType,
+      items: [{ recipeId: input.recipeId, servings: input.servings }],
+    })
+    setSelectedRecipe(null)
+    showToast({ message: cheer() })
+  }
 
   const loadFavorites = useCallback(async () => {
     try {
@@ -108,7 +134,15 @@ export function FoodSearchPage() {
       ) : null}
 
       {tab === 'search' ? (
-        <SearchTab gentleMode={gentleMode} results={results} setResults={setResults} onOpen={openFood} />
+        <SearchTab
+          gentleMode={gentleMode}
+          results={results}
+          setResults={setResults}
+          recipes={recipes}
+          setRecipes={setRecipes}
+          onOpen={openFood}
+          onOpenRecipe={setSelectedRecipe}
+        />
       ) : null}
 
       {tab === 'favorites' ? (
@@ -136,6 +170,16 @@ export function FoodSearchPage() {
           gentleMode={gentleMode}
           onClose={() => setSelected(null)}
           onToggleFavorite={toggleFavorite}
+          onAddToLog={addFoodToLog}
+        />
+      ) : null}
+
+      {selectedRecipe ? (
+        <RecipeLogSheet
+          key={selectedRecipe.id}
+          recipe={selectedRecipe}
+          onClose={() => setSelectedRecipe(null)}
+          onLog={logRecipe}
         />
       ) : null}
     </main>
@@ -146,12 +190,18 @@ function SearchTab({
   gentleMode,
   results,
   setResults,
+  recipes,
+  setRecipes,
   onOpen,
+  onOpenRecipe,
 }: {
   gentleMode: boolean
   results: FoodSummary[]
   setResults: (items: FoodSummary[]) => void
+  recipes: RecipeSummary[]
+  setRecipes: (items: RecipeSummary[]) => void
   onOpen: (id: string) => void
+  onOpenRecipe: (recipe: RecipeSummary) => void
 }) {
   const [query, setQuery] = useState('')
   const [completedQuery, setCompletedQuery] = useState('')
@@ -167,6 +217,7 @@ function SearchTab({
       .then((res) => {
         if (id !== requestId.current) return
         setResults(res.items)
+        setRecipes(res.recipes)
         setError(null)
         setCompletedQuery(debounced)
       })
@@ -175,10 +226,11 @@ function SearchTab({
         setError(errorText(err, 'Search failed'))
         setCompletedQuery(debounced)
       })
-  }, [debounced, setResults])
+  }, [debounced, setResults, setRecipes])
 
   const searching = Boolean(debounced) && completedQuery !== debounced
   const visible = debounced ? results : []
+  const visibleRecipes = debounced ? recipes : []
 
   return (
     <>
@@ -198,9 +250,37 @@ function SearchTab({
           {error}
         </p>
       ) : null}
-      {searching && visible.length === 0 ? <p className="text-stone-600">Searching…</p> : null}
-      {!searching && debounced && visible.length === 0 && !error ? (
+      {searching && visible.length === 0 && visibleRecipes.length === 0 ? (
+        <p className="text-stone-600">Searching…</p>
+      ) : null}
+      {!searching && debounced && visible.length === 0 && visibleRecipes.length === 0 && !error ? (
         <p className="text-stone-600">No foods found for “{debounced}”. Try another spelling.</p>
+      ) : null}
+      {visibleRecipes.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {visibleRecipes.map((recipe) => (
+            <li key={recipe.id}>
+              <button
+                type="button"
+                onClick={() => onOpenRecipe(recipe)}
+                className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-emerald-50/60 px-4 py-3 text-left ring-1 ring-emerald-200 transition hover:ring-emerald-400"
+              >
+                <span className="min-w-0">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-stone-900">{recipe.name}</span>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                      My recipe
+                    </span>
+                  </span>
+                  <span className="block text-sm text-stone-500">1 serving</span>
+                </span>
+                {!gentleMode ? (
+                  <span className="shrink-0 font-semibold text-stone-800">{recipe.perServing.energyKcal} kcal</span>
+                ) : null}
+              </button>
+            </li>
+          ))}
+        </ul>
       ) : null}
       {visible.length > 0 ? <FoodList foods={visible} gentleMode={gentleMode} onOpen={onOpen} /> : null}
     </>

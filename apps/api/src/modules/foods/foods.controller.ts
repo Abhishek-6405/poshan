@@ -23,19 +23,27 @@ import {
   type AuthRequestUser,
 } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RecipesService } from '../recipes/recipes.service';
 import { FoodsService } from './foods.service';
 
 @Controller('foods')
 @UseGuards(JwtAuthGuard)
 export class FoodsController {
-  constructor(private readonly foodsService: FoodsService) {}
+  constructor(
+    private readonly foodsService: FoodsService,
+    private readonly recipesService: RecipesService,
+  ) {}
 
   @Get('search')
-  search(
+  async search(
     @CurrentUser() user: AuthRequestUser,
     @Query(new ZodValidationPipe(FoodSearchQuerySchema)) query: FoodSearchQuery,
   ) {
-    return this.foodsService.search(user.userId, query);
+    const [foods, recipes] = await Promise.all([
+      this.foodsService.search(user.userId, query),
+      this.recipesService.searchOwn(user.userId, query.q),
+    ]);
+    return { ...foods, recipes };
   }
 
   @Get('favorites')

@@ -1,6 +1,10 @@
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import type { DaySummary } from '@poshan/shared'
 import { Companion } from '../../components/Companion.tsx'
+import { DayProgress } from '../../components/DayProgress.tsx'
 import { api, useAuthStore } from '../../lib/api.ts'
+import { todayIn, useTimezone } from '../../lib/day.ts'
 import { HabitList, TargetGrid } from '../onboarding/OnboardingPage.tsx'
 
 export function HomePage() {
@@ -22,6 +26,15 @@ export function HomePage() {
   const me = useAuthStore((s) => s.me)
   const gentle = me?.settings.gentleMode ?? user?.gentleMode ?? false
   const target = me?.currentTarget ?? null
+  const timezone = useTimezone()
+  const [day, setDay] = useState<DaySummary | null>(null)
+
+  useEffect(() => {
+    api
+      .getDay(todayIn(timezone))
+      .then(setDay)
+      .catch(() => setDay(null))
+  }, [timezone])
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col justify-center px-4 py-10">
@@ -48,6 +61,10 @@ export function HomePage() {
         </div>
         {gentle ? (
           <HabitList dietType={me?.profile?.dietType} />
+        ) : day ? (
+          <div className="mt-4">
+            <DayProgress totals={day.totals} targets={day.targets} remaining={day.remaining} />
+          </div>
         ) : target ? (
           <TargetGrid
             calories={target.caloriesKcal}
@@ -58,13 +75,32 @@ export function HomePage() {
         ) : (
           <p className="mt-4 text-stone-600">Your targets will show here once your goal is set.</p>
         )}
+        <div className="mt-6 grid grid-cols-2 gap-3">
+          <Link
+            to="/today"
+            className="flex min-h-12 items-center justify-center rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700"
+          >
+            Today
+          </Link>
+          <Link
+            to="/progress"
+            className="flex min-h-12 items-center justify-center rounded-2xl bg-emerald-600 px-4 py-3 font-semibold text-white transition hover:bg-emerald-700"
+          >
+            Progress
+          </Link>
+        </div>
         <Link
           to="/foods"
-          className="mt-6 flex min-h-12 items-center justify-center rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700"
+          className="mt-3 flex min-h-12 items-center justify-center rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800 transition hover:bg-stone-50"
         >
           Search foods &amp; scan barcodes
         </Link>
-        <p className="mt-4 text-sm text-stone-500">Food logging and the full dashboard come next.</p>
+        <Link
+          to="/recipes"
+          className="mt-3 flex min-h-12 items-center justify-center rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800 transition hover:bg-stone-50"
+        >
+          My recipes
+        </Link>
         <button
           type="button"
           onClick={onLogout}

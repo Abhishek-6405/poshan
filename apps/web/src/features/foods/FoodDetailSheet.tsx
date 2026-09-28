@@ -3,8 +3,11 @@ import {
   calculatePortionNutrition,
   sortPortionUnits,
   type FoodDetail,
+  type MealType,
   type ServingUnit,
 } from '@poshan/shared'
+import { MealTypePicker } from '../../components/MealTypePicker.tsx'
+import { currentMealType, useTimezone } from '../../lib/day.ts'
 import { unitLabel } from '../../lib/labels.ts'
 import { DietMismatchBadge, OpenFoodFactsCredit, UnverifiedBadge } from './FoodBits.tsx'
 import { defaultQuantityFor } from './portion.ts'
@@ -15,17 +18,30 @@ function unitsWithGrams(units: ServingUnit[]): ServingUnit[] {
   return sortPortionUnits([...units, { id: 'g', name: 'g', gramsPerUnit: 1, isDefault: false }])
 }
 
+export type AddToLogInput = {
+  food: FoodDetail
+  quantity: number
+  unitName: string
+  mealType: MealType
+}
+
 export function FoodDetailSheet({
   food,
   gentleMode,
   onClose,
   onToggleFavorite,
+  onAddToLog,
 }: {
   food: FoodDetail
   gentleMode: boolean
   onClose: () => void
   onToggleFavorite: (food: FoodDetail) => Promise<void>
+  onAddToLog: (input: AddToLogInput) => Promise<void>
 }) {
+  const timezone = useTimezone()
+  const [mealType, setMealType] = useState<MealType>(() => currentMealType(timezone))
+  const [logging, setLogging] = useState(false)
+  const [logError, setLogError] = useState<string | null>(null)
   const units = useMemo(() => unitsWithGrams(food.servingUnits), [food.servingUnits])
   const initialUnit =
     units.find((u) => u.id === food.defaultUnit?.id) ?? units.find((u) => u.name === 'g') ?? units[0]
@@ -69,6 +85,18 @@ export function FoodDetailSheet({
       await onToggleFavorite(food)
     } finally {
       setSavingFavorite(false)
+    }
+  }
+
+  async function addToLog() {
+    if (!unit || !validQuantity) return
+    setLogging(true)
+    setLogError(null)
+    try {
+      await onAddToLog({ food, quantity, unitName: unit.name, mealType })
+    } catch (err) {
+      setLogError(err instanceof Error ? err.message : 'Could not log this food')
+      setLogging(false)
     }
   }
 
@@ -194,13 +222,22 @@ export function FoodDetailSheet({
           )}
         </div>
 
+        <div className="mt-5">
+          <MealTypePicker value={mealType} onChange={setMealType} />
+        </div>
         <button
           type="button"
-          disabled
-          className="mt-5 min-h-12 w-full cursor-not-allowed rounded-2xl bg-stone-200 px-4 py-3 font-semibold text-stone-500"
+          onClick={() => void addToLog()}
+          disabled={logging || !portion}
+          className="mt-3 min-h-12 w-full rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
         >
-          Add to log · Coming next
+          {logging ? 'Logging…' : 'Add to log'}
         </button>
+        {logError ? (
+          <p className="mt-2 text-sm text-red-700" role="alert">
+            {logError}
+          </p>
+        ) : null}
 
         {food.source === 'OPEN_FOOD_FACTS' ? (
           <div className="mt-4">
