@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { TREND_WEIGHT_ALPHA } from "./constants";
 import { LocalDateSchema, addDays } from "./dates";
+import { RewardsSchema } from "./engagement";
 import { WeightKgSchema } from "./profile";
 
 export const CreateWeightRequestSchema = z.object({
@@ -49,6 +50,7 @@ export type WeightListResponse = z.infer<typeof WeightListResponseSchema>;
 export const CreateWeightResponseSchema = z.object({
   weightLog: WeightLogSchema,
   trendWeightKg: z.number(),
+  rewards: RewardsSchema.optional(),
 });
 export type CreateWeightResponse = z.infer<typeof CreateWeightResponseSchema>;
 

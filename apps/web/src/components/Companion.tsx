@@ -1,6 +1,6 @@
 import { useId } from 'react'
 
-type CompanionMood = 'happy' | 'excited' | 'thinking'
+type CompanionMood = 'happy' | 'excited' | 'thinking' | 'proud' | 'sleepy'
 
 type CompanionProps = {
   message?: string
@@ -11,11 +11,13 @@ type CompanionProps = {
 /** "Mango": Poshan's original round mango-blob companion, drawn in SVG. */
 export function Companion({ message, mood = 'happy', size = 112 }: CompanionProps) {
   const gradientId = `mango-body-${useId()}`
-  const mouth =
-    mood === 'excited'
-      ? 'M40 66 Q50 80 60 66 Z'
-      : mood === 'thinking'
-        ? 'M43 70 Q50 67 57 70'
+  const beaming = mood === 'excited' || mood === 'proud'
+  const mouth = beaming
+    ? 'M40 66 Q50 80 60 66 Z'
+    : mood === 'thinking'
+      ? 'M43 70 Q50 67 57 70'
+      : mood === 'sleepy'
+        ? 'M45 70 Q50 73 55 70'
         : 'M41 66 Q50 76 59 66'
 
   return (
@@ -45,12 +47,25 @@ export function Companion({ message, mood = 'happy', size = 112 }: CompanionProp
         />
         <ellipse cx="34" cy="38" rx="8" ry="5" fill="#fff7ed" opacity="0.55" />
         {/* Eyes */}
-        <g className="poshan-blink">
-          <ellipse cx="38" cy="56" rx="4" ry="5.5" fill="#1c1917" />
-          <ellipse cx="62" cy="56" rx="4" ry="5.5" fill="#1c1917" />
-          <circle cx="39.5" cy="54" r="1.4" fill="#fff" />
-          <circle cx="63.5" cy="54" r="1.4" fill="#fff" />
-        </g>
+        {mood === 'sleepy' ? (
+          <g stroke="#1c1917" strokeWidth="2.5" strokeLinecap="round" fill="none">
+            <path d="M33 57 Q38 60 43 57" />
+            <path d="M57 57 Q62 60 67 57" />
+            <text x="74" y="34" fontSize="12" fill="#78716c" stroke="none" fontWeight="700">
+              z
+            </text>
+          </g>
+        ) : (
+          <g className="poshan-blink">
+            <ellipse cx="38" cy="56" rx="4" ry="5.5" fill="#1c1917" />
+            <ellipse cx="62" cy="56" rx="4" ry="5.5" fill="#1c1917" />
+            <circle cx="39.5" cy="54" r="1.4" fill="#fff" />
+            <circle cx="63.5" cy="54" r="1.4" fill="#fff" />
+          </g>
+        )}
+        {mood === 'proud' ? (
+          <path d="M84 22 l2.5 5 5 2.5 -5 2.5 -2.5 5 -2.5 -5 -5 -2.5 5 -2.5 z" fill="#facc15" />
+        ) : null}
         {/* Cheeks */}
         <ellipse cx="29" cy="65" rx="5" ry="3" fill="#fb7185" opacity="0.45" />
         <ellipse cx="71" cy="65" rx="5" ry="3" fill="#fb7185" opacity="0.45" />
@@ -59,7 +74,7 @@ export function Companion({ message, mood = 'happy', size = 112 }: CompanionProp
           stroke="#1c1917"
           strokeWidth="2.5"
           strokeLinecap="round"
-          fill={mood === 'excited' ? '#9f1239' : 'none'}
+          fill={beaming ? '#9f1239' : 'none'}
         />
       </svg>
       {message ? (

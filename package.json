@@ -15,9 +15,11 @@
     "db:seed": "dotenv -e .env -- pnpm --dir apps/api exec prisma db seed",
     "db:studio": "dotenv -e .env -- pnpm --dir apps/api exec prisma studio",
     "db:reset": "dotenv -e .env -- pnpm --dir apps/api exec prisma migrate reset --force",
-    "db:diff": "dotenv -e .env -- node scripts/db-diff.cjs"
+    "db:diff": "dotenv -e .env -- node scripts/db-diff.cjs",
+    "e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "dotenv-cli": "^11.0.0",
     "turbo": "^2.5.0",
     "typescript": "^5.8.2"

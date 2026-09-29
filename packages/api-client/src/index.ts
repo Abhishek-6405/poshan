@@ -18,6 +18,12 @@ import {
   OtpRequestResponseSchema,
   UpdateProfileResponseSchema,
   UpdateSettingsResponseSchema,
+  DashboardTodaySchema,
+  MetabolismHistoryResponseSchema,
+  WeeklySummaryResponseSchema,
+  type DashboardToday,
+  type MetabolismHistoryResponse,
+  type WeeklySummaryResponse,
   CreateWeightResponseSchema,
   DaySummarySchema,
   MealResponseSchema,
@@ -333,6 +339,37 @@ export class PoshanApiClient {
 
   async deleteWeight(id: string): Promise<void> {
     await this.request(`/weight/${encodeURIComponent(id)}`, { method: "DELETE", auth: true });
+  }
+
+  // --- Dashboard & metabolism ---
+
+  async getDashboard(): Promise<DashboardToday> {
+    const res = await this.request("/dashboard/today", { method: "GET", auth: true });
+    return DashboardTodaySchema.parse(await res.json());
+  }
+
+  async getWeeklySummary(): Promise<WeeklySummaryResponse> {
+    const res = await this.request("/dashboard/weekly-summary", { method: "GET", auth: true });
+    return WeeklySummaryResponseSchema.parse(await res.json());
+  }
+
+  async recalculateMetabolism(): Promise<WeeklySummaryResponse> {
+    const res = await this.request("/metabolism/recalculate", { method: "POST", body: {}, auth: true });
+    return WeeklySummaryResponseSchema.parse(await res.json());
+  }
+
+  async getMetabolismHistory(): Promise<MetabolismHistoryResponse> {
+    const res = await this.request("/metabolism/history", { method: "GET", auth: true });
+    return MetabolismHistoryResponseSchema.parse(await res.json());
+  }
+
+  async setDayIncomplete(date: string, incomplete: boolean): Promise<DaySummary> {
+    const res = await this.request(`/meals/day/${encodeURIComponent(date)}`, {
+      method: "PATCH",
+      body: { incomplete },
+      auth: true,
+    });
+    return DaySummarySchema.parse(await res.json());
   }
 
   private async request(

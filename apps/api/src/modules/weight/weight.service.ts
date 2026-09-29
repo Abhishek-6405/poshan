@@ -13,6 +13,7 @@ import {
 import { fromDbDate, toDbDate } from '../../common/local-date';
 import { getUserTimezone } from '../../common/user-timezone';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EngagementService } from '../engagement/engagement.service';
 
 function toWeightDto(row: WeightLogRow): WeightLog {
   return {
@@ -26,7 +27,10 @@ function toWeightDto(row: WeightLogRow): WeightLog {
 
 @Injectable()
 export class WeightService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly engagement: EngagementService,
+  ) {}
 
   async create(
     userId: string,
@@ -34,12 +38,13 @@ export class WeightService {
   ): Promise<CreateWeightResponse> {
     const timezone = await getUserTimezone(this.prisma, userId);
     const loggedAt = input.loggedAt ? new Date(input.loggedAt) : new Date();
+    const localDate = localDateOf(loggedAt, timezone);
     const row = await this.prisma.weightLog.create({
       data: {
         userId,
         weightKg: input.weightKg,
         loggedAt,
-        localDate: toDbDate(localDateOf(loggedAt, timezone)),
+        localDate: toDbDate(localDate),
         note: input.note ?? null,
       },
     });
@@ -48,6 +53,7 @@ export class WeightService {
     return {
       weightLog: toWeightDto(row),
       trendWeightKg: roundKg(latest?.trendKg ?? row.weightKg),
+      rewards: await this.engagement.recordActivity(userId, localDate),
     };
   }
 

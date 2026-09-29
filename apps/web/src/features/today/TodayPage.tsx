@@ -19,6 +19,7 @@ import {
 } from '../../lib/day.ts'
 import { unitLabel } from '../../lib/labels.ts'
 import { cheer, useToastStore } from '../../lib/toast.ts'
+import { announceRewards } from '../../lib/rewards.ts'
 import { HabitList } from '../onboarding/OnboardingPage.tsx'
 import { TextLogBox } from './TextLogBox.tsx'
 
@@ -133,6 +134,14 @@ function DayView({ date, setDate, today }: { date: string; setDate: (d: string) 
     )
   }
 
+  async function toggleIncomplete(incomplete: boolean) {
+    try {
+      setDay(await api.setDayIncomplete(date, incomplete))
+    } catch (err) {
+      setError(errorText(err, 'Could not update this day'))
+    }
+  }
+
   async function changeQuantity(meal: MealLog, item: MealItem, quantity: number) {
     try {
       const res = await api.updateMeal(meal.id, { items: [{ id: item.id, quantity }] })
@@ -184,6 +193,20 @@ function DayView({ date, setDate, today }: { date: string; setDate: (d: string) 
         ) : (
           <DayProgress totals={day.totals} targets={day.targets} remaining={day.remaining} />
         )}
+        {day && day.meals.length > 0 ? (
+          <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl bg-stone-50 px-3 py-2 text-sm text-stone-700 ring-1 ring-stone-200">
+            <input
+              type="checkbox"
+              className="size-5 accent-amber-600"
+              checked={day.incomplete}
+              onChange={(e) => void toggleIncomplete(e.target.checked)}
+            />
+            <span>
+              I forgot to log something this day
+              <span className="block text-xs text-stone-500">We'll leave this day out when learning your energy needs.</span>
+            </span>
+          </label>
+        ) : null}
       </section>
 
       {date === today ? <TextLogBox onLogged={setDay} /> : null}
@@ -322,7 +345,6 @@ function ItemRow({
 function RecentView({ today }: { today: string }) {
   const timezone = useTimezone()
   const gentle = useGentleMode()
-  const showToast = useToastStore((s) => s.show)
   const [meals, setMeals] = useState<MealLog[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -339,7 +361,7 @@ function RecentView({ today }: { today: string }) {
     try {
       const res = await api.logMealAgain({ sourceMealLogId: meal.id, mealType: currentMealType(timezone) })
       if (res.meal) setMeals((prev) => (prev ? [res.meal!, ...prev] : prev))
-      showToast({ message: `${cheer()} Logged ${meal.items.map((i) => i.name).join(', ')} again.` })
+      announceRewards(res.rewards, `${cheer()} Logged ${meal.items.map((i) => i.name).join(', ')} again.`)
     } catch (err) {
       setError(errorText(err, 'Could not log that again'))
     } finally {

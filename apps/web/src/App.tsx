@@ -9,7 +9,8 @@ import { ProgressPage } from './features/progress/ProgressPage.tsx'
 import { RecipeBuilderPage, RecipesListPage } from './features/recipes/RecipesPages.tsx'
 import { TodayPage } from './features/today/TodayPage.tsx'
 import { Toaster } from './components/Toaster.tsx'
-import { api, loadMe, useAuthStore } from './lib/api.ts'
+import { LevelUpCelebration } from './components/LevelUpCelebration.tsx'
+import { api, loadMe, refreshSessionOnce, useAuthStore } from './lib/api.ts'
 import './App.css'
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
@@ -105,7 +106,7 @@ export default function App() {
 
     async function restore() {
       try {
-        const refreshed = await api.refresh()
+        const refreshed = await refreshSessionOnce()
         if (cancelled) return
         const me = await api.getMe()
         if (cancelled) return
@@ -191,6 +192,7 @@ export default function App() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     <Toaster />
+    <LevelUpCelebration />
     </>
   )
 }

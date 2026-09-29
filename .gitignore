@@ -43,6 +43,9 @@ apps/api/prisma/*.db-journal
 tmp/
 temp/
 .cache/
+test-results/
+playwright-report/
+blob-report/
 
 # Mobile (Phase 3)
 apps/mobile/.expo/

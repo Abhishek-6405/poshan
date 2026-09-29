@@ -10,7 +10,8 @@ import {
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts'
 import { api, useAuthStore } from '../../lib/api.ts'
 import { unitLabel } from '../../lib/labels.ts'
-import { cheer, useToastStore } from '../../lib/toast.ts'
+import { cheer } from '../../lib/toast.ts'
+import { announceRewards } from '../../lib/rewards.ts'
 import { BarcodeScanner } from './BarcodeScanner.tsx'
 import { FoodDetailSheet, type AddToLogInput } from './FoodDetailSheet.tsx'
 import { DietMismatchBadge, OpenFoodFactsCredit, UnverifiedBadge } from './FoodBits.tsx'
@@ -35,21 +36,20 @@ export function FoodSearchPage() {
   const [results, setResults] = useState<FoodSummary[]>([])
   const [recipes, setRecipes] = useState<RecipeSummary[]>([])
   const [selectedRecipe, setSelectedRecipe] = useState<RecipeSummary | null>(null)
-  const showToast = useToastStore((s) => s.show)
 
   async function addFoodToLog({ food, quantity, unitName, mealType }: AddToLogInput) {
-    await api.createMeal({ mealType, items: [{ foodId: food.id, quantity, unitName }] })
+    const res = await api.createMeal({ mealType, items: [{ foodId: food.id, quantity, unitName }] })
     setSelected(null)
-    showToast({ message: cheer() })
+    announceRewards(res.rewards, cheer())
   }
 
   async function logRecipe(input: { recipeId: string; servings: number; mealType: MealType }) {
-    await api.createMeal({
+    const res = await api.createMeal({
       mealType: input.mealType,
       items: [{ recipeId: input.recipeId, servings: input.servings }],
     })
     setSelectedRecipe(null)
-    showToast({ message: cheer() })
+    announceRewards(res.rewards, cheer())
   }
 
   const loadFavorites = useCallback(async () => {

@@ -17,11 +17,13 @@ import {
   LogAgainRequestSchema,
   MealRangeQuerySchema,
   ParseMealTextRequestSchema,
+  SetDayStatusRequestSchema,
   UpdateMealRequestSchema,
   type CreateMealRequest,
   type LogAgainRequest,
   type MealRangeQuery,
   type ParseMealTextRequest,
+  type SetDayStatusRequest,
   type UpdateMealRequest,
 } from '@poshan/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
@@ -36,6 +38,16 @@ import { MealsService } from './meals.service';
 @UseGuards(JwtAuthGuard)
 export class MealsController {
   constructor(private readonly meals: MealsService) {}
+
+  @Patch('day/:date')
+  setDayStatus(
+    @CurrentUser() user: AuthRequestUser,
+    @Param('date', new ZodValidationPipe(LocalDateSchema)) date: string,
+    @Body(new ZodValidationPipe(SetDayStatusRequestSchema))
+    body: SetDayStatusRequest,
+  ) {
+    return this.meals.setDayStatus(user.userId, date, body.incomplete);
+  }
 
   @Post()
   create(

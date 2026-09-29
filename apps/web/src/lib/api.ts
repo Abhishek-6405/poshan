@@ -45,3 +45,13 @@ export async function loadMe(): Promise<MeResponse> {
   useAuthStore.getState().setMe(me)
   return me
 }
+
+let refreshInFlight: ReturnType<typeof api.refresh> | null = null
+
+/** Refresh tokens rotate, so parallel refreshes would log the user out; share one call. */
+export function refreshSessionOnce(): ReturnType<typeof api.refresh> {
+  refreshInFlight ??= api.refresh().finally(() => {
+    refreshInFlight = null
+  })
+  return refreshInFlight
+}

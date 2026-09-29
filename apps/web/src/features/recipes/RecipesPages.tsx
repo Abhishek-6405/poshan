@@ -16,6 +16,7 @@ import { api } from '../../lib/api.ts'
 import { useGentleMode } from '../../lib/day.ts'
 import { unitLabel } from '../../lib/labels.ts'
 import { cheer, useToastStore } from '../../lib/toast.ts'
+import { announceRewards } from '../../lib/rewards.ts'
 import { RecipeLogSheet } from '../foods/RecipeLogSheet.tsx'
 
 function errorText(err: unknown, fallback: string): string {
@@ -28,7 +29,6 @@ function unitsWithGrams(units: ServingUnit[]): ServingUnit[] {
 
 export function RecipesListPage() {
   const gentle = useGentleMode()
-  const showToast = useToastStore((s) => s.show)
   const [recipes, setRecipes] = useState<Recipe[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [logging, setLogging] = useState<Recipe | null>(null)
@@ -41,9 +41,9 @@ export function RecipesListPage() {
   }, [])
 
   async function log(input: { recipeId: string; servings: number; mealType: MealType }) {
-    await api.createMeal({ mealType: input.mealType, items: [{ recipeId: input.recipeId, servings: input.servings }] })
+    const res = await api.createMeal({ mealType: input.mealType, items: [{ recipeId: input.recipeId, servings: input.servings }] })
     setLogging(null)
-    showToast({ message: cheer() })
+    announceRewards(res.rewards, cheer())
   }
 
   return (

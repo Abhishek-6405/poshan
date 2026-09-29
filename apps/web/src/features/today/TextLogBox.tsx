@@ -10,7 +10,8 @@ import { MealTypePicker } from '../../components/MealTypePicker.tsx'
 import { api } from '../../lib/api.ts'
 import { currentMealType, useGentleMode, useTimezone } from '../../lib/day.ts'
 import { unitLabel } from '../../lib/labels.ts'
-import { cheer, useToastStore } from '../../lib/toast.ts'
+import { cheer } from '../../lib/toast.ts'
+import { announceRewards } from '../../lib/rewards.ts'
 
 type Row = {
   key: string
@@ -29,7 +30,6 @@ function unitOptions(s: ParsedMealSuggestion) {
 export function TextLogBox({ onLogged }: { onLogged: (day: DaySummary) => void }) {
   const timezone = useTimezone()
   const gentle = useGentleMode()
-  const showToast = useToastStore((s) => s.show)
   const [text, setText] = useState('')
   const [rows, setRows] = useState<Row[] | null>(null)
   const [mealType, setMealType] = useState<MealType>(() => currentMealType(timezone))
@@ -80,7 +80,7 @@ export function TextLogBox({ onLogged }: { onLogged: (day: DaySummary) => void }
       onLogged(res.day)
       setRows(null)
       setText('')
-      showToast({ message: `${cheer()} (${chosen.length} item${chosen.length > 1 ? 's' : ''})` })
+      announceRewards(res.rewards, `${cheer()} (${chosen.length} item${chosen.length > 1 ? 's' : ''})`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not log these items')
     } finally {

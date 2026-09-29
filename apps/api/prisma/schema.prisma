@@ -100,6 +100,15 @@ enum NotificationChannel {
   IN_APP
 }
 
+/// Consistency behaviours that earn companion XP. Never weight lost or calories cut.
+enum XpKind {
+  LOG_MEAL
+  ALL_MAIN_MEALS
+  PROTEIN_TARGET
+  WEIGH_IN
+  COMEBACK
+}
+
 // --- Users & profile ---
 model User {
   id               String    @id @default(uuid())
@@ -141,6 +150,8 @@ model User {
   groceryLists       GroceryList[]
   notifications      Notification[]
   auditLogs          AuditLog[]
+  dayStatuses        DayStatus[]
+  xpEvents           XpEvent[]
 }
 
 model RefreshToken {
@@ -648,5 +659,33 @@ model AuditLog {
   updatedAt DateTime @updatedAt
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
+  @@index([userId, createdAt])
+}
+
+/// Per-day flags, e.g. "I forgot to log some food" so the metabolism engine skips that day.
+model DayStatus {
+  id           String   @id @default(uuid())
+  userId       String
+  localDate    DateTime @db.Date
+  isIncomplete Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, localDate])
+}
+
+/// One XP award per kind per local day, so XP can never be counted twice.
+model XpEvent {
+  id        String   @id @default(uuid())
+  userId    String
+  kind      XpKind
+  localDate DateTime @db.Date
+  xp        Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, localDate])
   @@index([userId, createdAt])
 }

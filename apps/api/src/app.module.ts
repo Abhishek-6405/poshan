@@ -4,8 +4,11 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './modules/auth/auth.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { EngagementModule } from './modules/engagement/engagement.module';
 import { FoodsModule } from './modules/foods/foods.module';
 import { MealsModule } from './modules/meals/meals.module';
+import { MetabolismModule } from './modules/metabolism/metabolism.module';
 import { OnboardingModule } from './modules/onboarding/onboarding.module';
 import { RecipesModule } from './modules/recipes/recipes.module';
 import { UsersModule } from './modules/users/users.module';
@@ -22,6 +25,9 @@ import { PrismaModule } from './prisma/prisma.module';
     RecipesModule,
     MealsModule,
     WeightModule,
+    EngagementModule,
+    MetabolismModule,
+    DashboardModule,
     ThrottlerModule.forRoot([
       {
         // Global soft limit; auth routes set tighter @Throttle overrides.

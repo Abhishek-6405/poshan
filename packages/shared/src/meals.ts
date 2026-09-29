@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import { LocalDateSchema } from "./dates";
+import { RewardsSchema } from "./engagement";
 import { FoodDetailSchema } from "./foods";
 import { MacroAmountsSchema, NutritionSnapshotSchema } from "./nutrition";
 
@@ -111,12 +112,18 @@ export const DaySummarySchema = z.object({
   totals: NutritionSnapshotSchema,
   targets: MacroAmountsSchema.nullable(),
   remaining: MacroAmountsSchema.nullable(),
+  /** User said they forgot to log something; the metabolism engine skips this day. */
+  incomplete: z.boolean(),
 });
 export type DaySummary = z.infer<typeof DaySummarySchema>;
+
+export const SetDayStatusRequestSchema = z.object({ incomplete: z.boolean() });
+export type SetDayStatusRequest = z.infer<typeof SetDayStatusRequestSchema>;
 
 export const MealResponseSchema = z.object({
   meal: MealLogSchema.nullable(),
   day: DaySummarySchema,
+  rewards: RewardsSchema.optional(),
 });
 export type MealResponse = z.infer<typeof MealResponseSchema>;
 

@@ -1,4 +1,5 @@
 import { PrismaService } from '../../prisma/prisma.service';
+import { EngagementService } from '../engagement/engagement.service';
 import { RecipesService } from '../recipes/recipes.service';
 import { MealsService } from './meals.service';
 import type { MealTextParser } from './parser/meal-text-parser.interface';
@@ -54,9 +55,11 @@ describe('MealsService', () => {
     },
     macroTarget: { findFirst: jest.fn() },
     food: { findMany: jest.fn() },
+    dayStatus: { findUnique: jest.fn() },
   };
   const recipes = { forLogging: jest.fn() };
   const parser: MealTextParser = { parse: jest.fn() };
+  const engagement = { recordActivity: jest.fn() };
   let service: MealsService;
 
   type CreatedMeal = {
@@ -95,6 +98,7 @@ describe('MealsService', () => {
       prisma as unknown as PrismaService,
       recipes as unknown as RecipesService,
       parser,
+      engagement as unknown as EngagementService,
     );
   });
 

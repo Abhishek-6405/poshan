@@ -14,6 +14,7 @@ import { WeightKgSchema, addDays, type WeightListResponse } from '@poshan/shared
 import { api } from '../../lib/api.ts'
 import { formatDayLabel, todayIn, useGentleMode, useTimezone } from '../../lib/day.ts'
 import { useToastStore } from '../../lib/toast.ts'
+import { announceRewards } from '../../lib/rewards.ts'
 
 const RANGE_DAYS = 90
 
@@ -61,9 +62,10 @@ export function ProgressPage() {
     try {
       const res = await api.logWeight({ weightKg: parsed.data })
       setWeightText('')
-      showToast({
-        message: gentle ? 'Weigh-in saved. Thanks for checking in!' : `Saved. Your trend is ${res.trendWeightKg} kg.`,
-      })
+      announceRewards(
+        res.rewards,
+        gentle ? 'Weigh-in saved. Thanks for checking in!' : `Saved. Your trend is ${res.trendWeightKg} kg.`,
+      )
       load()
     } catch (err) {
       setError(errorText(err, 'Could not save your weight'))

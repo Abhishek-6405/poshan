@@ -54,3 +54,9 @@ export function daysBetween(from: string, to: string): number {
   const ms = new Date(`${to}T00:00:00.000Z`).getTime() - new Date(`${from}T00:00:00.000Z`).getTime();
   return Math.round(ms / 86_400_000);
 }
+
+/** Monday of the week containing a YYYY-MM-DD date. */
+export function weekStartOf(localDate: string): string {
+  const day = new Date(`${localDate}T00:00:00.000Z`).getUTCDay();
+  return addDays(localDate, -((day + 6) % 7));
+}

@@ -27,6 +27,7 @@ import {
 import { fromDbDate, gramsPerUnitFor, toDbDate } from '../../common/local-date';
 import { getUserTimezone } from '../../common/user-timezone';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EngagementService } from '../engagement/engagement.service';
 import { RecipesService } from '../recipes/recipes.service';
 import {
   itemSnapshot,
@@ -77,6 +78,7 @@ export class MealsService {
     private readonly prisma: PrismaService,
     private readonly recipes: RecipesService,
     @Inject(MEAL_TEXT_PARSER) private readonly parser: MealTextParser,
+    private readonly engagement: EngagementService,
   ) {}
 
   async create(
@@ -99,18 +101,40 @@ export class MealsService {
       },
       include: mealInclude,
     });
-    return { meal: toMealDto(row), day: await this.getDay(userId, localDate) };
+    return {
+      meal: toMealDto(row),
+      day: await this.getDay(userId, localDate),
+      rewards: await this.engagement.recordActivity(userId, localDate),
+    };
+  }
+
+  /** Marks a day as incomplete ("I forgot to log something") so the metabolism engine skips it. */
+  async setDayStatus(
+    userId: string,
+    date: string,
+    incomplete: boolean,
+  ): Promise<DaySummary> {
+    await this.prisma.dayStatus.upsert({
+      where: { userId_localDate: { userId, localDate: toDbDate(date) } },
+      update: { isIncomplete: incomplete },
+      create: { userId, localDate: toDbDate(date), isIncomplete: incomplete },
+    });
+    return this.getDay(userId, date);
   }
 
   async getDay(userId: string, date: string): Promise<DaySummary> {
     const timezone = await getUserTimezone(this.prisma, userId);
-    const [rows, targetRow] = await Promise.all([
+    const [rows, targetRow, status] = await Promise.all([
       this.prisma.mealLog.findMany({
         where: { userId, localDate: toDbDate(date), deletedAt: null },
         orderBy: { loggedAt: 'asc' },
         include: mealInclude,
       }),
       this.targetFor(userId, date),
+      this.prisma.dayStatus.findUnique({
+        where: { userId_localDate: { userId, localDate: toDbDate(date) } },
+        select: { isIncomplete: true },
+      }),
     ]);
 
     const totals = sumSnapshots(rows.map(mealTotals));
@@ -129,6 +153,7 @@ export class MealsService {
       totals: roundSnapshotForDisplay(totals),
       targets,
       remaining: targets ? remainingForDay(targets, totals) : null,
+      incomplete: status?.isIncomplete ?? false,
     };
   }
 
@@ -208,9 +233,13 @@ export class MealsService {
       include: mealInclude,
     });
     const date = fromDbDate(meal.localDate);
+    const stillThere = updated && !updated.deletedAt;
     return {
-      meal: updated && !updated.deletedAt ? toMealDto(updated) : null,
+      meal: stillThere ? toMealDto(updated) : null,
       day: await this.getDay(userId, date),
+      rewards: stillThere
+        ? await this.engagement.recordActivity(userId, date)
+        : undefined,
     };
   }
 
@@ -260,7 +289,11 @@ export class MealsService {
       },
       include: mealInclude,
     });
-    return { meal: toMealDto(row), day: await this.getDay(userId, localDate) };
+    return {
+      meal: toMealDto(row),
+      day: await this.getDay(userId, localDate),
+      rewards: await this.engagement.recordActivity(userId, localDate),
+    };
   }
 
   async parseText(
