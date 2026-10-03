@@ -44,12 +44,48 @@ type DietTags = {
  * a dish is Jain only without root vegetables, onion, garlic or ginger,
  * and vegan only when it is usually cooked without dairy or ghee.
  */
-const VEGAN_JAIN: DietTags = { isVegetarian: true, isVegan: true, isJain: true, containsEgg: false, containsMeat: false };
-const VEGAN: DietTags = { isVegetarian: true, isVegan: true, isJain: false, containsEgg: false, containsMeat: false };
-const LACTO_JAIN: DietTags = { isVegetarian: true, isVegan: false, isJain: true, containsEgg: false, containsMeat: false };
-const LACTO: DietTags = { isVegetarian: true, isVegan: false, isJain: false, containsEgg: false, containsMeat: false };
-const EGG: DietTags = { isVegetarian: false, isVegan: false, isJain: false, containsEgg: true, containsMeat: false };
-const MEAT: DietTags = { isVegetarian: false, isVegan: false, isJain: false, containsEgg: false, containsMeat: true };
+const VEGAN_JAIN: DietTags = {
+  isVegetarian: true,
+  isVegan: true,
+  isJain: true,
+  containsEgg: false,
+  containsMeat: false,
+};
+const VEGAN: DietTags = {
+  isVegetarian: true,
+  isVegan: true,
+  isJain: false,
+  containsEgg: false,
+  containsMeat: false,
+};
+const LACTO_JAIN: DietTags = {
+  isVegetarian: true,
+  isVegan: false,
+  isJain: true,
+  containsEgg: false,
+  containsMeat: false,
+};
+const LACTO: DietTags = {
+  isVegetarian: true,
+  isVegan: false,
+  isJain: false,
+  containsEgg: false,
+  containsMeat: false,
+};
+const EGG: DietTags = {
+  isVegetarian: false,
+  isVegan: false,
+  isJain: false,
+  containsEgg: true,
+  containsMeat: false,
+};
+const MEAT: DietTags = {
+  isVegetarian: false,
+  isVegan: false,
+  isJain: false,
+  containsEgg: false,
+  containsMeat: true,
+};
 
 type FoodSeed = {
   /** Stable id for upserts: used as sourceRef with source IFCT */
@@ -71,7 +107,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'रोटी',
     nameMr: 'पोळी',
     aliases: ['chapati', 'phulka', 'roti', 'whole wheat roti'],
-    nutrients: { energyKcal: 297, proteinG: 9.5, carbsG: 51, fatG: 5.5, fiberG: 5.2 },
+    nutrients: {
+      energyKcal: 297,
+      proteinG: 9.5,
+      carbsG: 51,
+      fatG: 5.5,
+      fiberG: 5.2,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 40, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -84,7 +126,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'पराठा',
     nameMr: 'पराठा',
     aliases: ['paratha', 'parantha', 'aloo paratha'],
-    nutrients: { energyKcal: 320, proteinG: 7.5, carbsG: 42, fatG: 13, fiberG: 4 },
+    nutrients: {
+      energyKcal: 320,
+      proteinG: 7.5,
+      carbsG: 42,
+      fatG: 13,
+      fiberG: 4,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 80, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -97,7 +145,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'चावल',
     nameMr: 'भात',
     aliases: ['rice', 'chawal', 'bhaat', 'plain rice'],
-    nutrients: { energyKcal: 130, proteinG: 2.7, carbsG: 28, fatG: 0.3, fiberG: 0.4 },
+    nutrients: {
+      energyKcal: 130,
+      proteinG: 2.7,
+      carbsG: 28,
+      fatG: 0.3,
+      fiberG: 0.4,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
       { name: 'plate', gramsPerUnit: 300 },
@@ -111,7 +165,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'जीरा राइस',
     nameMr: 'जिरे भात',
     aliases: ['cumin rice', 'jeera rice'],
-    nutrients: { energyKcal: 145, proteinG: 2.8, carbsG: 27, fatG: 3.2, fiberG: 0.5 },
+    nutrients: {
+      energyKcal: 145,
+      proteinG: 2.8,
+      carbsG: 27,
+      fatG: 3.2,
+      fiberG: 0.5,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
       { name: 'plate', gramsPerUnit: 300 },
@@ -125,7 +185,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'दाल तड़का',
     nameMr: 'डाळ तडका',
     aliases: ['dal', 'toor dal', 'arhar dal', 'yellow dal'],
-    nutrients: { energyKcal: 110, proteinG: 6.5, carbsG: 14, fatG: 3.2, fiberG: 3.5 },
+    nutrients: {
+      energyKcal: 110,
+      proteinG: 6.5,
+      carbsG: 14,
+      fatG: 3.2,
+      fiberG: 3.5,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
       { name: 'spoon', gramsPerUnit: 15 },
@@ -139,7 +205,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'मूंग दाल',
     nameMr: 'मुग डाळ',
     aliases: ['moong dal', 'mung dal', 'yellow moong'],
-    nutrients: { energyKcal: 105, proteinG: 7.2, carbsG: 15, fatG: 1.8, fiberG: 3.8 },
+    nutrients: {
+      energyKcal: 105,
+      proteinG: 7.2,
+      carbsG: 15,
+      fatG: 1.8,
+      fiberG: 3.8,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
       { name: 'spoon', gramsPerUnit: 15 },
@@ -153,7 +225,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'मसूर दाल',
     nameMr: 'मसूर डाळ',
     aliases: ['masoor', 'red lentil dal'],
-    nutrients: { energyKcal: 116, proteinG: 7.8, carbsG: 16, fatG: 2.0, fiberG: 4.0 },
+    nutrients: {
+      energyKcal: 116,
+      proteinG: 7.8,
+      carbsG: 16,
+      fatG: 2.0,
+      fiberG: 4.0,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
       { name: 'spoon', gramsPerUnit: 15 },
@@ -167,7 +245,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'राजमा',
     nameMr: 'राजमा',
     aliases: ['kidney beans', 'rajma curry', 'rajmah'],
-    nutrients: { energyKcal: 140, proteinG: 8.5, carbsG: 18, fatG: 3.5, fiberG: 5.5 },
+    nutrients: {
+      energyKcal: 140,
+      proteinG: 8.5,
+      carbsG: 18,
+      fatG: 3.5,
+      fiberG: 5.5,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 160, isDefault: true },
       { name: 'spoon', gramsPerUnit: 15 },
@@ -181,7 +265,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'छोले',
     nameMr: 'छोले',
     aliases: ['chana masala', 'chickpea curry', 'chole masala'],
-    nutrients: { energyKcal: 160, proteinG: 8.0, carbsG: 20, fatG: 5.5, fiberG: 6.0 },
+    nutrients: {
+      energyKcal: 160,
+      proteinG: 8.0,
+      carbsG: 20,
+      fatG: 5.5,
+      fiberG: 6.0,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 160, isDefault: true },
       { name: 'spoon', gramsPerUnit: 15 },
@@ -195,7 +285,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'पनीर',
     nameMr: 'पनीर',
     aliases: ['cottage cheese', 'indian cottage cheese', 'paneer cubes'],
-    nutrients: { energyKcal: 265, proteinG: 18.3, carbsG: 1.2, fatG: 20.8, fiberG: 0 },
+    nutrients: {
+      energyKcal: 265,
+      proteinG: 18.3,
+      carbsG: 1.2,
+      fatG: 20.8,
+      fiberG: 0,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 50, isDefault: true },
       { name: 'katori', gramsPerUnit: 100 },
@@ -209,7 +305,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'पालक पनीर',
     nameMr: 'पालक पनीर',
     aliases: ['spinach paneer', 'palak paneer'],
-    nutrients: { energyKcal: 180, proteinG: 10, carbsG: 6, fatG: 13, fiberG: 2.5 },
+    nutrients: {
+      energyKcal: 180,
+      proteinG: 10,
+      carbsG: 6,
+      fatG: 13,
+      fiberG: 2.5,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
       { name: 'spoon', gramsPerUnit: 15 },
@@ -223,7 +325,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'दही',
     nameMr: 'दही',
     aliases: ['dahi', 'yogurt', 'plain curd'],
-    nutrients: { energyKcal: 60, proteinG: 3.5, carbsG: 4.5, fatG: 3.0, sugarG: 4.0 },
+    nutrients: {
+      energyKcal: 60,
+      proteinG: 3.5,
+      carbsG: 4.5,
+      fatG: 3.0,
+      sugarG: 4.0,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
       { name: 'spoon', gramsPerUnit: 15 },
@@ -237,7 +345,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'दूध',
     nameMr: 'दूध',
     aliases: ['milk', 'doodh', 'toned milk'],
-    nutrients: { energyKcal: 58, proteinG: 3.2, carbsG: 4.8, fatG: 3.0, sugarG: 4.8 },
+    nutrients: {
+      energyKcal: 58,
+      proteinG: 3.2,
+      carbsG: 4.8,
+      fatG: 3.0,
+      sugarG: 4.8,
+    },
     servings: [
       { name: 'glass', gramsPerUnit: 200, isDefault: true },
       { name: 'ml', gramsPerUnit: 1 },
@@ -250,7 +364,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'चाय',
     nameMr: 'चहा',
     aliases: ['tea', 'masala chai', 'milk tea', 'chaha'],
-    nutrients: { energyKcal: 45, proteinG: 1.5, carbsG: 6.5, fatG: 1.5, sugarG: 5.5 },
+    nutrients: {
+      energyKcal: 45,
+      proteinG: 1.5,
+      carbsG: 6.5,
+      fatG: 1.5,
+      sugarG: 5.5,
+    },
     servings: [
       { name: 'glass', gramsPerUnit: 150, isDefault: true },
       { name: 'cup', gramsPerUnit: 120 },
@@ -264,7 +384,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'पोहा',
     nameMr: 'पोहे',
     aliases: ['poha', 'pohe', 'flattened rice'],
-    nutrients: { energyKcal: 170, proteinG: 3.5, carbsG: 30, fatG: 4.5, fiberG: 1.5 },
+    nutrients: {
+      energyKcal: 170,
+      proteinG: 3.5,
+      carbsG: 30,
+      fatG: 4.5,
+      fiberG: 1.5,
+    },
     servings: [
       { name: 'plate', gramsPerUnit: 200, isDefault: true },
       { name: 'katori', gramsPerUnit: 120 },
@@ -278,7 +404,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'उपमा',
     nameMr: 'उपमा',
     aliases: ['upma', 'rava upma', 'sooji upma'],
-    nutrients: { energyKcal: 155, proteinG: 3.8, carbsG: 24, fatG: 5.0, fiberG: 2.0 },
+    nutrients: {
+      energyKcal: 155,
+      proteinG: 3.8,
+      carbsG: 24,
+      fatG: 5.0,
+      fiberG: 2.0,
+    },
     servings: [
       { name: 'plate', gramsPerUnit: 200, isDefault: true },
       { name: 'katori', gramsPerUnit: 130 },
@@ -292,7 +424,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'इडली',
     nameMr: 'इडली',
     aliases: ['idli', 'rice idli'],
-    nutrients: { energyKcal: 120, proteinG: 3.5, carbsG: 24, fatG: 0.5, fiberG: 1.2 },
+    nutrients: {
+      energyKcal: 120,
+      proteinG: 3.5,
+      carbsG: 24,
+      fatG: 0.5,
+      fiberG: 1.2,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 40, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -305,7 +443,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'डोसा',
     nameMr: 'डोसा',
     aliases: ['dosa', 'plain dosa', 'dose'],
-    nutrients: { energyKcal: 180, proteinG: 4.0, carbsG: 30, fatG: 5.0, fiberG: 1.5 },
+    nutrients: {
+      energyKcal: 180,
+      proteinG: 4.0,
+      carbsG: 30,
+      fatG: 5.0,
+      fiberG: 1.5,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 100, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -318,7 +462,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'सांबर',
     nameMr: 'सांबार',
     aliases: ['sambar', 'sambhar'],
-    nutrients: { energyKcal: 70, proteinG: 3.5, carbsG: 10, fatG: 1.8, fiberG: 2.5 },
+    nutrients: {
+      energyKcal: 70,
+      proteinG: 3.5,
+      carbsG: 10,
+      fatG: 1.8,
+      fiberG: 2.5,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
       { name: 'spoon', gramsPerUnit: 15 },
@@ -332,7 +482,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'नारियल चटनी',
     nameMr: 'नारळ चटणी',
     aliases: ['chutney', 'nariyal chutney', 'coconut chutney'],
-    nutrients: { energyKcal: 180, proteinG: 2.5, carbsG: 8, fatG: 15, fiberG: 3.0 },
+    nutrients: {
+      energyKcal: 180,
+      proteinG: 2.5,
+      carbsG: 8,
+      fatG: 15,
+      fiberG: 3.0,
+    },
     servings: [
       { name: 'spoon', gramsPerUnit: 20, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -345,7 +501,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'आलू सब्जी',
     nameMr: 'बटाटा भाजी',
     aliases: ['potato curry', 'aloo ki sabzi', 'batata bhaji'],
-    nutrients: { energyKcal: 120, proteinG: 2.0, carbsG: 16, fatG: 5.5, fiberG: 2.0 },
+    nutrients: {
+      energyKcal: 120,
+      proteinG: 2.0,
+      carbsG: 16,
+      fatG: 5.5,
+      fiberG: 2.0,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 140, isDefault: true },
       { name: 'spoon', gramsPerUnit: 15 },
@@ -359,7 +521,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'भिंडी सब्जी',
     nameMr: 'भेंडी भाजी',
     aliases: ['okra', 'lady finger', 'bhindi fry'],
-    nutrients: { energyKcal: 95, proteinG: 2.2, carbsG: 8, fatG: 6.0, fiberG: 3.0 },
+    nutrients: {
+      energyKcal: 95,
+      proteinG: 2.2,
+      carbsG: 8,
+      fatG: 6.0,
+      fiberG: 3.0,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 120, isDefault: true },
       { name: 'spoon', gramsPerUnit: 15 },
@@ -373,7 +541,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'खिचड़ी',
     nameMr: 'खिचडी',
     aliases: ['khichdi', 'khichadi', 'moong khichdi'],
-    nutrients: { energyKcal: 125, proteinG: 4.5, carbsG: 20, fatG: 3.0, fiberG: 2.2 },
+    nutrients: {
+      energyKcal: 125,
+      proteinG: 4.5,
+      carbsG: 20,
+      fatG: 3.0,
+      fiberG: 2.2,
+    },
     servings: [
       { name: 'plate', gramsPerUnit: 250, isDefault: true },
       { name: 'katori', gramsPerUnit: 150 },
@@ -387,7 +561,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'थेपला',
     nameMr: 'थेपला',
     aliases: ['thepla', 'methi thepla'],
-    nutrients: { energyKcal: 310, proteinG: 8.0, carbsG: 40, fatG: 12, fiberG: 5.0 },
+    nutrients: {
+      energyKcal: 310,
+      proteinG: 8.0,
+      carbsG: 40,
+      fatG: 12,
+      fiberG: 5.0,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 45, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -400,7 +580,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'ढोकला',
     nameMr: 'ढोकळा',
     aliases: ['khaman', 'khaman dhokla', 'dhokla'],
-    nutrients: { energyKcal: 160, proteinG: 6.0, carbsG: 24, fatG: 4.5, fiberG: 2.5 },
+    nutrients: {
+      energyKcal: 160,
+      proteinG: 6.0,
+      carbsG: 24,
+      fatG: 4.5,
+      fiberG: 2.5,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 50, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -413,7 +599,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'बेसन चीला',
     nameMr: 'बेसन चिला',
     aliases: ['chilla', 'besan pancake', 'pudla'],
-    nutrients: { energyKcal: 200, proteinG: 9.0, carbsG: 22, fatG: 8.0, fiberG: 4.0 },
+    nutrients: {
+      energyKcal: 200,
+      proteinG: 9.0,
+      carbsG: 22,
+      fatG: 8.0,
+      fiberG: 4.0,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 80, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -426,7 +618,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'लस्सी',
     nameMr: 'लस्सी',
     aliases: ['sweet lassi', 'lassi'],
-    nutrients: { energyKcal: 75, proteinG: 2.8, carbsG: 12, fatG: 2.0, sugarG: 11 },
+    nutrients: {
+      energyKcal: 75,
+      proteinG: 2.8,
+      carbsG: 12,
+      fatG: 2.0,
+      sugarG: 11,
+    },
     servings: [
       { name: 'glass', gramsPerUnit: 250, isDefault: true },
       { name: 'ml', gramsPerUnit: 1 },
@@ -439,7 +637,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'छाछ',
     nameMr: 'ताक',
     aliases: ['buttermilk', 'chaach', 'tak'],
-    nutrients: { energyKcal: 30, proteinG: 1.5, carbsG: 3.0, fatG: 1.0, sugarG: 2.5 },
+    nutrients: {
+      energyKcal: 30,
+      proteinG: 1.5,
+      carbsG: 3.0,
+      fatG: 1.0,
+      sugarG: 2.5,
+    },
     servings: [
       { name: 'glass', gramsPerUnit: 200, isDefault: true },
       { name: 'ml', gramsPerUnit: 1 },
@@ -478,7 +682,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'चिकन करी',
     nameMr: 'चिकन रस्सा',
     aliases: ['murgh curry', 'chicken gravy'],
-    nutrients: { energyKcal: 165, proteinG: 18, carbsG: 4, fatG: 9, fiberG: 0.5 },
+    nutrients: {
+      energyKcal: 165,
+      proteinG: 18,
+      carbsG: 4,
+      fatG: 9,
+      fiberG: 0.5,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 150, isDefault: true },
       { name: 'piece', gramsPerUnit: 60 },
@@ -493,7 +703,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'वेज बिरयानी',
     nameMr: 'वेज बिर्याणी',
     aliases: ['biryani', 'vegetable biryani'],
-    nutrients: { energyKcal: 170, proteinG: 4.0, carbsG: 26, fatG: 5.5, fiberG: 2.0 },
+    nutrients: {
+      energyKcal: 170,
+      proteinG: 4.0,
+      carbsG: 26,
+      fatG: 5.5,
+      fiberG: 2.0,
+    },
     servings: [
       { name: 'plate', gramsPerUnit: 300, isDefault: true },
       { name: 'katori', gramsPerUnit: 180 },
@@ -507,7 +723,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'समोसा',
     nameMr: 'समोसा',
     aliases: ['samosa', 'aloo samosa'],
-    nutrients: { energyKcal: 280, proteinG: 5.0, carbsG: 32, fatG: 15, fiberG: 2.5 },
+    nutrients: {
+      energyKcal: 280,
+      proteinG: 5.0,
+      carbsG: 32,
+      fatG: 15,
+      fiberG: 2.5,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 70, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -520,7 +742,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'पाव भाजी',
     nameMr: 'पाव भाजी',
     aliases: ['pav bhaji', 'bhaji pav'],
-    nutrients: { energyKcal: 160, proteinG: 4.0, carbsG: 22, fatG: 6.5, fiberG: 3.0 },
+    nutrients: {
+      energyKcal: 160,
+      proteinG: 4.0,
+      carbsG: 22,
+      fatG: 6.5,
+      fiberG: 3.0,
+    },
     servings: [
       { name: 'plate', gramsPerUnit: 280, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -533,7 +761,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'मिसळ पाव',
     nameMr: 'मिसळ पाव',
     aliases: ['misal', 'misal pav'],
-    nutrients: { energyKcal: 175, proteinG: 7.0, carbsG: 22, fatG: 7.0, fiberG: 4.5 },
+    nutrients: {
+      energyKcal: 175,
+      proteinG: 7.0,
+      carbsG: 22,
+      fatG: 7.0,
+      fiberG: 4.5,
+    },
     servings: [
       { name: 'plate', gramsPerUnit: 300, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -546,7 +780,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'भाकरी',
     nameMr: 'भाकरी',
     aliases: ['jowar bhakri', 'bajra bhakri', 'bhakri'],
-    nutrients: { energyKcal: 250, proteinG: 7.5, carbsG: 48, fatG: 3.5, fiberG: 6.0 },
+    nutrients: {
+      energyKcal: 250,
+      proteinG: 7.5,
+      carbsG: 48,
+      fatG: 3.5,
+      fiberG: 6.0,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 60, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -559,7 +799,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'रागी रोटी',
     nameMr: 'नाचणी भाकरी',
     aliases: ['nachni roti', 'finger millet roti', 'ragi'],
-    nutrients: { energyKcal: 280, proteinG: 8.0, carbsG: 52, fatG: 4.0, fiberG: 7.5 },
+    nutrients: {
+      energyKcal: 280,
+      proteinG: 8.0,
+      carbsG: 52,
+      fatG: 4.0,
+      fiberG: 7.5,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 50, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -572,7 +818,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'स्प्राउट्स',
     nameMr: 'मोड आलेली डाळ',
     aliases: ['moong sprouts', 'sprouted moong', 'sprouts'],
-    nutrients: { energyKcal: 90, proteinG: 7.5, carbsG: 12, fatG: 0.8, fiberG: 4.0 },
+    nutrients: {
+      energyKcal: 90,
+      proteinG: 7.5,
+      carbsG: 12,
+      fatG: 0.8,
+      fiberG: 4.0,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 100, isDefault: true },
       { name: 'handful', gramsPerUnit: 40 },
@@ -586,7 +838,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'ककड़ी टमाटर सलाद',
     nameMr: 'काकडी टोमॅटो कोशिंबीर',
     aliases: ['salad', 'kachumber', 'koshimbir'],
-    nutrients: { energyKcal: 25, proteinG: 1.0, carbsG: 4.5, fatG: 0.2, fiberG: 1.5 },
+    nutrients: {
+      energyKcal: 25,
+      proteinG: 1.0,
+      carbsG: 4.5,
+      fatG: 0.2,
+      fiberG: 1.5,
+    },
     servings: [
       { name: 'katori', gramsPerUnit: 100, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -599,7 +857,14 @@ const FOODS: FoodSeed[] = [
     nameHi: 'केला',
     nameMr: 'केळे',
     aliases: ['kela', 'banana'],
-    nutrients: { energyKcal: 89, proteinG: 1.1, carbsG: 23, fatG: 0.3, fiberG: 2.6, sugarG: 12 },
+    nutrients: {
+      energyKcal: 89,
+      proteinG: 1.1,
+      carbsG: 23,
+      fatG: 0.3,
+      fiberG: 2.6,
+      sugarG: 12,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 100, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -612,7 +877,14 @@ const FOODS: FoodSeed[] = [
     nameHi: 'सेब',
     nameMr: 'सफरचंद',
     aliases: ['seb', 'apple'],
-    nutrients: { energyKcal: 52, proteinG: 0.3, carbsG: 14, fatG: 0.2, fiberG: 2.4, sugarG: 10 },
+    nutrients: {
+      energyKcal: 52,
+      proteinG: 0.3,
+      carbsG: 14,
+      fatG: 0.2,
+      fiberG: 2.4,
+      sugarG: 10,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 150, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -625,7 +897,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'मूंगफली',
     nameMr: 'शेंगदाणे',
     aliases: ['groundnut', 'moongphali', 'shengdana'],
-    nutrients: { energyKcal: 567, proteinG: 25.8, carbsG: 16, fatG: 49, fiberG: 8.5 },
+    nutrients: {
+      energyKcal: 567,
+      proteinG: 25.8,
+      carbsG: 16,
+      fatG: 49,
+      fiberG: 8.5,
+    },
     servings: [
       { name: 'handful', gramsPerUnit: 30, isDefault: true },
       { name: 'spoon', gramsPerUnit: 10 },
@@ -639,7 +917,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'बादाम',
     nameMr: 'बदाम',
     aliases: ['badam', 'almond'],
-    nutrients: { energyKcal: 579, proteinG: 21.2, carbsG: 22, fatG: 50, fiberG: 12.5 },
+    nutrients: {
+      energyKcal: 579,
+      proteinG: 21.2,
+      carbsG: 22,
+      fatG: 50,
+      fiberG: 12.5,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 1.2 },
       { name: 'handful', gramsPerUnit: 20, isDefault: true },
@@ -666,7 +950,13 @@ const FOODS: FoodSeed[] = [
     nameHi: 'आम का अचार',
     nameMr: 'आंबा लोणचे',
     aliases: ['achar', 'pickle', 'aam ka achar'],
-    nutrients: { energyKcal: 120, proteinG: 1.0, carbsG: 10, fatG: 8.0, sodiumMg: 1200 },
+    nutrients: {
+      energyKcal: 120,
+      proteinG: 1.0,
+      carbsG: 10,
+      fatG: 8.0,
+      sodiumMg: 1200,
+    },
     servings: [
       { name: 'spoon', gramsPerUnit: 15, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -679,7 +969,14 @@ const FOODS: FoodSeed[] = [
     nameHi: 'पापड़',
     nameMr: 'पापड',
     aliases: ['papad', 'papadum', 'appalam'],
-    nutrients: { energyKcal: 370, proteinG: 18, carbsG: 55, fatG: 8.0, fiberG: 5.0, sodiumMg: 1500 },
+    nutrients: {
+      energyKcal: 370,
+      proteinG: 18,
+      carbsG: 55,
+      fatG: 8.0,
+      fiberG: 5.0,
+      sodiumMg: 1500,
+    },
     servings: [
       { name: 'piece', gramsPerUnit: 10, isDefault: true },
       { name: 'g', gramsPerUnit: 1 },
@@ -725,7 +1022,9 @@ async function upsertFood(food: FoodSeed): Promise<void> {
   const names = food.servings.map((s) => s.name);
   const defaults = food.servings.filter((s) => s.isDefault).length;
   if (defaults !== 1 || new Set(names).size !== names.length) {
-    throw new Error(`Seed food "${food.slug}" needs exactly one default unit and unique unit names`);
+    throw new Error(
+      `Seed food "${food.slug}" needs exactly one default unit and unique unit names`,
+    );
   }
 
   const sourceRef = `placeholder:${food.slug}`;
@@ -837,7 +1136,9 @@ async function seedCompanionDefault(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  console.log(`Seeding ${FOODS.length} Indian foods (placeholders, unverified)...`);
+  console.log(
+    `Seeding ${FOODS.length} Indian foods (placeholders, unverified)...`,
+  );
   for (const food of FOODS) {
     await upsertFood(food);
   }
