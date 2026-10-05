@@ -1,25 +1,35 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
+  ArrowRight,
   Camera,
   Flame,
   ScanBarcode,
   Search,
   TextCursorInput,
-} from 'lucide-react';
-import { Line, LineChart, ResponsiveContainer, YAxis } from 'recharts';
-import type { DashboardToday } from '@poshan/shared';
-import { api, useAuthStore } from '../../lib/api.ts';
-import { BuddyAvatar } from '../../components/BuddyAvatar.tsx';
-import { Card, Button } from '../../components/ui.tsx';
-import { Thali } from '../../components/Thali.tsx';
+} from "lucide-react";
+import { Line, LineChart, ResponsiveContainer, YAxis } from "recharts";
+import type { DashboardToday } from "@poshan/shared";
+import { api, useAuthStore } from "../../lib/api.ts";
+import { useWorld } from "../../lib/world.ts";
+import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
+import { Card, Button } from "../../components/ui.tsx";
+import { Thali } from "../../components/Thali.tsx";
+import { DailyQuestsCard } from "../world/WorldPages.tsx";
 
 export function HomePage() {
   const me = useAuthStore((state) => state.me);
   const clearSession = useAuthStore((state) => state.clearSession);
   const navigate = useNavigate();
+  const {
+    world: homeWorld,
+    error: worldError,
+    busy: worldBusy,
+    run: runWorldAction,
+  } = useWorld();
   const [dash, setDash] = useState<DashboardToday | null>(null);
-  const [error, setError] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+  const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
     api
@@ -30,11 +40,13 @@ export function HomePage() {
       .catch((err: unknown) => {
         if (active)
           setError(
-            err instanceof Error ? err.message : 'Could not load your day',
+            err instanceof Error ? err.message : "Could not load your day",
           );
       });
+    const clock = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => {
       active = false;
+      window.clearInterval(clock);
     };
   }, []);
   async function logout() {
@@ -42,41 +54,42 @@ export function HomePage() {
       await api.logout();
     } finally {
       clearSession();
-      navigate('/login', { replace: true });
+      navigate("/login", { replace: true });
     }
   }
   const buddy = dash?.companion ?? me?.companion;
-  const mood = dash?.companion.mood ?? 'happy';
+  const buddyName = buddy?.buddyName ?? "your buddy";
+  const mood = dash?.companion.mood ?? "happy";
   const proteinPercent = dash?.day.targets?.proteinG
     ? dash.day.totals.proteinG / dash.day.targets.proteinG
     : 0;
   const message =
-    mood === 'sleepy'
-      ? 'A fresh day, a fresh thali. Let’s make it a good one.'
-      : mood === 'proud'
-        ? 'You’re building lovely habits. Consistency beats perfection.'
+    mood === "sleepy"
+      ? "A fresh day, a fresh thali. Let’s make it a good one."
+      : mood === "proud"
+        ? "You’re building lovely habits. Consistency beats perfection."
         : proteinPercent >= 0.4 && proteinPercent < 0.6
-          ? 'Dal-icious day! You are almost halfway to your protein goal.'
-          : 'Every meal is a little check-in. Lovely to see you here!';
+          ? "Dal-icious day! You are almost halfway to your protein goal."
+          : "Every meal is a little check-in. Lovely to see you here!";
   return (
     <main className="app-page">
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm text-muted">
-            {new Date().toLocaleDateString('en-IN', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-              timeZone: me?.profile?.timezone ?? 'Asia/Kolkata',
+            {new Date().toLocaleDateString("en-IN", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              timeZone: me?.profile?.timezone ?? "Asia/Kolkata",
             })}
           </p>
           <h1 className="text-[28px] font-extrabold">
-            Namaste, {me?.user.displayName?.split(' ')[0] ?? 'friend'}
+            Namaste, {me?.user.displayName?.split(" ")[0] ?? "friend"}
           </h1>
         </div>
         <div className="flex items-center gap-2">
           <Link
-            to="/buddy"
+            to="/profile"
             className="flex min-h-11 items-center gap-1 rounded-full bg-mango-wash px-3 text-sm font-bold"
             aria-label="Your streak"
           >
@@ -88,24 +101,47 @@ export function HomePage() {
             aria-label="Profile"
             className="flex size-11 items-center justify-center rounded-full bg-ink font-heading font-bold text-cream"
           >
-            {me?.user.displayName?.[0] ?? 'P'}
+            {me?.user.displayName?.[0] ?? "P"}
           </Link>
         </div>
       </header>
-      <Card className="flex items-center gap-3 !p-3">
+      <Link
+        to="/buddy"
+        aria-label={`Visit ${buddyName}'s home`}
+        className="card flex items-center gap-3 !p-3 text-left transition hover:-translate-y-px"
+      >
         <BuddyAvatar
           type={buddy?.buddyType}
           name={buddy?.buddyName}
           mood={mood}
           size={76}
         />
-        <div>
+        <div className="min-w-0 flex-1">
           <p className="font-semibold leading-snug">{message}</p>
           <p className="mt-1 text-sm text-muted">
             {buddy?.buddyName} · Stage {buddy?.stage ?? 1}
           </p>
+          <span className="mt-1 flex items-center gap-1 text-sm font-bold text-mango-deep">
+            Visit {buddyName}'s home <ArrowRight size={16} aria-hidden="true" />
+          </span>
         </div>
-      </Card>
+      </Link>
+      {homeWorld?.adventure && !homeWorld.adventure.collected && (() => {
+        const ready = homeWorld.adventure.ready || now >= Date.parse(homeWorld.adventure.returnsAt);
+        const minutes = Math.max(0, Math.ceil((Date.parse(homeWorld.adventure.returnsAt) - now) / 60_000));
+        const status = ready
+          ? "A postcard is waiting!"
+          : `${buddyName} is exploring ${homeWorld.adventure.place} · back in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+        return (
+          <Link
+            to="/buddy"
+            aria-label={status}
+            className="rounded-[18px] bg-mint-wash px-4 py-3 text-sm font-semibold text-protein"
+          >
+            {status}
+          </Link>
+        );
+      })()}
       {dash?.care && (
         <Card className="!bg-sky-50" role="note">
           {dash.care.message}
@@ -124,7 +160,7 @@ export function HomePage() {
         {dash ? (
           <Thali day={dash.day} />
         ) : (
-          <p role="status">{error || 'Loading your thali…'}</p>
+          <p role="status">{error || "Loading your thali…"}</p>
         )}
       </Card>
       <section>
@@ -132,22 +168,22 @@ export function HomePage() {
         <div className="grid grid-cols-4 gap-2">
           {[
             {
-              label: 'Search',
+              label: "Search",
               Icon: Search,
-              to: '/foods',
-              wash: 'bg-mango-wash',
+              to: "/foods",
+              wash: "bg-mango-wash",
             },
             {
-              label: 'Scan',
+              label: "Scan",
               Icon: ScanBarcode,
-              to: '/foods?tab=scan',
-              wash: 'bg-mint-wash',
+              to: "/foods?tab=scan",
+              wash: "bg-mint-wash",
             },
             {
-              label: 'Type',
+              label: "Type",
               Icon: TextCursorInput,
-              to: '/today#type',
-              wash: 'bg-pink-100',
+              to: "/today#type",
+              wash: "bg-pink-100",
             },
           ].map(({ label, Icon, to, wash }) => (
             <Link
@@ -175,13 +211,19 @@ export function HomePage() {
           </button>
         </div>
       </section>
+      <DailyQuestsCard
+        world={homeWorld}
+        error={worldError}
+        busy={worldBusy}
+        run={runWorldAction}
+      />
       <Card>
         <div className="flex items-center gap-3">
           <div className="flex-1">
             <h2 className="text-sm font-bold text-muted">This week</h2>
             <p className="mt-1 leading-snug">
               {dash?.weekly?.estimate.explanation ??
-                'Your weekly plan updates from your logs and trend weight.'}
+                "Your weekly plan updates from your logs and trend weight."}
             </p>
           </div>
           <Link
@@ -192,7 +234,7 @@ export function HomePage() {
             {dash?.trend.length ? (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={dash.trend}>
-                  <YAxis hide domain={['dataMin - 0.5', 'dataMax + 0.5']} />
+                  <YAxis hide domain={["dataMin - 0.5", "dataMax + 0.5"]} />
                   <Line
                     type="monotone"
                     dataKey="trendKg"

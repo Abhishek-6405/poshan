@@ -15,6 +15,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { EngagementService } from '../engagement/engagement.service';
 import { MealsService } from '../meals/meals.service';
 import { MetabolismService } from '../metabolism/metabolism.service';
+import { WorldService } from '../world/world.service';
 
 const TREND_DAYS = 30;
 
@@ -25,11 +26,13 @@ export class DashboardService {
     private readonly meals: MealsService,
     private readonly engagement: EngagementService,
     private readonly metabolism: MetabolismService,
+    private readonly world: WorldService,
   ) {}
 
   async today(userId: string): Promise<DashboardToday> {
     // First open after the Monday boundary runs the weekly update.
     await this.metabolism.ensureCurrentWeek(userId);
+    await this.world.sync(userId);
     const today = await this.engagement.today(userId);
 
     const [day, streak, facts, weekly, care, weights] = await Promise.all([

@@ -6,6 +6,7 @@ import { MealsModule } from '../meals/meals.module';
 import { MetabolismModule } from '../metabolism/metabolism.module';
 import { DashboardController } from './dashboard.controller';
 import { DashboardService } from './dashboard.service';
+import { WorldModule } from '../world/world.module';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { DashboardService } from './dashboard.service';
     MealsModule,
     EngagementModule,
     MetabolismModule,
+    WorldModule,
   ],
   controllers: [DashboardController],
   providers: [DashboardService, JwtAuthGuard],

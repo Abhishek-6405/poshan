@@ -14,10 +14,12 @@ import { RecipesModule } from './modules/recipes/recipes.module';
 import { UsersModule } from './modules/users/users.module';
 import { WeightModule } from './modules/weight/weight.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { WorldModule } from './modules/world/world.module';
 
 @Module({
   imports: [
     PrismaModule,
+    WorldModule,
     AuthModule,
     UsersModule,
     OnboardingModule,

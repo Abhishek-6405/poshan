@@ -152,6 +152,11 @@ model User {
   auditLogs          AuditLog[]
   dayStatuses        DayStatus[]
   xpEvents           XpEvent[]
+  coinLedger         CoinLedger[]
+  inventory          BuddyInventory[]
+  adventures         BuddyAdventure[]
+  gameSessions       KhelSession[]
+  swapCards          UserSwapCard[]
 }
 
 model RefreshToken {
@@ -279,6 +284,7 @@ model Food {
   barcode      String?    @unique
   isVerified   Boolean    @default(false)
   isIndian     Boolean    @default(false)
+  vegetableColors String[] @default([])
   // Diet tags. false means "not known to be", so unknown foods never match a strict diet.
   isVegetarian Boolean    @default(false) // no meat, fish or egg
   isVegan      Boolean    @default(false)
@@ -459,6 +465,10 @@ model Quest {
   titleMr     String?
   description String?
   xpReward    Int         @default(10)
+  metric      String      @default("MEALS")
+  target      Int         @default(1)
+  coinReward  Int         @default(20)
+  dietTypes   String[]    @default([])
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
   userQuests  UserQuest[]
@@ -691,4 +701,122 @@ model XpEvent {
 
   @@unique([userId, kind, localDate])
   @@index([userId, createdAt])
+}
+
+model CoinLedger {
+  id        String   @id @default(uuid())
+  userId    String
+  amount    Int
+  xpEarned  Int      @default(0)
+  reason    String
+  eventKey  String
+  localDate DateTime @db.Date
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, eventKey])
+  @@index([userId, localDate, reason])
+}
+
+model BuddyShopItem {
+  id          String @id @default(uuid())
+  code        String @unique
+  name        String
+  slot        String
+  price       Int
+  color       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  owners      BuddyInventory[]
+}
+
+model BuddyInventory {
+  id        String @id @default(uuid())
+  userId    String
+  itemId    String
+  equipped  Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item      BuddyShopItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  @@unique([userId, itemId])
+}
+
+model BuddyPostcard {
+  id          String @id @default(uuid())
+  code        String @unique
+  place       String
+  fact        String
+  needsReview Boolean @default(true)
+  recipe      Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  adventures  BuddyAdventure[]
+}
+
+model BuddyAdventure {
+  id             String @id @default(uuid())
+  userId         String
+  localDate      DateTime @db.Date
+  startedAt      DateTime @default(now())
+  returnsAt      DateTime
+  reductions     Int @default(0)
+  collectedAt    DateTime?
+  postcardId     String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postcard       BuddyPostcard @relation(fields: [postcardId], references: [id], onDelete: Restrict)
+  @@unique([userId, localDate])
+}
+
+model DailyPuzzle {
+  id          String @id @default(uuid())
+  code        String @unique
+  ordinal     Int @unique
+  question    String
+  choices     String[]
+  answer      Int
+  explanation String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model KhelSession {
+  id          String @id @default(uuid())
+  userId      String
+  kind        String
+  localDate   DateTime @db.Date
+  dailyKey    String?
+  payload     Json
+  answers     Json @default("[]")
+  score       Int @default(0)
+  coins       Int @default(0)
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, dailyKey])
+  @@index([userId, localDate, completedAt])
+}
+
+model SwapCard {
+  id          String @id @default(uuid())
+  code        String @unique
+  title       String
+  description String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  owners      UserSwapCard[]
+}
+
+model UserSwapCard {
+  id        String @id @default(uuid())
+  userId    String
+  cardId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card      SwapCard @relation(fields: [cardId], references: [id], onDelete: Restrict)
+  @@unique([userId, cardId])
 }

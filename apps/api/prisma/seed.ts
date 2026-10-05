@@ -10,6 +10,7 @@
 import { config as loadEnv } from 'dotenv';
 import { PrismaClient, FoodSource } from '@prisma/client';
 import { findRepoRootEnvPath } from '../src/common/repo-root-env';
+import { seedWorld } from './seed-world';
 
 loadEnv({ path: findRepoRootEnvPath(__dirname) });
 
@@ -1149,6 +1150,7 @@ async function main(): Promise<void> {
   console.log('Seeding companion defaults...');
   await seedCompanionDefault();
 
+  await seedWorld(prisma);
   console.log('Seed complete.');
 }
 

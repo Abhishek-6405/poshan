@@ -4,6 +4,12 @@
 
 import {
   APP_NAME,
+  WorldStateSchema,
+  GameViewSchema,
+  type GameKind,
+  type GameAnswer,
+  type WorldState,
+  type GameView,
   AddFavoriteResponseSchema,
   AuthTokensResponseSchema,
   BarcodeLookupResponseSchema,
@@ -71,7 +77,7 @@ import {
   type UpdateProfileResponse,
   type UpdateSettingsRequest,
   type UpdateSettingsResponse,
-} from '@poshan/shared';
+} from "@poshan/shared";
 
 export type ApiClientOptions = {
   baseUrl: string;
@@ -80,29 +86,29 @@ export type ApiClientOptions = {
 };
 
 type AuthApiResponse = {
-  user: AuthTokensResponse['user'];
+  user: AuthTokensResponse["user"];
   accessToken: string;
 };
 
 export class PoshanApiClient {
   private readonly baseUrl: string;
-  private readonly getAccessToken?: ApiClientOptions['getAccessToken'];
-  private readonly setAccessToken?: ApiClientOptions['setAccessToken'];
+  private readonly getAccessToken?: ApiClientOptions["getAccessToken"];
+  private readonly setAccessToken?: ApiClientOptions["setAccessToken"];
 
   constructor(options: ApiClientOptions) {
-    this.baseUrl = options.baseUrl.replace(/\/$/, '');
+    this.baseUrl = options.baseUrl.replace(/\/$/, "");
     this.getAccessToken = options.getAccessToken;
     this.setAccessToken = options.setAccessToken;
   }
 
   async getHealth(): Promise<HealthResponse> {
-    const res = await this.request('/health', { method: 'GET', auth: false });
+    const res = await this.request("/health", { method: "GET", auth: false });
     return HealthResponseSchema.parse(await res.json());
   }
 
   async register(body: RegisterRequest): Promise<AuthApiResponse> {
-    const res = await this.request('/auth/register', {
-      method: 'POST',
+    const res = await this.request("/auth/register", {
+      method: "POST",
       body,
       auth: false,
     });
@@ -114,8 +120,8 @@ export class PoshanApiClient {
   }
 
   async login(body: LoginRequest): Promise<AuthApiResponse> {
-    const res = await this.request('/auth/login', {
-      method: 'POST',
+    const res = await this.request("/auth/login", {
+      method: "POST",
       body,
       auth: false,
     });
@@ -127,8 +133,8 @@ export class PoshanApiClient {
   }
 
   async loginWithGoogle(body: GoogleLoginRequest): Promise<AuthApiResponse> {
-    const res = await this.request('/auth/google', {
-      method: 'POST',
+    const res = await this.request("/auth/google", {
+      method: "POST",
       body,
       auth: false,
     });
@@ -140,8 +146,8 @@ export class PoshanApiClient {
   }
 
   async requestOtp(body: OtpRequest): Promise<OtpRequestResponse> {
-    const res = await this.request('/auth/otp/request', {
-      method: 'POST',
+    const res = await this.request("/auth/otp/request", {
+      method: "POST",
       body,
       auth: false,
     });
@@ -149,8 +155,8 @@ export class PoshanApiClient {
   }
 
   async verifyOtp(body: OtpVerifyRequest): Promise<AuthApiResponse> {
-    const res = await this.request('/auth/otp/verify', {
-      method: 'POST',
+    const res = await this.request("/auth/otp/verify", {
+      method: "POST",
       body,
       auth: false,
     });
@@ -162,8 +168,8 @@ export class PoshanApiClient {
   }
 
   async refresh(): Promise<AuthApiResponse> {
-    const res = await this.request('/auth/refresh', {
-      method: 'POST',
+    const res = await this.request("/auth/refresh", {
+      method: "POST",
       body: {},
       auth: false,
     });
@@ -175,8 +181,8 @@ export class PoshanApiClient {
   }
 
   async logout(): Promise<void> {
-    await this.request('/auth/logout', {
-      method: 'POST',
+    await this.request("/auth/logout", {
+      method: "POST",
       body: {},
       auth: false,
     });
@@ -184,15 +190,15 @@ export class PoshanApiClient {
   }
 
   async getMe(): Promise<MeResponse> {
-    const res = await this.request('/me', { method: 'GET', auth: true });
+    const res = await this.request("/me", { method: "GET", auth: true });
     return MeResponseSchema.parse(await res.json());
   }
 
   async completeOnboarding(
     body: OnboardingCompleteRequest,
   ): Promise<OnboardingCompleteResponse> {
-    const res = await this.request('/onboarding/complete', {
-      method: 'POST',
+    const res = await this.request("/onboarding/complete", {
+      method: "POST",
       body,
       auth: true,
     });
@@ -202,8 +208,8 @@ export class PoshanApiClient {
   async updateProfile(
     body: UpdateProfileRequest,
   ): Promise<UpdateProfileResponse> {
-    const res = await this.request('/me/profile', {
-      method: 'PATCH',
+    const res = await this.request("/me/profile", {
+      method: "PATCH",
       body,
       auth: true,
     });
@@ -213,8 +219,8 @@ export class PoshanApiClient {
   async updateSettings(
     body: UpdateSettingsRequest,
   ): Promise<UpdateSettingsResponse> {
-    const res = await this.request('/me/settings', {
-      method: 'PATCH',
+    const res = await this.request("/me/settings", {
+      method: "PATCH",
       body,
       auth: true,
     });
@@ -222,8 +228,8 @@ export class PoshanApiClient {
   }
 
   async createGoal(body: CreateGoalRequest): Promise<CreateGoalResponse> {
-    const res = await this.request('/me/goals', {
-      method: 'POST',
+    const res = await this.request("/me/goals", {
+      method: "POST",
       body,
       auth: true,
     });
@@ -231,14 +237,14 @@ export class PoshanApiClient {
   }
 
   async listGoals(): Promise<GoalsListResponse> {
-    const res = await this.request('/me/goals', { method: 'GET', auth: true });
+    const res = await this.request("/me/goals", { method: "GET", auth: true });
     return GoalsListResponseSchema.parse(await res.json());
   }
 
   async searchFoods(q: string, limit = 20): Promise<FoodSearchResponse> {
     const params = new URLSearchParams({ q, limit: String(limit) });
     const res = await this.request(`/foods/search?${params.toString()}`, {
-      method: 'GET',
+      method: "GET",
       auth: true,
     });
     return FoodSearchResponseSchema.parse(await res.json());
@@ -246,7 +252,7 @@ export class PoshanApiClient {
 
   async getFood(id: string): Promise<FoodDetailResponse> {
     const res = await this.request(`/foods/${encodeURIComponent(id)}`, {
-      method: 'GET',
+      method: "GET",
       auth: true,
     });
     return FoodDetailResponseSchema.parse(await res.json());
@@ -256,7 +262,7 @@ export class PoshanApiClient {
     const res = await this.request(
       `/foods/barcode/${encodeURIComponent(code)}`,
       {
-        method: 'GET',
+        method: "GET",
         auth: true,
       },
     );
@@ -264,16 +270,16 @@ export class PoshanApiClient {
   }
 
   async listFavorites(): Promise<FavoritesListResponse> {
-    const res = await this.request('/foods/favorites', {
-      method: 'GET',
+    const res = await this.request("/foods/favorites", {
+      method: "GET",
       auth: true,
     });
     return FavoritesListResponseSchema.parse(await res.json());
   }
 
   async addFavorite(foodId: string): Promise<AddFavoriteResponse> {
-    const res = await this.request('/foods/favorites', {
-      method: 'POST',
+    const res = await this.request("/foods/favorites", {
+      method: "POST",
       body: { foodId },
       auth: true,
     });
@@ -282,7 +288,7 @@ export class PoshanApiClient {
 
   async removeFavorite(foodId: string): Promise<void> {
     await this.request(`/foods/favorites/${encodeURIComponent(foodId)}`, {
-      method: 'DELETE',
+      method: "DELETE",
       auth: true,
     });
   }
@@ -290,8 +296,8 @@ export class PoshanApiClient {
   // --- Meals ---
 
   async createMeal(body: CreateMealRequest): Promise<MealResponse> {
-    const res = await this.request('/meals', {
-      method: 'POST',
+    const res = await this.request("/meals", {
+      method: "POST",
       body,
       auth: true,
     });
@@ -300,7 +306,7 @@ export class PoshanApiClient {
 
   async getDay(date: string): Promise<DaySummary> {
     const res = await this.request(`/meals/day/${encodeURIComponent(date)}`, {
-      method: 'GET',
+      method: "GET",
       auth: true,
     });
     return DaySummarySchema.parse(await res.json());
@@ -309,7 +315,7 @@ export class PoshanApiClient {
   async listMeals(from: string, to: string): Promise<MealsListResponse> {
     const params = new URLSearchParams({ from, to });
     const res = await this.request(`/meals?${params.toString()}`, {
-      method: 'GET',
+      method: "GET",
       auth: true,
     });
     return MealsListResponseSchema.parse(await res.json());
@@ -317,7 +323,7 @@ export class PoshanApiClient {
 
   async updateMeal(id: string, body: UpdateMealRequest): Promise<MealResponse> {
     const res = await this.request(`/meals/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
+      method: "PATCH",
       body,
       auth: true,
     });
@@ -326,15 +332,15 @@ export class PoshanApiClient {
 
   async deleteMeal(id: string): Promise<MealResponse> {
     const res = await this.request(`/meals/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
+      method: "DELETE",
       auth: true,
     });
     return MealResponseSchema.parse(await res.json());
   }
 
   async logMealAgain(body: LogAgainRequest): Promise<MealResponse> {
-    const res = await this.request('/meals/log-again', {
-      method: 'POST',
+    const res = await this.request("/meals/log-again", {
+      method: "POST",
       body,
       auth: true,
     });
@@ -342,8 +348,8 @@ export class PoshanApiClient {
   }
 
   async parseMealText(text: string): Promise<ParseMealTextResponse> {
-    const res = await this.request('/meals/parse-text', {
-      method: 'POST',
+    const res = await this.request("/meals/parse-text", {
+      method: "POST",
       body: { text },
       auth: true,
     });
@@ -353,21 +359,21 @@ export class PoshanApiClient {
   // --- Recipes ---
 
   async listRecipes(): Promise<RecipesListResponse> {
-    const res = await this.request('/recipes', { method: 'GET', auth: true });
+    const res = await this.request("/recipes", { method: "GET", auth: true });
     return RecipesListResponseSchema.parse(await res.json());
   }
 
   async getRecipe(id: string): Promise<RecipeResponse> {
     const res = await this.request(`/recipes/${encodeURIComponent(id)}`, {
-      method: 'GET',
+      method: "GET",
       auth: true,
     });
     return RecipeResponseSchema.parse(await res.json());
   }
 
   async createRecipe(body: CreateRecipeRequest): Promise<RecipeResponse> {
-    const res = await this.request('/recipes', {
-      method: 'POST',
+    const res = await this.request("/recipes", {
+      method: "POST",
       body,
       auth: true,
     });
@@ -379,7 +385,7 @@ export class PoshanApiClient {
     body: UpdateRecipeRequest,
   ): Promise<RecipeResponse> {
     const res = await this.request(`/recipes/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
+      method: "PATCH",
       body,
       auth: true,
     });
@@ -388,7 +394,7 @@ export class PoshanApiClient {
 
   async deleteRecipe(id: string): Promise<void> {
     await this.request(`/recipes/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
+      method: "DELETE",
       auth: true,
     });
   }
@@ -396,8 +402,8 @@ export class PoshanApiClient {
   // --- Weight ---
 
   async logWeight(body: CreateWeightRequest): Promise<CreateWeightResponse> {
-    const res = await this.request('/weight', {
-      method: 'POST',
+    const res = await this.request("/weight", {
+      method: "POST",
       body,
       auth: true,
     });
@@ -406,11 +412,11 @@ export class PoshanApiClient {
 
   async listWeight(from?: string, to?: string): Promise<WeightListResponse> {
     const params = new URLSearchParams();
-    if (from) params.set('from', from);
-    if (to) params.set('to', to);
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
     const qs = params.toString();
-    const res = await this.request(`/weight${qs ? `?${qs}` : ''}`, {
-      method: 'GET',
+    const res = await this.request(`/weight${qs ? `?${qs}` : ""}`, {
+      method: "GET",
       auth: true,
     });
     return WeightListResponseSchema.parse(await res.json());
@@ -418,14 +424,108 @@ export class PoshanApiClient {
 
   async deleteWeight(id: string): Promise<void> {
     await this.request(`/weight/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
+      method: "DELETE",
       auth: true,
     });
   }
 
+  async getWorld(): Promise<WorldState> {
+    return WorldStateSchema.parse(
+      await (
+        await this.request("/world", { method: "GET", auth: true })
+      ).json(),
+    );
+  }
+  async buyWorldItem(itemId: string): Promise<WorldState> {
+    return WorldStateSchema.parse(
+      await (
+        await this.request("/world/shop/buy", {
+          method: "POST",
+          body: { itemId },
+          auth: true,
+        })
+      ).json(),
+    );
+  }
+  async equipWorldItem(itemId: string, equipped: boolean): Promise<WorldState> {
+    return WorldStateSchema.parse(
+      await (
+        await this.request("/world/shop/equip", {
+          method: "PATCH",
+          body: { itemId, equipped },
+          auth: true,
+        })
+      ).json(),
+    );
+  }
+  async startAdventure(): Promise<WorldState> {
+    return WorldStateSchema.parse(
+      await (
+        await this.request("/world/adventure", {
+          method: "POST",
+          body: {},
+          auth: true,
+        })
+      ).json(),
+    );
+  }
+  async collectAdventure(id: string): Promise<WorldState> {
+    return WorldStateSchema.parse(
+      await (
+        await this.request(
+          `/world/adventure/${encodeURIComponent(id)}/collect`,
+          { method: "POST", body: {}, auth: true },
+        )
+      ).json(),
+    );
+  }
+  async logWater(amountMl: number): Promise<WorldState> {
+    return WorldStateSchema.parse(
+      await (
+        await this.request("/world/water", {
+          method: "POST",
+          body: { amountMl },
+          auth: true,
+        })
+      ).json(),
+    );
+  }
+  async startGame(kind: GameKind): Promise<GameView> {
+    return GameViewSchema.parse(
+      await (
+        await this.request("/world/games", {
+          method: "POST",
+          body: { kind },
+          auth: true,
+        })
+      ).json(),
+    );
+  }
+  async getGame(id: string): Promise<GameView> {
+    return GameViewSchema.parse(
+      await (
+        await this.request(`/world/games/${encodeURIComponent(id)}`, {
+          method: "GET",
+          auth: true,
+        })
+      ).json(),
+    );
+  }
+  async answerGame(id: string, body: GameAnswer): Promise<GameView> {
+    return GameViewSchema.parse(
+      await (
+        await this.request(`/world/games/${encodeURIComponent(id)}/answer`, {
+          method: "POST",
+          body,
+          auth: true,
+        })
+      ).json(),
+    );
+  }
+
   async updateBuddy(body: UpdateBuddyRequest) {
-    const res = await this.request('/me/buddy', {
-      method: 'PATCH',
+    const res = await this.request("/me/buddy", {
+      method: "PATCH",
       body,
       auth: true,
     });
@@ -433,18 +533,18 @@ export class PoshanApiClient {
   }
 
   async getProfileStats(): Promise<{ daysLogged: number; badges: number }> {
-    const res = await this.request('/me/stats', { method: 'GET', auth: true });
+    const res = await this.request("/me/stats", { method: "GET", auth: true });
     return res.json() as Promise<{ daysLogged: number; badges: number }>;
   }
 
   async exportData(): Promise<unknown> {
-    const res = await this.request('/me/export', { method: 'GET', auth: true });
+    const res = await this.request("/me/export", { method: "GET", auth: true });
     return res.json() as Promise<unknown>;
   }
 
   async deleteAccount(): Promise<void> {
-    await this.request('/me', {
-      method: 'DELETE',
+    await this.request("/me", {
+      method: "DELETE",
       body: { confirm: true },
       auth: true,
     });
@@ -454,24 +554,24 @@ export class PoshanApiClient {
   // --- Dashboard & metabolism ---
 
   async getDashboard(): Promise<DashboardToday> {
-    const res = await this.request('/dashboard/today', {
-      method: 'GET',
+    const res = await this.request("/dashboard/today", {
+      method: "GET",
       auth: true,
     });
     return DashboardTodaySchema.parse(await res.json());
   }
 
   async getWeeklySummary(): Promise<WeeklySummaryResponse> {
-    const res = await this.request('/dashboard/weekly-summary', {
-      method: 'GET',
+    const res = await this.request("/dashboard/weekly-summary", {
+      method: "GET",
       auth: true,
     });
     return WeeklySummaryResponseSchema.parse(await res.json());
   }
 
   async recalculateMetabolism(): Promise<WeeklySummaryResponse> {
-    const res = await this.request('/metabolism/recalculate', {
-      method: 'POST',
+    const res = await this.request("/metabolism/recalculate", {
+      method: "POST",
       body: {},
       auth: true,
     });
@@ -479,8 +579,8 @@ export class PoshanApiClient {
   }
 
   async getMetabolismHistory(): Promise<MetabolismHistoryResponse> {
-    const res = await this.request('/metabolism/history', {
-      method: 'GET',
+    const res = await this.request("/metabolism/history", {
+      method: "GET",
       auth: true,
     });
     return MetabolismHistoryResponseSchema.parse(await res.json());
@@ -491,7 +591,7 @@ export class PoshanApiClient {
     incomplete: boolean,
   ): Promise<DaySummary> {
     const res = await this.request(`/meals/day/${encodeURIComponent(date)}`, {
-      method: 'PATCH',
+      method: "PATCH",
       body: { incomplete },
       auth: true,
     });
@@ -507,10 +607,10 @@ export class PoshanApiClient {
     },
   ): Promise<Response> {
     const headers: Record<string, string> = {
-      Accept: 'application/json',
+      Accept: "application/json",
     };
     if (options.body !== undefined) {
-      headers['Content-Type'] = 'application/json';
+      headers["Content-Type"] = "application/json";
     }
     if (options.auth) {
       const token = (await this.getAccessToken?.()) ?? null;
@@ -524,7 +624,7 @@ export class PoshanApiClient {
       headers,
       body:
         options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      credentials: 'include',
+      credentials: "include",
     });
 
     if (!res.ok) {
@@ -533,18 +633,18 @@ export class PoshanApiClient {
         const errJson: unknown = await res.json();
         if (
           errJson &&
-          typeof errJson === 'object' &&
-          'message' in errJson &&
-          typeof (errJson as { message: unknown }).message === 'string'
+          typeof errJson === "object" &&
+          "message" in errJson &&
+          typeof (errJson as { message: unknown }).message === "string"
         ) {
           message = (errJson as { message: string }).message;
         } else if (
           errJson &&
-          typeof errJson === 'object' &&
-          'message' in errJson &&
+          typeof errJson === "object" &&
+          "message" in errJson &&
           Array.isArray((errJson as { message: unknown }).message)
         ) {
-          message = (errJson as { message: string[] }).message.join('; ');
+          message = (errJson as { message: string[] }).message.join("; ");
         }
       } catch {
         // keep default message

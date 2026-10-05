@@ -218,6 +218,23 @@ export class UsersService {
         moodCheckins: true,
         userBadges: true,
         userQuests: true,
+        coinLedger: true,
+        inventory: { include: { item: true } },
+        adventures: { include: { postcard: true } },
+        swapCards: { include: { card: true } },
+        gameSessions: {
+          select: {
+            id: true,
+            kind: true,
+            localDate: true,
+            answers: true,
+            score: true,
+            coins: true,
+            completedAt: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
     return data;

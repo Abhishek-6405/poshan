@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, Download, LogOut, Trash2 } from 'lucide-react';
 import {
   UpdateProfileRequestSchema,
@@ -129,7 +129,12 @@ export function ProfilePage() {
   return (
     <main className="app-page">
       <section className="rounded-[28px] bg-mango-wash p-5 text-center">
-        <div className="relative mx-auto flex size-28 items-center justify-center rounded-full bg-white">
+        <Link
+          to="/buddy"
+          aria-label={`Visit ${companion?.buddyName ?? 'your buddy'}'s home`}
+          title={`Visit ${companion?.buddyName ?? 'your buddy'}'s home`}
+          className="relative mx-auto flex size-28 cursor-pointer items-center justify-center rounded-full bg-white"
+        >
           <BuddyAvatar
             type={companion?.buddyType}
             name={companion?.buddyName}
@@ -138,7 +143,7 @@ export function ProfilePage() {
           <span className="absolute -right-1 bottom-1 rounded-full bg-ink px-2 text-sm font-bold text-mango-wash">
             Lv {companion?.stage ?? 1}
           </span>
-        </div>
+        </Link>
         <h1 className="mt-2 text-[26px] font-extrabold">
           {me.user.displayName}
         </h1>

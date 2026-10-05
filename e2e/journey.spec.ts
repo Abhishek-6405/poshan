@@ -1,6 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { uniqueEmail } from "./test-users";
+import {
+  GameViewSchema,
+  WorldStateSchema,
+  comparisonWinner,
+  localDateOf,
+  puzzleOrdinal,
+} from "@poshan/shared";
+import {
+  expireThaliForTest,
+  finishAdventureForTest,
+  getWhichRound,
+} from "../apps/api/test/e2e-world-controls";
 
 async function next(page: Page) {
   await page.getByRole("button", { name: "Next" }).click();
@@ -23,13 +35,14 @@ test("signup, buddy, thali, logging and profile preferences", async ({
     await page.screenshot({
       path: testInfo.outputPath(`${name}.png`),
       fullPage: true,
-      animations: 'disabled',
+      animations: "disabled",
     });
   }
   // --- Signup ---
+  const testEmail = uniqueEmail();
   await page.goto("/signup");
   await page.getByLabel("Name").fill("E2E Tester");
-  await page.getByLabel("Email").fill(uniqueEmail());
+  await page.getByLabel("Email").fill(testEmail);
   await page.getByLabel("Password").fill("e2e-password-123");
   await page.getByRole("button", { name: "Sign up" }).click();
   await expect(page).toHaveURL(/\/onboarding$/);
@@ -106,6 +119,18 @@ test("signup, buddy, thali, logging and profile preferences", async ({
   await expect(page.locator("main")).toContainText("Kela dost");
   await expect(page.getByRole("img", { name: /Kela dost,/ })).toBeVisible();
   await screenshot("home");
+  await screenshot("home-navigation");
+  await page.getByRole("link", { name: "Your streak" }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByText("day streak", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Lv \d+$/)).toBeVisible();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("link", { name: "Visit Kela dost's home" }).click();
+  await expect(page).toHaveURL(/\/buddy$/);
+  await expect(
+    page.getByRole("heading", { name: "Kela dost's home" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
 
   // --- Search roti and add it to the log ---
   await page.getByRole("link", { name: "Search", exact: true }).click();
@@ -149,6 +174,13 @@ test("signup, buddy, thali, logging and profile preferences", async ({
   await page.goto("/");
   await expect(page.getByRole("img", { name: /kcal eaten/ })).toBeVisible();
   await expect(page.locator("main")).toContainText("kcal");
+  await expect(
+    page.getByRole("heading", { name: "Daily quests" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Complete", { exact: true }).first(),
+  ).toBeVisible();
+  await screenshot("daily-quests");
 
   // --- Profile preferences persist without changing the buddy's progression ---
   await page.goto("/profile");
@@ -158,6 +190,9 @@ test("signup, buddy, thali, logging and profile preferences", async ({
   );
   const levelBefore = await page.getByText(/^Lv \d+$/).innerText();
   await screenshot("profile");
+  await page.getByRole("link", { name: "Visit Kela dost's home" }).click();
+  await expect(page).toHaveURL(/\/buddy$/);
+  await page.goto("/profile");
   await page.getByRole("button", { name: /Change my buddy/ }).click();
   await page.getByRole("radio", { name: /Jamun/ }).click();
   await page.getByRole("button", { name: "Meet Jamun ji" }).click();
@@ -185,8 +220,394 @@ test("signup, buddy, thali, logging and profile preferences", async ({
   );
   await page.getByRole("button", { name: "Add to log" }).click();
   expect((await logged).ok()).toBe(true);
-  await page.goto("/khel");
-  await expect(page.locator("main")).toContainText("Coming soon");
+  // --- World uses server coins, caps and ownership, not browser guesses ---
+  const worldLoaded = page.waitForResponse(
+    (res) => res.url().endsWith("/world") && res.request().method() === "GET",
+  );
+  await page.goto("/");
+  await page.getByRole("link", { name: "Khel", exact: true }).click();
+  const worldResponse = await worldLoaded;
+  const headers = {
+    Authorization: worldResponse.request().headers()["authorization"],
+  };
+  async function request(path: string, method: string, data?: unknown) {
+    return page.request.fetch(`http://localhost:3000${path}`, {
+      method,
+      headers,
+      data,
+    });
+  }
+  const initialWorld = WorldStateSchema.parse(await worldResponse.json());
+  expect(initialWorld.quests).toHaveLength(3);
+  expect(
+    initialWorld.quests.some(
+      (quest) => quest.metric === "MEALS" && quest.completed,
+    ),
+  ).toBe(true);
+  expect(initialWorld.mealRewardsLeft).toBe(0);
+  expect(
+    initialWorld.quests.find((quest) => quest.metric === "MEALS")?.progress,
+  ).toBeGreaterThanOrEqual(1);
+  const expensive = initialWorld.shop.find(
+    (item) => item.price > initialWorld.balance,
+  )!;
+  expect(
+    (
+      await request("/world/shop/buy", "POST", { itemId: expensive.id })
+    ).status(),
+  ).toBe(400);
+  expect(
+    (
+      await request("/world/shop/equip", "PATCH", {
+        itemId: expensive.id,
+        equipped: true,
+      })
+    ).status(),
+  ).toBe(400);
+  expect(
+    (
+      await request("/world/shop/buy", "POST", {
+        itemId: expensive.id,
+        price: 0,
+      })
+    ).status(),
+  ).toBe(400);
+  await expect(
+    page.getByRole("heading", { name: "Khel", exact: true }),
+  ).toBeVisible();
+  await screenshot("khel");
+  await page.getByRole("link", { name: /Which has more/ }).click();
+  await page.getByRole("button", { name: "Play 10 rounds" }).click();
+  await expect(page.getByText("Round 1 / 10", { exact: true })).toBeVisible();
+  const sessionResponse = await request("/world/games", "POST", {
+    kind: "WHICH_MORE",
+  });
+  const comparison = GameViewSchema.parse(await sessionResponse.json());
+  expect(
+    comparison.foods.every(
+      (food) => food.calories === undefined && food.protein === undefined,
+    ),
+  ).toBe(true);
+  expect(
+    (
+      await request(`/world/games/${comparison.id}/answer`, "POST", {
+        round: 4,
+        choice: 0,
+      })
+    ).status(),
+  ).toBe(400);
+  await screenshot("which-more");
+  const chooseWhich = async (round: number, choice: number) => {
+    await expect(
+      page.getByText(`Round ${round + 1} / 10`, { exact: true }),
+    ).toBeVisible();
+    if (choice === 2) {
+      await page.getByRole("button", { name: "About the same" }).click();
+    } else {
+      await page
+        .getByRole("button", { name: /^Choose / })
+        .nth(choice)
+        .click();
+    }
+  };
+  const firstRound = await getWhichRound(comparison.id, 0);
+  const firstWinner = comparisonWinner(
+    firstRound.left[firstRound.metric],
+    firstRound.right[firstRound.metric],
+  );
+  await chooseWhich(0, firstWinner);
+  await expect(page.getByText(/^Correct!/)).toBeVisible();
+  await expect(page.getByText(/Portions and recipes can vary/)).toBeVisible();
+  await screenshot("which-more-correct");
+  await page.getByRole("button", { name: "Next round" }).click();
+  const secondRound = await getWhichRound(comparison.id, 1);
+  const secondWinner = comparisonWinner(
+    secondRound.left[secondRound.metric],
+    secondRound.right[secondRound.metric],
+  );
+  await chooseWhich(1, secondWinner === 0 ? 1 : 0);
+  await expect(page.getByText(/^Nice try!/)).toBeVisible();
+  await expect(page.getByText(/Neither food is good or bad/)).toBeVisible();
+  await screenshot("which-more-incorrect");
+  await page.getByRole("button", { name: "Next round" }).click();
+  for (let round = 2; round < 10; round++) {
+    await expect(
+      page.getByText(`Round ${round + 1} / 10`, { exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: /^Choose / })
+      .first()
+      .click();
+    await expect(page.getByText(/Neither food is good or bad/)).toBeVisible();
+    if (round < 9)
+      await page.getByRole("button", { name: "Next round" }).click();
+  }
+  await expect(
+    page.getByRole("heading", { name: /food-smart guesses/ }),
+  ).toBeVisible();
+  const replay = GameViewSchema.parse(
+    await (
+      await request(`/world/games/${comparison.id}/answer`, "POST", {
+        round: 9,
+        choice: 0,
+      })
+    ).json(),
+  );
+  expect(replay.completed).toBe(true);
+
+  const beforeShopResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/world") &&
+      response.request().method() === "GET",
+  );
+  await page.goto("/");
+  await page.getByRole("link", { name: "Visit Jamun ji's home" }).click();
+  const beforeShop = WorldStateSchema.parse(
+    await (await beforeShopResponse).json(),
+  );
+  await page.getByRole("link", { name: "Decorate" }).click();
+  await screenshot("buddy-shop");
+  const purchaseResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/world/shop/buy") &&
+      response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Buy Woven mat" }).click();
+  const purchased = WorldStateSchema.parse(
+    await (await purchaseResponse).json(),
+  );
+  const purchasedItem = purchased.shop.find(
+    (item) => item.code === "woven-mat",
+  )!;
+  expect(purchasedItem.owned && !purchasedItem.equipped).toBe(true);
+  expect(purchased.balance).toBe(
+    beforeShop.balance -
+      beforeShop.shop.find((item) => item.code === "woven-mat")!.price,
+  );
+  const equipResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/world/shop/equip") &&
+      response.request().method() === "PATCH",
+  );
+  await page.getByRole("button", { name: "Place Woven mat" }).click();
+  const room = WorldStateSchema.parse(await (await equipResponse).json());
+  await expect(
+    page.getByRole("img", { name: /Jamun ji.s room.*Woven mat/ }),
+  ).toBeVisible();
+  const owned = room.shop.find((item) => item.code === "woven-mat")!;
+  expect(owned.owned && owned.equipped).toBe(true);
+  expect(room.balance).toBe(
+    beforeShop.balance -
+      beforeShop.shop.find((item) => item.code === "woven-mat")!.price,
+  );
+  expect(
+    WorldStateSchema.parse(
+      await (
+        await request("/world/shop/buy", "POST", { itemId: owned.id })
+      ).json(),
+    ).balance,
+  ).toBe(room.balance);
+  const adventureResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/world/adventure") &&
+      response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Start today’s adventure" }).click();
+  await expect(
+    page.getByRole("heading", { name: /Jamun ji is exploring/ }),
+  ).toBeVisible();
+  await screenshot("adventure");
+  const travelling = WorldStateSchema.parse(
+    await (await adventureResponse).json(),
+  );
+  expect((await request("/world/adventure", "POST", {})).status()).toBe(400);
+  expect(
+    (
+      await request(
+        `/world/adventure/${travelling.adventure!.id}/collect`,
+        "POST",
+        {},
+      )
+    ).status(),
+  ).toBe(400);
+  const date = localDateOf(new Date(), "Asia/Kolkata");
+  const day = (await (await request(`/meals/day/${date}`, "GET")).json()) as {
+    meals: { id: string }[];
+  };
+  expect(
+    (
+      await request("/meals/log-again", "POST", {
+        sourceMealLogId: day.meals[0].id,
+      })
+    ).ok(),
+  ).toBe(true);
+  const shortenedResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/world") &&
+      response.request().method() === "GET",
+  );
+  await page.goto("/");
+  const shortened = WorldStateSchema.parse(
+    await (await shortenedResponse).json(),
+  );
+  expect(Date.parse(shortened.adventure!.returnsAt)).toBe(
+    Date.parse(travelling.adventure!.returnsAt) - 15 * 60 * 1000,
+  );
+  expect(shortened.balance).toBe(travelling.balance);
+  const awayStatus = page.getByRole("link", {
+    name: /Jamun ji is exploring .*back in \d+h \d+m/,
+  });
+  await expect(awayStatus).toBeVisible();
+  await screenshot("home-adventure-status");
+  await awayStatus.click();
+  await expect(page).toHaveURL(/\/buddy$/);
+  await finishAdventureForTest(travelling.adventure!.id);
+  await page.goto("/");
+  const readyStatus = page.getByRole("link", {
+    name: "A postcard is waiting!",
+  });
+  await expect(readyStatus).toBeVisible();
+  await screenshot("home-postcard-ready");
+  await readyStatus.click();
+  await expect(page).toHaveURL(/\/buddy$/);
+  await expect(
+    page.getByRole("button", { name: "Read postcard" }),
+  ).toBeVisible();
+  await screenshot("postcard-ready");
+  const collectedResponse = page.waitForResponse(
+    (response) =>
+      response
+        .url()
+        .includes(`/world/adventure/${travelling.adventure!.id}/collect`) &&
+      response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Read postcard" }).click();
+  const collected = await collectedResponse;
+  expect(collected.ok()).toBe(true);
+  const postcardState = WorldStateSchema.parse(await collected.json());
+  await expect(
+    page.getByRole("link", { name: /Recipe unlocked: Rajma rice bowl/ }),
+  ).toBeVisible();
+  expect(postcardState.postcards.length).toBeGreaterThan(0);
+  expect(postcardState.postcards[0].needsReview).toBe(true);
+  expect(postcardState.postcards[0].recipeId).toBeTruthy();
+  await expect(
+    page.getByRole("link", { name: /Recipe unlocked: Rajma rice bowl/ }),
+  ).toBeVisible();
+  await screenshot("postcard");
+  await expect(
+    page.getByRole("img", { name: /Jamun ji.s room.*Woven mat/ }),
+  ).toBeVisible();
+  await screenshot("buddy-home");
+
+  // --- Shared daily puzzle, once-only completion and anonymous share ---
+  await page.getByRole("link", { name: "Khel", exact: true }).click();
+  await page.getByRole("link", { name: /Swap Cards/ }).click();
+  await expect(page.getByRole("heading", { name: "Swap Cards" })).toBeVisible();
+  await screenshot("swap-cards");
+  await page.getByRole("link", { name: "Back to Khel" }).click();
+  await page.getByRole("link", { name: /Play today’s puzzle/ }).click();
+  await page.getByRole("button", { name: "Start today’s puzzle" }).click();
+  await expect(page.getByText(/^Puzzle #\d+$/)).toBeVisible();
+  await screenshot("daily-puzzle");
+  const puzzle = GameViewSchema.parse(
+    await (await request("/world/games", "POST", { kind: "PUZZLE" })).json(),
+  );
+  await page
+    .getByRole("button", { name: puzzle.choices[0], exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Today’s puzzle is complete" }),
+  ).toBeVisible();
+  await expect(page.locator("pre")).not.toContainText("E2E");
+  await expect(page.locator("pre")).not.toContainText("Jamun");
+  await expect(page.locator("pre")).not.toContainText(testEmail);
+  expect(
+    GameViewSchema.parse(
+      await (await request("/world/games", "POST", { kind: "PUZZLE" })).json(),
+    ).id,
+  ).toBe(puzzle.id);
+  await request(`/world/games/${puzzle.id}/answer`, "POST", { choice: 1 });
+
+  // --- Balanced thali mission and shared first-five-game cap ---
+  await page.goto("/khel/thali");
+  await page.getByRole("button", { name: "Start 60-second challenge" }).click();
+  await page.getByRole("tab", { name: "Vegetables", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Add Cucumber (raw)", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Add Cucumber (raw)", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "Grains", exact: true }).click();
+  await page.getByRole("button", { name: "Add Roti", exact: true }).click();
+  await page.getByRole("tab", { name: "Protein", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add Dal tadka", exact: true })
+    .click();
+  await screenshot("thali-challenge");
+  await page.getByRole("button", { name: "Serve my thali" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Thali served" }),
+  ).toBeVisible();
+  for (let count = 0; count < 2; count++) {
+    const session = GameViewSchema.parse(
+      await (await request("/world/games", "POST", { kind: "THALI" })).json(),
+    );
+    const emptyPlate = GameViewSchema.parse(
+      await (
+        await request(`/world/games/${session.id}/answer`, "POST", {
+          items: [],
+        })
+      ).json(),
+    );
+    expect(emptyPlate.score).toBe(0);
+  }
+  const sixth = GameViewSchema.parse(
+    await (await request("/world/games", "POST", { kind: "THALI" })).json(),
+  );
+  const foods = sixth.foods;
+  const selected = [
+    foods.find((food) => food.name === "Roti")!,
+    foods.find((food) => food.name === "Dal tadka")!,
+    foods.find((food) => food.name === "Cucumber (raw)")!,
+  ];
+  const noReward = GameViewSchema.parse(
+    await (
+      await request(`/world/games/${sixth.id}/answer`, "POST", {
+        items: selected.map((food) => ({
+          foodId: food.id,
+          quantity: food.name === "Roti" ? 3 : 1,
+        })),
+      })
+    ).json(),
+  );
+  expect(noReward.score).toBeGreaterThan(0);
+  expect(noReward.coins).toBe(0);
+  expect(
+    puzzleOrdinal(new Date("2026-10-05T18:29:00Z"), "Asia/Kolkata", 30),
+  ).not.toBe(
+    puzzleOrdinal(new Date("2026-10-05T18:31:00Z"), "Asia/Kolkata", 30),
+  );
+  expect(puzzleOrdinal(new Date("2026-10-05T18:29:00Z"), "UTC", 30)).toBe(
+    puzzleOrdinal(new Date("2026-10-05T18:31:00Z"), "UTC", 30),
+  );
+  await page.getByRole("link", { name: "Khel", exact: true }).click();
+  await page.getByRole("link", { name: /Thali Challenge/ }).click();
+  await page.clock.install({ time: new Date() });
+  await page.getByRole("button", { name: "Start 60-second challenge" }).click();
+  const activeThali = GameViewSchema.parse(
+    await (await request("/world/games", "POST", { kind: "THALI" })).json(),
+  );
+  expect(Date.parse(activeThali.endsAt!) - Date.now()).toBeLessThanOrEqual(
+    60_000,
+  );
+  await expireThaliForTest(activeThali.id);
+  await page.clock.fastForward(61_000);
+  await expect(
+    page.getByText("Time’s up! You can try another balanced plate."),
+  ).toBeVisible();
+  await screenshot("thali-time-up");
   await page.goto("/parivaar");
   await expect(page.locator("main")).toContainText("Coming soon");
   await page.goto("/profile");
@@ -197,6 +618,17 @@ test("signup, buddy, thali, logging and profile preferences", async ({
   expect(exported).toContain("Jamun ji");
   expect(exported).not.toContain("passwordHash");
   expect(exported).not.toContain("tokenHash");
+  const ledger = (
+    JSON.parse(exported) as {
+      coinLedger: { amount: number; reason: string; eventKey: string }[];
+    }
+  ).coinLedger;
+  expect(ledger.filter((row) => row.reason === "MEAL")).toHaveLength(3);
+  expect(ledger.filter((row) => row.reason === "PURCHASE")).toHaveLength(1);
+  expect(
+    ledger.filter((row) => row.eventKey === `game:${puzzle.id}`),
+  ).toHaveLength(1);
+  expect(new Set(ledger.map((row) => row.eventKey)).size).toBe(ledger.length);
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Delete account" }).click();
   await expect(page).toHaveURL(/\/signup$/);

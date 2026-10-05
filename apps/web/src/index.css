@@ -89,6 +89,7 @@ button[type='submit'] { font-family: var(--font-heading); font-size: 19px; }
 .food-dialog { width: min(100%, 430px); height: min(980px, 94svh); overflow: hidden; background: var(--color-cream); border-radius: 28px 28px 0 0; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
 .food-dialog > header, .food-dialog > button { flex-shrink: 0; }
 .food-dialog .card { flex-shrink: 0; }
+.thali-game-board { aspect-ratio: 350 / 230; }
 main:not(.app-page) { padding-bottom: 120px; }
 main .tracking-tight, main .tracking-wide { letter-spacing: 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }

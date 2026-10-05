@@ -16,6 +16,7 @@ import {
 import { fromDbDate, toDbDate } from '../../common/local-date';
 import { getUserTimezone } from '../../common/user-timezone';
 import { PrismaService } from '../../prisma/prisma.service';
+import { WorldService } from '../world/world.service';
 
 const LOGGING_STREAK = 'logging';
 
@@ -29,7 +30,10 @@ export type DayFacts = {
 
 @Injectable()
 export class EngagementService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly world: WorldService,
+  ) {}
 
   async today(userId: string): Promise<string> {
     return localDateOf(new Date(), await getUserTimezone(this.prisma, userId));
@@ -96,11 +100,15 @@ export class EngagementService {
 
   /** Mango's view: XP comes only from stored consistency events. */
   async companion(userId: string, facts: DayFacts): Promise<CompanionView> {
-    const [sum, state] = await Promise.all([
+    const [sum, state, questXp] = await Promise.all([
       this.prisma.xpEvent.aggregate({ where: { userId }, _sum: { xp: true } }),
       this.prisma.companionState.findUnique({ where: { userId } }),
+      this.prisma.coinLedger.aggregate({
+        where: { userId },
+        _sum: { xpEarned: true },
+      }),
     ]);
-    const xp = sum._sum.xp ?? 0;
+    const xp = (sum._sum.xp ?? 0) + (questXp._sum.xpEarned ?? 0);
     const stage = stageForXp(xp);
     const mood = companionMood({
       loggedToday: facts.mealsLogged > 0,
@@ -134,6 +142,14 @@ export class EngagementService {
    * (each kind at most once per day), updates the streak and reports a level-up.
    */
   async recordActivity(userId: string, date: string): Promise<Rewards> {
+    const previousQuestXp =
+      (
+        await this.prisma.coinLedger.aggregate({
+          where: { userId },
+          _sum: { xpEarned: true },
+        })
+      )._sum.xpEarned ?? 0;
+    await this.world.sync(userId);
     const today = await this.today(userId);
     const [facts, streak, before] = await Promise.all([
       this.dayFacts(userId, date),
@@ -164,7 +180,9 @@ export class EngagementService {
     const todayFacts =
       date === today ? facts : await this.dayFacts(userId, today);
     const companion = await this.companion(userId, todayFacts);
-    const beforeStage = stageForXp(before._sum.xp ?? 0).stage;
+    const beforeStage = stageForXp(
+      (before._sum.xp ?? 0) + previousQuestXp,
+    ).stage;
     const xpGained = fresh.reduce((s, k) => s + XP_RULES[k], 0);
     return {
       xpGained,
