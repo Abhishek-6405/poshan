@@ -20,6 +20,7 @@ import {
   type UpdateProfileResponse,
   type UpdateSettingsRequest,
   type UpdateSettingsResponse,
+  type UpdateBuddyRequest,
 } from '@poshan/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -65,7 +66,11 @@ export class UsersService {
       include: {
         profile: true,
         companion: true,
-        goals: { where: { isActive: true }, orderBy: { startedAt: 'desc' }, take: 1 },
+        goals: {
+          where: { isActive: true },
+          orderBy: { startedAt: 'desc' },
+          take: 1,
+        },
         macroTargets: { orderBy: { weekStartDate: 'desc' }, take: 1 },
         weightLogs: {
           where: { deletedAt: null },
@@ -98,7 +103,9 @@ export class UsersService {
   ): Promise<UpdateProfileResponse> {
     const user = await this.findActiveUser(userId);
 
-    const touchesHealthData = HEALTH_FIELDS.some((key) => input[key] !== undefined);
+    const touchesHealthData = HEALTH_FIELDS.some(
+      (key) => input[key] !== undefined,
+    );
     if (touchesHealthData && !user.consentHealthAt) {
       throw new ForbiddenException(
         'Please give consent to store health data before adding health details.',
@@ -124,6 +131,7 @@ export class UsersService {
       heightCm: input.heightCm,
       activityLevel: input.activityLevel,
       dietType: input.dietType,
+      katoriSize: input.katoriSize,
     };
 
     const profile = await this.prisma.userProfile.upsert({
@@ -162,19 +170,88 @@ export class UsersService {
     return { goals: goals.map(toGoalDto) };
   }
 
-  async createGoal(userId: string, input: CreateGoalRequest): Promise<CreateGoalResponse> {
+  async updateBuddy(userId: string, input: UpdateBuddyRequest) {
+    await this.findActiveUser(userId);
+    const companion = await this.prisma.companionState.upsert({
+      where: { userId },
+      update: input,
+      create: { userId, ...input },
+    });
+    return { companion: toCompanionDto(companion) };
+  }
+
+  async stats(userId: string) {
+    const [days, badges] = await Promise.all([
+      this.prisma.mealLog.findMany({
+        where: { userId, deletedAt: null, items: { some: {} } },
+        distinct: ['localDate'],
+        select: { localDate: true },
+      }),
+      this.prisma.userBadge.count({ where: { userId } }),
+    ]);
+    return { daysLogged: days.length, badges };
+  }
+
+  async exportData(userId: string) {
+    await this.findActiveUser(userId);
+    const data = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        phoneE164: true,
+        createdAt: true,
+        consentHealthAt: true,
+        profile: true,
+        goals: true,
+        macroTargets: true,
+        tdeeEstimates: true,
+        mealLogs: { include: { items: true } },
+        weightLogs: true,
+        recipes: { include: { ingredients: true } },
+        favorites: true,
+        companion: true,
+        streaks: true,
+        xpEvents: true,
+        dayStatuses: true,
+        waterLogs: true,
+        moodCheckins: true,
+        userBadges: true,
+        userQuests: true,
+      },
+    });
+    return data;
+  }
+
+  async deleteAccount(userId: string, confirmed: boolean) {
+    if (!confirmed) throw new BadRequestException('Confirm account deletion');
+    await this.findActiveUser(userId);
+    await this.prisma.user.delete({ where: { id: userId } });
+    return { ok: true };
+  }
+
+  async createGoal(
+    userId: string,
+    input: CreateGoalRequest,
+  ): Promise<CreateGoalResponse> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: {
         profile: true,
-        weightLogs: { where: { deletedAt: null }, orderBy: { loggedAt: 'desc' }, take: 1 },
+        weightLogs: {
+          where: { deletedAt: null },
+          orderBy: { loggedAt: 'desc' },
+          take: 1,
+        },
       },
     });
     if (!user || user.deletedAt) {
       throw new NotFoundException('User not found');
     }
     if (!user.consentHealthAt) {
-      throw new ForbiddenException('Please give consent to store health data first.');
+      throw new ForbiddenException(
+        'Please give consent to store health data first.',
+      );
     }
 
     const profile = user.profile;
@@ -196,19 +273,20 @@ export class UsersService {
       );
     }
 
-    const { goal, macroTarget, targets } = await this.prisma.$transaction((tx) =>
-      this.createGoalWithTarget(tx, {
-        userId,
-        type: input.type,
-        dateOfBirth: profile.dateOfBirth!,
-        sex: profile.sex!,
-        heightCm: profile.heightCm!,
-        activityLevel: profile.activityLevel!,
-        weightKg: latestWeight,
-        doctorSupervised: user.doctorSupervised,
-        targetWeightKg: input.targetWeightKg,
-        weeklyRatePct: input.weeklyRatePct,
-      }),
+    const { goal, macroTarget, targets } = await this.prisma.$transaction(
+      (tx) =>
+        this.createGoalWithTarget(tx, {
+          userId,
+          type: input.type,
+          dateOfBirth: profile.dateOfBirth!,
+          sex: profile.sex!,
+          heightCm: profile.heightCm!,
+          activityLevel: profile.activityLevel!,
+          weightKg: latestWeight,
+          doctorSupervised: user.doctorSupervised,
+          targetWeightKg: input.targetWeightKg,
+          weeklyRatePct: input.weeklyRatePct,
+        }),
     );
 
     return {

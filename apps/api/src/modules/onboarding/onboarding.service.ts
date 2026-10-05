@@ -101,6 +101,8 @@ export class OnboardingService {
       });
       const companionData = {
         name: defaults?.name ?? 'Mango',
+        buddyType: input.buddyType,
+        buddyName: input.buddyName,
         stage: defaults?.stage ?? 1,
         xp: defaults?.xp ?? 0,
         mood: defaults?.mood ?? 'happy',

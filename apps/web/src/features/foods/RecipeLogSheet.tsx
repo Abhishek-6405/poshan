@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useState } from 'react';
+import { X } from 'lucide-react';
 import {
   roundSnapshotForDisplay,
   scaleSnapshot,
   type MealType,
   type RecipeSummary,
-} from '@poshan/shared'
-import { MealTypePicker } from '../../components/MealTypePicker.tsx'
-import { currentMealType, useGentleMode, useTimezone } from '../../lib/day.ts'
+} from '@poshan/shared';
+import { MealTypePicker } from '../../components/MealTypePicker.tsx';
+import { currentMealType, useTimezone } from '../../lib/day.ts';
 
 /** Log a saved recipe by servings (e.g. 1.5). */
 export function RecipeLogSheet({
@@ -14,35 +15,47 @@ export function RecipeLogSheet({
   onClose,
   onLog,
 }: {
-  recipe: RecipeSummary
-  onClose: () => void
-  onLog: (input: { recipeId: string; servings: number; mealType: MealType }) => Promise<void>
+  recipe: RecipeSummary;
+  onClose: () => void;
+  onLog: (input: {
+    recipeId: string;
+    servings: number;
+    mealType: MealType;
+  }) => Promise<void>;
 }) {
-  const timezone = useTimezone()
-  const gentle = useGentleMode()
-  const [servingsText, setServingsText] = useState('1')
-  const [mealType, setMealType] = useState<MealType>(() => currentMealType(timezone))
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const timezone = useTimezone();
+  const [servingsText, setServingsText] = useState('1');
+  const [mealType, setMealType] = useState<MealType>(() =>
+    currentMealType(timezone),
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const servings = Number(servingsText)
-  const valid = Number.isFinite(servings) && servings > 0 && servings <= 100
-  const portion = valid ? roundSnapshotForDisplay(scaleSnapshot(recipe.perServing, servings)) : null
+  const servings = Number(servingsText);
+  const valid = Number.isFinite(servings) && servings > 0 && servings <= 100;
+  const portion = valid
+    ? roundSnapshotForDisplay(scaleSnapshot(recipe.perServing, servings))
+    : null;
 
   async function log() {
-    if (!valid) return
-    setSaving(true)
-    setError(null)
+    if (!valid) return;
+    setSaving(true);
+    setError(null);
     try {
-      await onLog({ recipeId: recipe.id, servings, mealType })
+      await onLog({ recipeId: recipe.id, servings, mealType });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not log this recipe')
-      setSaving(false)
+      setError(
+        err instanceof Error ? err.message : 'Could not log this recipe',
+      );
+      setSaving(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-stone-900/40" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-40 flex items-end justify-center bg-stone-900/40"
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -55,10 +68,15 @@ export function RecipeLogSheet({
             <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-100">
               My recipe
             </span>
-            <h2 id="recipe-sheet-title" className="mt-2 text-2xl font-semibold text-stone-900">
+            <h2
+              id="recipe-sheet-title"
+              className="mt-2 text-2xl font-semibold text-stone-900"
+            >
               {recipe.name}
             </h2>
-            <p className="text-sm text-stone-500">Makes {recipe.servings} servings</p>
+            <p className="text-sm text-stone-500">
+              Makes {recipe.servings} servings
+            </p>
           </div>
           <button
             type="button"
@@ -66,7 +84,7 @@ export function RecipeLogSheet({
             aria-label="Close"
             className="size-11 rounded-2xl text-xl text-stone-500 hover:bg-stone-100"
           >
-            ✕
+            <X size={20} />
           </button>
         </div>
 
@@ -84,9 +102,12 @@ export function RecipeLogSheet({
         </label>
 
         {portion ? (
-          <p className="mt-3 rounded-2xl bg-amber-50 p-3 text-stone-700" aria-live="polite">
+          <p
+            className="mt-3 rounded-2xl bg-amber-50 p-3 text-stone-700"
+            aria-live="polite"
+          >
             About {portion.grams} g
-            {gentle ? '' : ` · ${portion.energyKcal} kcal · P ${portion.proteinG} g · C ${portion.carbsG} g · F ${portion.fatG} g`}
+            {` · ${portion.energyKcal} kcal · P ${portion.proteinG} g · C ${portion.carbsG} g · F ${portion.fatG} g`}
           </p>
         ) : null}
 
@@ -108,5 +129,5 @@ export function RecipeLogSheet({
         ) : null}
       </div>
     </div>
-  )
+  );
 }

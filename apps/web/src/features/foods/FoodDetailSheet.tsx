@@ -1,259 +1,337 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Minus, Plus, Star } from 'lucide-react';
 import {
   calculatePortionNutrition,
   sortPortionUnits,
   type FoodDetail,
   type MealType,
-  type ServingUnit,
-} from '@poshan/shared'
-import { MealTypePicker } from '../../components/MealTypePicker.tsx'
-import { currentMealType, useTimezone } from '../../lib/day.ts'
-import { unitLabel } from '../../lib/labels.ts'
-import { DietMismatchBadge, OpenFoodFactsCredit, UnverifiedBadge } from './FoodBits.tsx'
-import { defaultQuantityFor } from './portion.ts'
-
-/** Every food can be measured in grams, even if it was seeded without a "g" unit. */
-function unitsWithGrams(units: ServingUnit[]): ServingUnit[] {
-  if (units.some((u) => u.name === 'g')) return sortPortionUnits(units)
-  return sortPortionUnits([...units, { id: 'g', name: 'g', gramsPerUnit: 1, isDefault: false }])
-}
-
+} from '@poshan/shared';
+import { useAuthStore } from '../../lib/api.ts';
+import {
+  currentMealType,
+  useTimezone,
+  MEAL_TYPE_LABELS,
+} from '../../lib/day.ts';
+import { unitLabel } from '../../lib/labels.ts';
+import { defaultQuantityFor } from './portion.ts';
+import { MealTypePicker } from '../../components/MealTypePicker.tsx';
+import { BuddyAvatar } from '../../components/BuddyAvatar.tsx';
+import { Button, Card, Chip, ProgressBar } from '../../components/ui.tsx';
+import { OpenFoodFactsCredit, DietMismatchBadge } from './FoodBits.tsx';
 export type AddToLogInput = {
-  food: FoodDetail
-  quantity: number
-  unitName: string
-  mealType: MealType
-}
+  food: FoodDetail;
+  quantity: number;
+  unitName: string;
+  mealType: MealType;
+};
 
+function FoodIllustration({ name }: { name: string }) {
+  const bread = /roti|paratha|bhakri|thepla|dosa/i.test(name);
+  return (
+    <svg
+      width="150"
+      height="104"
+      viewBox="0 0 160 110"
+      role="img"
+      aria-label={
+        bread ? 'Flatbread illustration' : 'Serving bowl illustration'
+      }
+    >
+      {bread ? (
+        <>
+          <ellipse cx="80" cy="85" rx="65" ry="16" fill="#E9E3D8" />
+          <ellipse
+            cx="80"
+            cy="67"
+            rx="56"
+            ry="26"
+            fill="#E3B879"
+            stroke="#BF8746"
+            strokeWidth="2"
+          />
+          {[
+            [53, 62],
+            [85, 50],
+            [103, 70],
+            [70, 78],
+          ].map(([cx, cy]) => (
+            <ellipse key={cx} cx={cx} cy={cy} rx="5" ry="3" fill="#996837" />
+          ))}
+        </>
+      ) : (
+        <>
+          <path
+            d="M62 30C56 22 68 18 62 8M82 28C76 20 88 16 82 6M102 30C96 22 108 18 102 8"
+            fill="none"
+            stroke="#D8CBB6"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <ellipse cx="80" cy="102" rx="28" ry="5" fill="#C9C0B2" />
+          <path
+            d="M18 50H142C142 82 114 100 80 100C46 100 18 82 18 50Z"
+            fill="#D5CDC0"
+          />
+          <ellipse cx="80" cy="50" rx="62" ry="12" fill="#E9E3D8" />
+          <ellipse cx="80" cy="51" rx="54" ry="9" fill="#E9B53A" />
+          <circle cx="66" cy="49" r="2.6" fill="#B23A1E" />
+          <circle cx="92" cy="53" r="2.4" fill="#B23A1E" />
+          <path d="M100 47l5-3 1 5zM56 54l5-2 0 5z" fill="#3E9B5F" />
+        </>
+      )}
+    </svg>
+  );
+}
 export function FoodDetailSheet({
   food,
-  gentleMode,
   onClose,
   onToggleFavorite,
   onAddToLog,
 }: {
-  food: FoodDetail
-  gentleMode: boolean
-  onClose: () => void
-  onToggleFavorite: (food: FoodDetail) => Promise<void>
-  onAddToLog: (input: AddToLogInput) => Promise<void>
+  food: FoodDetail;
+  onClose: () => void;
+  onToggleFavorite: (food: FoodDetail) => Promise<void>;
+  onAddToLog: (input: AddToLogInput) => Promise<void>;
 }) {
-  const timezone = useTimezone()
-  const [mealType, setMealType] = useState<MealType>(() => currentMealType(timezone))
-  const [logging, setLogging] = useState(false)
-  const [logError, setLogError] = useState<string | null>(null)
-  const units = useMemo(() => unitsWithGrams(food.servingUnits), [food.servingUnits])
-  const initialUnit =
-    units.find((u) => u.id === food.defaultUnit?.id) ?? units.find((u) => u.name === 'g') ?? units[0]
-  const [unitId, setUnitId] = useState(initialUnit?.id ?? 'g')
-  const [quantityText, setQuantityText] = useState(String(initialUnit ? defaultQuantityFor(initialUnit) : 100))
-  const [savingFavorite, setSavingFavorite] = useState(false)
-  const closeRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    closeRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  const unit = units.find((u) => u.id === unitId) ?? units[0]
-  const quantity = Number(quantityText)
-  const validQuantity = Number.isFinite(quantity) && quantity > 0
+  const buddy = useAuthStore((state) => state.me?.companion);
+  const targets = useAuthStore((state) => state.me?.currentTarget);
+  const timezone = useTimezone();
+  const units = sortPortionUnits(
+    food.servingUnits.some((unit) => unit.name === 'g')
+      ? food.servingUnits
+      : [
+          ...food.servingUnits,
+          { id: 'g', name: 'g', gramsPerUnit: 1, isDefault: false },
+        ],
+  );
+  const initial =
+    units.find((unit) => unit.id === food.defaultUnit?.id) ??
+    units.find((unit) => unit.name === 'g')!;
+  const [unitId, setUnitId] = useState(initial.id);
+  const [text, setText] = useState(String(defaultQuantityFor(initial)));
+  const [meal, setMeal] = useState<MealType>(() => currentMealType(timezone));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const unit = units.find((entry) => entry.id === unitId) ?? initial;
+  const quantity = Number(text);
   const portion =
-    food.nutrientsPer100g && unit && validQuantity
-      ? calculatePortionNutrition(food.nutrientsPer100g, quantity, unit.gramsPerUnit)
-      : null
-  const step = unit && defaultQuantityFor(unit) === 100 ? 10 : 0.5
-
-  function changeUnit(next: ServingUnit) {
-    setUnitId(next.id)
-    setQuantityText(String(defaultQuantityFor(next)))
-  }
-
-  function nudge(delta: number) {
-    const current = validQuantity ? quantity : 0
-    const next = Math.max(step, Math.round((current + delta) * 100) / 100)
-    setQuantityText(String(next))
-  }
-
-  async function toggleFavorite() {
-    setSavingFavorite(true)
+    food.nutrientsPer100g && quantity > 0 && Number.isFinite(quantity)
+      ? calculatePortionNutrition(
+          food.nutrientsPer100g,
+          quantity,
+          unit.gramsPerUnit,
+        )
+      : null;
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+      if (event.key === 'Tab') {
+        const dialog = closeRef.current?.closest('[role="dialog"]');
+        const nodes = Array.from(
+          dialog?.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), input, select, a',
+          ) ?? [],
+        );
+        const first = nodes[0],
+          last = nodes[nodes.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      previous?.focus();
+    };
+  }, [onClose]);
+  async function log() {
+    if (!portion) return;
+    setBusy(true);
     try {
-      await onToggleFavorite(food)
-    } finally {
-      setSavingFavorite(false)
-    }
-  }
-
-  async function addToLog() {
-    if (!unit || !validQuantity) return
-    setLogging(true)
-    setLogError(null)
-    try {
-      await onAddToLog({ food, quantity, unitName: unit.name, mealType })
+      await onAddToLog({ food, quantity, unitName: unit.name, mealType: meal });
     } catch (err) {
-      setLogError(err instanceof Error ? err.message : 'Could not log this food')
-      setLogging(false)
+      setError(err instanceof Error ? err.message : 'Could not log this food');
+      setBusy(false);
     }
   }
-
+  async function favorite() {
+    setBusy(true);
+    try {
+      await onToggleFavorite(food);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const step = defaultQuantityFor(unit) === 100 ? 10 : 0.5;
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-stone-900/40" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40"
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="food-sheet-title"
-        className="poshan-fade-in max-h-[90svh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
+        className="food-dialog"
+        onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 id="food-sheet-title" className="text-2xl font-semibold text-stone-900">
+        <header className="flex items-center gap-3">
+          <button
+            ref={closeRef}
+            onClick={onClose}
+            className="icon-button"
+            aria-label="Back"
+          >
+            <ArrowLeft size={22} />
+          </button>
+          <h2 className="text-xl font-bold">Add to your day</h2>
+          <button
+            className="icon-button ml-auto"
+            disabled={busy}
+            onClick={() => void favorite()}
+            aria-pressed={food.isFavorite}
+            aria-label={
+              food.isFavorite ? 'Remove from favorites' : 'Add to favorites'
+            }
+            title="Favorite"
+          >
+            <Star size={22} fill={food.isFavorite ? '#F6A93B' : 'none'} />
+          </button>
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-1">
+          <Card className="flex flex-col items-center gap-1 text-center">
+            <FoodIllustration name={food.nameEn} />
+            <h1 id="food-sheet-title" className="text-[28px] font-extrabold">
               {food.nameEn}
-            </h2>
-            {food.brand ? <p className="text-sm text-stone-500">{food.brand}</p> : null}
-            {food.nameHi || food.nameMr ? (
-              <p className="text-sm text-stone-500">{[food.nameHi, food.nameMr].filter(Boolean).join(' · ')}</p>
-            ) : null}
-          </div>
-          <div className="flex shrink-0 gap-1">
-            <button
-              type="button"
-              onClick={() => void toggleFavorite()}
-              disabled={savingFavorite}
-              aria-pressed={food.isFavorite}
-              aria-label={food.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              className={`size-11 rounded-2xl text-2xl transition hover:bg-amber-50 ${food.isFavorite ? 'text-amber-500' : 'text-stone-300'}`}
-            >
-              ★
-            </button>
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="size-11 rounded-2xl text-xl text-stone-500 hover:bg-stone-100"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-3 flex flex-wrap gap-2">
-          {!food.isVerified ? <UnverifiedBadge /> : null}
-          {food.matchesDiet === false ? <DietMismatchBadge /> : null}
-        </div>
-        {!food.isVerified ? (
-          <p className="mt-2 text-xs text-stone-500">
-            These values are estimates and have not been checked yet.
-          </p>
-        ) : null}
-
-        <div className="mt-5 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => nudge(-step)}
-            aria-label="Less"
-            className="size-12 rounded-2xl bg-stone-100 text-xl font-semibold text-stone-800"
-          >
-            −
-          </button>
-          <label className="flex-1">
-            <span className="sr-only">Quantity</span>
-            <input
-              className="min-h-12 w-full rounded-2xl border border-stone-200 px-4 text-center text-xl font-semibold text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step={step}
-              value={quantityText}
-              onChange={(e) => setQuantityText(e.target.value)}
+            </h1>
+            <p className="text-muted">
+              {[food.nameHi, food.nameMr].filter(Boolean).join(' · ')}
+            </p>
+            {food.brand && <p className="text-muted">{food.brand}</p>}
+            {!food.isVerified && (
+              <span className="mt-1 rounded-full bg-stone-100 px-3 py-1 text-sm text-muted">
+                Estimate · not yet verified
+              </span>
+            )}
+            {food.matchesDiet === false && <DietMismatchBadge />}
+          </Card>
+          <Card>
+            <h3 className="mb-3 text-sm font-bold text-muted">Portion</h3>
+            <div className="flex flex-wrap gap-2">
+              {units.map((entry) => (
+                <Chip
+                  key={entry.id}
+                  selected={entry.id === unit.id}
+                  onClick={() => {
+                    setUnitId(entry.id);
+                    setText(String(defaultQuantityFor(entry)));
+                  }}
+                >
+                  {entry.name === 'g' ? 'Grams' : unitLabel(entry.name)}
+                </Chip>
+              ))}
+            </div>
+            <div className="mt-3 flex items-center gap-3">
+              <button
+                aria-label="Less"
+                className="icon-button !bg-mango-wash"
+                onClick={() => setText(String(Math.max(step, quantity - step)))}
+              >
+                <Minus size={20} />
+              </button>
+              <label className="flex min-w-0 flex-1 items-center gap-1 font-heading text-xl font-bold">
+                <span className="sr-only">Quantity</span>
+                <input
+                  aria-label="Quantity"
+                  type="number"
+                  step={step}
+                  min="0"
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                  className="w-16 bg-transparent text-center"
+                />
+                <span>{unit.name}</span>
+              </label>
+              <button
+                aria-label="More"
+                className="icon-button !bg-mango-wash"
+                onClick={() => setText(String(quantity + step))}
+              >
+                <Plus size={20} />
+              </button>
+            </div>
+            <p className="mt-2 text-right text-sm text-muted">
+              about {portion?.grams ?? 0} g
+            </p>
+          </Card>
+          <Card className="flex items-center gap-4" aria-live="polite">
+            <div>
+              <strong className="font-heading text-[40px] leading-none">
+                {portion?.display.energyKcal ?? 0}
+              </strong>
+              <p className="text-sm text-muted">kcal</p>
+            </div>
+            <div className="flex flex-1 flex-col gap-2">
+              {(
+                [
+                  { key: 'proteinG', label: 'Protein', color: '#1F7A6B' },
+                  { key: 'carbsG', label: 'Carbs', color: '#E3B230' },
+                  { key: 'fatG', label: 'Fat', color: '#8C4A6E' },
+                ] as const
+              ).map((macro) => (
+                <div key={macro.key}>
+                  <p className="flex justify-between text-sm font-semibold">
+                    <span>{macro.label}</span>
+                    <span>{portion?.display[macro.key] ?? 0} g</span>
+                  </p>
+                  <ProgressBar
+                    value={portion?.display[macro.key] ?? 0}
+                    max={targets?.[macro.key] ?? 100}
+                    color={macro.color}
+                    label={macro.label}
+                  />
+                </div>
+              ))}
+            </div>
+          </Card>
+          <MealTypePicker value={meal} onChange={setMeal} />
+          <div className="flex items-center gap-2 rounded-[20px] bg-mint-wash p-3">
+            <BuddyAvatar
+              type={buddy?.buddyType}
+              name={buddy?.buddyName}
+              size={44}
             />
-          </label>
-          <button
-            type="button"
-            onClick={() => nudge(step)}
-            aria-label="More"
-            className="size-12 rounded-2xl bg-stone-100 text-xl font-semibold text-stone-800"
-          >
-            +
-          </button>
-        </div>
-
-        <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Unit">
-          {units.map((u) => (
-            <button
-              key={u.id}
-              type="button"
-              role="radio"
-              aria-checked={u.id === unit?.id}
-              onClick={() => changeUnit(u)}
-              className={`min-h-11 rounded-2xl px-4 text-sm font-semibold ring-1 transition ${
-                u.id === unit?.id ? 'bg-amber-500 text-white ring-amber-500' : 'bg-white text-stone-700 ring-stone-200'
-              }`}
-            >
-              {unitLabel(u.name)}
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-5 rounded-3xl bg-amber-50 p-4" aria-live="polite">
-          {!portion ? (
-            <p className="text-stone-600">
-              {food.nutrientsPer100g ? 'Enter a quantity above zero.' : 'No nutrition data for this food yet.'}
+            <p className="text-sm font-semibold text-[#17503E]">
+              {buddy?.buddyName}: A little check-in, one meal at a time.
             </p>
-          ) : gentleMode ? (
-            <p className="text-stone-700">
-              About <strong>{portion.grams} g</strong>. Numbers are hidden in gentle mode.
-            </p>
-          ) : (
-            <>
-              <p className="text-sm text-stone-600">About {portion.grams} g</p>
-              <p className="text-3xl font-semibold text-stone-900">{portion.display.energyKcal} kcal</p>
-              <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-                <Macro label="Protein" value={portion.display.proteinG} tone="bg-emerald-100 text-emerald-900" />
-                <Macro label="Carbs" value={portion.display.carbsG} tone="bg-yellow-100 text-yellow-900" />
-                <Macro label="Fat" value={portion.display.fatG} tone="bg-orange-100 text-orange-900" />
-              </dl>
-            </>
-          )}
-        </div>
-
-        <div className="mt-5">
-          <MealTypePicker value={mealType} onChange={setMealType} />
-        </div>
-        <button
-          type="button"
-          onClick={() => void addToLog()}
-          disabled={logging || !portion}
-          className="mt-3 min-h-12 w-full rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
-        >
-          {logging ? 'Logging…' : 'Add to log'}
-        </button>
-        {logError ? (
-          <p className="mt-2 text-sm text-red-700" role="alert">
-            {logError}
-          </p>
-        ) : null}
-
-        {food.source === 'OPEN_FOOD_FACTS' ? (
-          <div className="mt-4">
-            <OpenFoodFactsCredit barcode={food.barcode} />
           </div>
-        ) : null}
+        </div>
+        <Button
+          disabled={busy || !portion}
+          onClick={() => void log()}
+          aria-label="Add to log"
+        >
+          {busy
+            ? 'Logging…'
+            : `Add to ${MEAL_TYPE_LABELS[meal].toLowerCase()} · ${portion?.display.energyKcal ?? 0} kcal`}
+        </Button>
+        {error && (
+          <p role="alert" className="text-red-700">
+            {error}
+          </p>
+        )}
+        {food.source === 'OPEN_FOOD_FACTS' && (
+          <OpenFoodFactsCredit barcode={food.barcode} />
+        )}
       </div>
     </div>
-  )
-}
-
-function Macro({ label, value, tone }: { label: string; value: number; tone: string }) {
-  return (
-    <div className={`rounded-2xl p-2 ${tone}`}>
-      <dt className="text-xs font-medium opacity-80">{label}</dt>
-      <dd className="text-lg font-semibold">{value} g</dd>
-    </div>
-  )
+  );
 }

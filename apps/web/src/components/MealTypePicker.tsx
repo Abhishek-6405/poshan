@@ -1,15 +1,15 @@
-import { MEAL_TYPES, type MealType } from '@poshan/shared'
-import { MEAL_TYPE_LABELS } from '../lib/day.ts'
+import { MEAL_TYPES, type MealType } from '@poshan/shared';
+import { MEAL_TYPE_LABELS } from '../lib/day.ts';
 
 export function MealTypePicker({
   value,
   onChange,
 }: {
-  value: MealType
-  onChange: (value: MealType) => void
+  value: MealType;
+  onChange: (value: MealType) => void;
 }) {
   return (
-    <div className="grid grid-cols-4 gap-1 rounded-2xl bg-stone-100 p-1" role="radiogroup" aria-label="Meal">
+    <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Meal">
       {MEAL_TYPES.map((type) => (
         <button
           key={type}
@@ -17,13 +17,15 @@ export function MealTypePicker({
           role="radio"
           aria-checked={value === type}
           onClick={() => onChange(type)}
-          className={`min-h-10 rounded-xl text-xs font-semibold transition sm:text-sm ${
-            value === type ? 'bg-white text-amber-800 shadow-sm' : 'text-stone-600'
+          className={`min-h-12 rounded-2xl border-2 text-sm font-semibold transition ${
+            value === type
+              ? 'border-mango-deep bg-mango-wash text-ink'
+              : 'border-border bg-white text-muted'
           }`}
         >
           {MEAL_TYPE_LABELS[type]}
         </button>
       ))}
     </div>
-  )
+  );
 }

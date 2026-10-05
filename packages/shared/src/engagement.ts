@@ -3,12 +3,19 @@
  * never weight lost or calories cut. Messages never shame.
  */
 
-import { z } from "zod";
-import { addDays } from "./dates";
+import { z } from 'zod';
+import { BuddyTypeSchema } from './buddy';
+import { addDays } from './dates';
 
 // --- XP ---
 
-export const XpKindSchema = z.enum(["LOG_MEAL", "ALL_MAIN_MEALS", "PROTEIN_TARGET", "WEIGH_IN", "COMEBACK"]);
+export const XpKindSchema = z.enum([
+  'LOG_MEAL',
+  'ALL_MAIN_MEALS',
+  'PROTEIN_TARGET',
+  'WEIGH_IN',
+  'COMEBACK',
+]);
 export type XpKind = z.infer<typeof XpKindSchema>;
 
 /** XP per behaviour, earned at most once per local day each. */
@@ -34,49 +41,73 @@ export function xpKindsForDay(day: {
   comeback: boolean;
 }): XpKind[] {
   const kinds: XpKind[] = [];
-  if (day.mealsLogged > 0) kinds.push("LOG_MEAL");
-  if (["BREAKFAST", "LUNCH", "DINNER"].every((t) => day.loggedMealTypes.includes(t))) {
-    kinds.push("ALL_MAIN_MEALS");
+  if (day.mealsLogged > 0) kinds.push('LOG_MEAL');
+  if (
+    ['BREAKFAST', 'LUNCH', 'DINNER'].every((t) =>
+      day.loggedMealTypes.includes(t),
+    )
+  ) {
+    kinds.push('ALL_MAIN_MEALS');
   }
-  if (day.proteinTargetG && day.proteinTargetG > 0 && day.proteinEatenG >= day.proteinTargetG) {
-    kinds.push("PROTEIN_TARGET");
+  if (
+    day.proteinTargetG &&
+    day.proteinTargetG > 0 &&
+    day.proteinEatenG >= day.proteinTargetG
+  ) {
+    kinds.push('PROTEIN_TARGET');
   }
-  if (day.weighedIn) kinds.push("WEIGH_IN");
-  if (day.comeback) kinds.push("COMEBACK");
+  if (day.weighedIn) kinds.push('WEIGH_IN');
+  if (day.comeback) kinds.push('COMEBACK');
   return kinds;
 }
 
 // --- Companion ---
 
 export const COMPANION_STAGES = [
-  { stage: 1, name: "Little Mango", minXp: 0 },
-  { stage: 2, name: "Sunny Mango", minXp: 60 },
-  { stage: 3, name: "Sprouting Mango", minXp: 150 },
-  { stage: 4, name: "Blossom Mango", minXp: 300 },
-  { stage: 5, name: "Golden Mango", minXp: 500 },
-  { stage: 6, name: "Mango Tree", minXp: 800 },
+  { stage: 1, name: 'Little Mango', minXp: 0 },
+  { stage: 2, name: 'Sunny Mango', minXp: 60 },
+  { stage: 3, name: 'Sprouting Mango', minXp: 150 },
+  { stage: 4, name: 'Blossom Mango', minXp: 300 },
+  { stage: 5, name: 'Golden Mango', minXp: 500 },
+  { stage: 6, name: 'Mango Tree', minXp: 800 },
 ] as const;
 
-export function stageForXp(xp: number): { stage: number; name: string; minXp: number; nextStageXp: number | null } {
+export function stageForXp(xp: number): {
+  stage: number;
+  name: string;
+  minXp: number;
+  nextStageXp: number | null;
+} {
   let index = 0;
   COMPANION_STAGES.forEach((s, i) => {
     if (xp >= s.minXp) index = i;
   });
   const current = COMPANION_STAGES[index]!;
   const next = COMPANION_STAGES[index + 1];
-  return { stage: current.stage, name: current.name, minXp: current.minXp, nextStageXp: next ? next.minXp : null };
+  return {
+    stage: current.stage,
+    name: current.name,
+    minXp: current.minXp,
+    nextStageXp: next ? next.minXp : null,
+  };
 }
 
-export const CompanionMoodSchema = z.enum(["happy", "proud", "sleepy"]);
+export const CompanionMoodSchema = z.enum(['happy', 'proud', 'sleepy']);
 export type CompanionMood = z.infer<typeof CompanionMoodSchema>;
 
-export function companionMood(today: { loggedToday: boolean; allMainMeals: boolean; proteinHit: boolean }): CompanionMood {
-  if (!today.loggedToday) return "sleepy";
-  return today.allMainMeals || today.proteinHit ? "proud" : "happy";
+export function companionMood(today: {
+  loggedToday: boolean;
+  allMainMeals: boolean;
+  proteinHit: boolean;
+}): CompanionMood {
+  if (!today.loggedToday) return 'sleepy';
+  return today.allMainMeals || today.proteinHit ? 'proud' : 'happy';
 }
 
 export const CompanionViewSchema = z.object({
   name: z.string(),
+  buddyType: BuddyTypeSchema.default('MANGO'),
+  buddyName: z.string().default('Mango ji'),
   stage: z.number().int(),
   stageName: z.string(),
   xp: z.number().int(),
@@ -91,7 +122,7 @@ export type CompanionView = z.infer<typeof CompanionViewSchema>;
 export const FREEZE_EVERY_DAYS = 7;
 export const MAX_STORED_FREEZES = 2;
 
-export type DayMark = "logged" | "frozen" | "missed" | "pending";
+export type DayMark = 'logged' | 'frozen' | 'missed' | 'pending';
 
 export type StreakState = {
   current: number;
@@ -110,7 +141,10 @@ export type StreakState = {
  * (max 2). A missed past day uses a freeze automatically; without one the
  * streak starts fresh. Today is "pending" until the day ends.
  */
-export function computeLoggingStreak(loggedDates: string[], today: string): StreakState {
+export function computeLoggingStreak(
+  loggedDates: string[],
+  today: string,
+): StreakState {
   const logged = new Set(loggedDates.filter((d) => d <= today));
   const sorted = [...logged].sort();
   const marks = new Map<string, DayMark>();
@@ -127,24 +161,28 @@ export function computeLoggingStreak(loggedDates: string[], today: string): Stre
         else if (current === 0) comebackRunStart = null;
         current += 1;
         longest = Math.max(longest, current);
-        if (current % FREEZE_EVERY_DAYS === 0) freezes = Math.min(MAX_STORED_FREEZES, freezes + 1);
-        marks.set(d, "logged");
+        if (current % FREEZE_EVERY_DAYS === 0)
+          freezes = Math.min(MAX_STORED_FREEZES, freezes + 1);
+        marks.set(d, 'logged');
       } else if (d === today) {
-        marks.set(d, "pending");
+        marks.set(d, 'pending');
       } else if (current > 0 && freezes > 0) {
         freezes -= 1;
-        marks.set(d, "frozen");
+        marks.set(d, 'frozen');
       } else {
         current = 0;
         comebackRunStart = null;
-        marks.set(d, "missed");
+        marks.set(d, 'missed');
       }
     }
   }
 
   const lastSevenDays = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(today, i - 6);
-    return { date, mark: marks.get(date) ?? (date === today ? "pending" : "missed") };
+    return {
+      date,
+      mark: marks.get(date) ?? (date === today ? 'pending' : 'missed'),
+    };
   });
   const loggedToday = logged.has(today);
   return {
@@ -153,7 +191,7 @@ export function computeLoggingStreak(loggedDates: string[], today: string): Stre
     freezesAvailable: freezes,
     loggedToday,
     comebackToday: loggedToday && comebackRunStart === today,
-    freezeUsedRecently: lastSevenDays.some((d) => d.mark === "frozen"),
+    freezeUsedRecently: lastSevenDays.some((d) => d.mark === 'frozen'),
     lastSevenDays,
   };
 }
@@ -161,10 +199,14 @@ export function computeLoggingStreak(loggedDates: string[], today: string): Stre
 /** Friendly, never-shaming line about the streak. */
 export function streakMessage(s: StreakState): string {
   if (s.comebackToday) return "Welcome back! It's lovely to see you again.";
-  if (s.current === 0) return "Every day is a fresh start. Log a meal to begin a streak.";
-  if (s.freezeUsedRecently) return "A streak freeze kept your streak safe. Nice to have you here!";
-  if (!s.loggedToday) return "Log something today to keep your streak going.";
-  return s.current === 1 ? "You logged today. Great start!" : `You've logged ${s.current} days in a row. Keep it up!`;
+  if (s.current === 0)
+    return 'Every day is a fresh start. Log a meal to begin a streak.';
+  if (s.freezeUsedRecently)
+    return 'A streak freeze kept your streak safe. Nice to have you here!';
+  if (!s.loggedToday) return 'Log something today to keep your streak going.';
+  return s.current === 1
+    ? 'You logged today. Great start!'
+    : `You've logged ${s.current} days in a row. Keep it up!`;
 }
 
 export const StreakSummarySchema = z.object({
@@ -174,7 +216,10 @@ export const StreakSummarySchema = z.object({
   loggedToday: z.boolean(),
   message: z.string(),
   lastSevenDays: z.array(
-    z.object({ date: z.string(), mark: z.enum(["logged", "frozen", "missed", "pending"]) }),
+    z.object({
+      date: z.string(),
+      mark: z.enum(['logged', 'frozen', 'missed', 'pending']),
+    }),
   ),
 });
 export type StreakSummary = z.infer<typeof StreakSummarySchema>;
@@ -194,7 +239,9 @@ export function toStreakSummary(s: StreakState): StreakSummary {
 export const RewardsSchema = z.object({
   xpGained: z.number().int(),
   kinds: z.array(XpKindSchema),
-  levelUp: z.object({ stage: z.number().int(), stageName: z.string() }).nullable(),
+  levelUp: z
+    .object({ stage: z.number().int(), stageName: z.string() })
+    .nullable(),
   comeback: z.boolean(),
   message: z.string(),
   streak: StreakSummarySchema,
@@ -203,16 +250,16 @@ export const RewardsSchema = z.object({
 export type Rewards = z.infer<typeof RewardsSchema>;
 
 const XP_LABELS: Record<XpKind, string> = {
-  LOG_MEAL: "logging today",
-  ALL_MAIN_MEALS: "logging all main meals",
-  PROTEIN_TARGET: "reaching your protein target",
-  WEIGH_IN: "your weigh-in",
-  COMEBACK: "coming back",
+  LOG_MEAL: 'logging today',
+  ALL_MAIN_MEALS: 'logging all main meals',
+  PROTEIN_TARGET: 'reaching your protein target',
+  WEIGH_IN: 'your weigh-in',
+  COMEBACK: 'coming back',
 };
 
 export function rewardMessage(kinds: XpKind[]): string {
-  if (kinds.length === 0) return "";
+  if (kinds.length === 0) return '';
   const xp = xpFor(kinds);
-  const prefix = kinds.includes("COMEBACK") ? "Welcome back! " : "";
-  return `${prefix}+${xp} XP for ${kinds.map((k) => XP_LABELS[k]).join(" and ")}.`;
+  const prefix = kinds.includes('COMEBACK') ? 'Welcome back! ' : '';
+  return `${prefix}+${xp} XP for ${kinds.map((k) => XP_LABELS[k]).join(' and ')}.`;
 }

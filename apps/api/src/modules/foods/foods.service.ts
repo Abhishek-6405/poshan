@@ -12,6 +12,7 @@ import {
   type FoodSearchResponse,
 } from '@poshan/shared';
 import { PrismaService } from '../../prisma/prisma.service';
+import { getKatoriSize } from '../../common/katori-preference';
 import {
   foodInclude,
   toFoodDetail,
@@ -85,13 +86,15 @@ export class FoodsService {
         include: foodInclude(userId),
       }),
     ]);
-    const summaries = rows.map((row) => toFoodSummary(row, dietType));
+    const size = await getKatoriSize(this.prisma, userId);
+    const summaries = rows.map((row) => toFoodSummary(row, dietType, size));
     return {
       items: rankFoodSearchResults(query.q, summaries, dietType, query.limit),
     };
   }
 
   async getById(userId: string, id: string): Promise<FoodDetailResponse> {
+    const size = await getKatoriSize(this.prisma, userId);
     const [dietType, row] = await Promise.all([
       this.getDietType(userId),
       this.prisma.food.findUnique({
@@ -102,13 +105,14 @@ export class FoodsService {
     if (!row || row.deletedAt) {
       throw new NotFoundException('Food not found');
     }
-    return { food: toFoodDetail(row, dietType) };
+    return { food: toFoodDetail(row, dietType, size) };
   }
 
   async lookupBarcode(
     userId: string,
     barcode: string,
   ): Promise<BarcodeLookupResponse> {
+    const size = await getKatoriSize(this.prisma, userId);
     const dietType = await this.getDietType(userId);
     const existing = await this.prisma.food.findUnique({
       where: { barcode },
@@ -119,7 +123,7 @@ export class FoodsService {
         ? this.notFound('NOT_FOUND')
         : {
             found: true,
-            food: toFoodDetail(existing, dietType),
+            food: toFoodDetail(existing, dietType, size),
             from: 'database',
           };
     }
@@ -161,7 +165,7 @@ export class FoodsService {
         if (cached)
           return {
             found: true,
-            food: toFoodDetail(cached, dietType),
+            food: toFoodDetail(cached, dietType, size),
             from: 'database',
           };
       }
@@ -169,12 +173,13 @@ export class FoodsService {
     }
     return {
       found: true,
-      food: toFoodDetail(row, dietType),
+      food: toFoodDetail(row, dietType, size),
       from: 'open_food_facts',
     };
   }
 
   async listFavorites(userId: string): Promise<FavoritesListResponse> {
+    const size = await getKatoriSize(this.prisma, userId);
     const [dietType, favorites] = await Promise.all([
       this.getDietType(userId),
       this.prisma.foodFavorite.findMany({
@@ -183,7 +188,9 @@ export class FoodsService {
         include: { food: { include: foodInclude(userId) } },
       }),
     ]);
-    return { items: favorites.map((f) => toFoodSummary(f.food, dietType)) };
+    return {
+      items: favorites.map((f) => toFoodSummary(f.food, dietType, size)),
+    };
   }
 
   async addFavorite(

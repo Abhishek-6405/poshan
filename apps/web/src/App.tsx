@@ -1,48 +1,64 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
-import { LoginPage, SignupPage } from './features/auth/AuthPages.tsx'
-import { FoodSearchPage } from './features/foods/FoodSearchPage.tsx'
-import { HomePage } from './features/home/HomePage.tsx'
-import { OnboardingPage } from './features/onboarding/OnboardingPage.tsx'
-import { ProfilePage } from './features/profile/ProfilePage.tsx'
-import { ProgressPage } from './features/progress/ProgressPage.tsx'
-import { RecipeBuilderPage, RecipesListPage } from './features/recipes/RecipesPages.tsx'
-import { TodayPage } from './features/today/TodayPage.tsx'
-import { Toaster } from './components/Toaster.tsx'
-import { LevelUpCelebration } from './components/LevelUpCelebration.tsx'
-import { api, loadMe, refreshSessionOnce, useAuthStore } from './lib/api.ts'
-import './App.css'
+import { useEffect, useState, type ReactNode } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { LoginPage, SignupPage } from "./features/auth/AuthPages.tsx";
+import { FoodSearchPage } from "./features/foods/FoodSearchPage.tsx";
+import { HomePage } from "./features/home/HomePage.tsx";
+import { OnboardingPage } from "./features/onboarding/OnboardingPage.tsx";
+import { ProfilePage } from "./features/profile/ProfilePage.tsx";
+import { ProgressPage } from "./features/progress/ProgressPage.tsx";
+import {
+  RecipeBuilderPage,
+  RecipesListPage,
+} from "./features/recipes/RecipesPages.tsx";
+import { TodayPage } from "./features/today/TodayPage.tsx";
+import { Toaster } from "./components/Toaster.tsx";
+import { LevelUpCelebration } from "./components/LevelUpCelebration.tsx";
+import { BottomNav } from "./components/BottomNav.tsx";
+import { ComingSoonPage } from "./features/home/ComingSoonPage.tsx";
+import { BuddyPage } from "./features/home/BuddyPage.tsx";
+import { api, loadMe, refreshSessionOnce, useAuthStore } from "./lib/api.ts";
+import "./App.css";
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
-  const user = useAuthStore((s) => s.user)
-  const ready = useAuthStore((s) => s.ready)
+  const user = useAuthStore((s) => s.user);
+  const ready = useAuthStore((s) => s.ready);
   if (!ready) {
     return (
       <main className="flex min-h-svh items-center justify-center text-stone-600">
         Loading…
       </main>
-    )
+    );
   }
   if (!user) {
-    return <Navigate to="/login" replace />
+    return <Navigate to="/login" replace />;
   }
-  return children
+  return children;
 }
 
 function PublicOnlyRoute({ children }: { children: ReactNode }) {
-  const user = useAuthStore((s) => s.user)
-  const ready = useAuthStore((s) => s.ready)
+  const user = useAuthStore((s) => s.user);
+  const ready = useAuthStore((s) => s.ready);
+  const me = useAuthStore((s) => s.me);
   if (!ready) {
     return (
       <main className="flex min-h-svh items-center justify-center text-stone-600">
         Loading…
       </main>
-    )
+    );
   }
   if (user) {
-    return <Navigate to="/" replace />
+    return (
+      <Navigate
+        to={
+          me?.user.id === user.id && me.onboardingCompleted
+            ? "/"
+            : "/onboarding"
+        }
+        replace
+      />
+    );
   }
-  return children
+  return children;
 }
 
 /** Loads /me and sends users to onboarding (or away from it) based on their status. */
@@ -50,40 +66,48 @@ function OnboardingGate({
   requireOnboarded,
   children,
 }: {
-  requireOnboarded: boolean
-  children: ReactNode
+  requireOnboarded: boolean;
+  children: ReactNode;
 }) {
-  const me = useAuthStore((s) => s.me)
-  const [error, setError] = useState<string | null>(null)
+  const me = useAuthStore((s) => s.me);
+  const userId = useAuthStore((s) => s.user?.id);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (me) return
+    if (me) return;
+    let active = true;
     loadMe().catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Could not load your profile')
-    })
-  }, [me])
+      if (active)
+        setError(
+          err instanceof Error ? err.message : "Could not load your profile",
+        );
+    });
+    return () => {
+      active = false;
+    };
+  }, [me, userId]);
 
   if (error) {
     return (
       <main className="flex min-h-svh items-center justify-center px-4 text-center text-red-700">
         {error}
       </main>
-    )
+    );
   }
   if (!me) {
     return (
       <main className="flex min-h-svh items-center justify-center text-stone-600">
         Loading…
       </main>
-    )
+    );
   }
   if (requireOnboarded && !me.onboardingCompleted) {
-    return <Navigate to="/onboarding" replace />
+    return <Navigate to="/onboarding" replace />;
   }
   if (!requireOnboarded && me.onboardingCompleted) {
-    return <Navigate to="/" replace />
+    return <Navigate to="/" replace />;
   }
-  return children
+  return children;
 }
 
 /** Requires login and finished onboarding. */
@@ -92,107 +116,111 @@ function guarded(page: ReactNode) {
     <ProtectedRoute>
       <OnboardingGate requireOnboarded>{page}</OnboardingGate>
     </ProtectedRoute>
-  )
+  );
 }
 
 export default function App() {
-  const setSession = useAuthStore((s) => s.setSession)
-  const clearSession = useAuthStore((s) => s.clearSession)
-  const setReady = useAuthStore((s) => s.setReady)
-  const setMe = useAuthStore((s) => s.setMe)
+  const setSession = useAuthStore((s) => s.setSession);
+  const clearSession = useAuthStore((s) => s.clearSession);
+  const setReady = useAuthStore((s) => s.setReady);
+  const setMe = useAuthStore((s) => s.setMe);
 
   useEffect(() => {
-    let cancelled = false
+    let cancelled = false;
 
     async function restore() {
       try {
-        const refreshed = await refreshSessionOnce()
-        if (cancelled) return
-        const me = await api.getMe()
-        if (cancelled) return
-        setSession(me.user, refreshed.accessToken)
-        setMe(me)
+        const refreshed = await refreshSessionOnce();
+        if (cancelled) return;
+        const me = await api.getMe();
+        if (cancelled) return;
+        setSession(me.user, refreshed.accessToken);
+        setMe(me);
       } catch {
-        if (!cancelled) clearSession()
+        if (!cancelled) clearSession();
       } finally {
-        if (!cancelled) setReady(true)
+        if (!cancelled) setReady(true);
       }
     }
 
-    void restore()
+    void restore();
     return () => {
-      cancelled = true
-    }
-  }, [setSession, clearSession, setReady, setMe])
+      cancelled = true;
+    };
+  }, [setSession, clearSession, setReady, setMe]);
 
   return (
     <>
-    <Routes>
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <OnboardingGate requireOnboarded>
-              <HomePage />
-            </OnboardingGate>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/onboarding"
-        element={
-          <ProtectedRoute>
-            <OnboardingGate requireOnboarded={false}>
-              <OnboardingPage />
-            </OnboardingGate>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/profile"
-        element={
-          <ProtectedRoute>
-            <OnboardingGate requireOnboarded>
-              <ProfilePage />
-            </OnboardingGate>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/foods"
-        element={
-          <ProtectedRoute>
-            <OnboardingGate requireOnboarded>
-              <FoodSearchPage />
-            </OnboardingGate>
-          </ProtectedRoute>
-        }
-      />
-      <Route path="/today" element={guarded(<TodayPage />)} />
-      <Route path="/progress" element={guarded(<ProgressPage />)} />
-      <Route path="/recipes" element={guarded(<RecipesListPage />)} />
-      <Route path="/recipes/new" element={guarded(<RecipeBuilderPage />)} />
-      <Route path="/recipes/:id" element={guarded(<RecipeBuilderPage />)} />
-      <Route
-        path="/login"
-        element={
-          <PublicOnlyRoute>
-            <LoginPage />
-          </PublicOnlyRoute>
-        }
-      />
-      <Route
-        path="/signup"
-        element={
-          <PublicOnlyRoute>
-            <SignupPage />
-          </PublicOnlyRoute>
-        }
-      />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
-    <Toaster />
-    <LevelUpCelebration />
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute>
+              <OnboardingGate requireOnboarded>
+                <HomePage />
+              </OnboardingGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/onboarding"
+          element={
+            <ProtectedRoute>
+              <OnboardingGate requireOnboarded={false}>
+                <OnboardingPage />
+              </OnboardingGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <OnboardingGate requireOnboarded>
+                <ProfilePage />
+              </OnboardingGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/foods"
+          element={
+            <ProtectedRoute>
+              <OnboardingGate requireOnboarded>
+                <FoodSearchPage />
+              </OnboardingGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/today" element={guarded(<TodayPage />)} />
+        <Route path="/khel" element={guarded(<ComingSoonPage />)} />
+        <Route path="/buddy" element={guarded(<BuddyPage />)} />
+        <Route path="/parivaar" element={guarded(<ComingSoonPage />)} />
+        <Route path="/progress" element={guarded(<ProgressPage />)} />
+        <Route path="/recipes" element={guarded(<RecipesListPage />)} />
+        <Route path="/recipes/new" element={guarded(<RecipeBuilderPage />)} />
+        <Route path="/recipes/:id" element={guarded(<RecipeBuilderPage />)} />
+        <Route
+          path="/login"
+          element={
+            <PublicOnlyRoute>
+              <LoginPage />
+            </PublicOnlyRoute>
+          }
+        />
+        <Route
+          path="/signup"
+          element={
+            <PublicOnlyRoute>
+              <SignupPage />
+            </PublicOnlyRoute>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <Toaster />
+      <BottomNav />
+      <LevelUpCelebration />
     </>
-  )
+  );
 }

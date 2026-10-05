@@ -2,8 +2,13 @@
  * Onboarding, profile, settings and goal schemas shared by web + API.
  */
 
-import { z } from "zod";
-import { GoalTypeSchema, LanguageSchema, SexSchema } from "./constants";
+import { z } from 'zod';
+import {
+  BuddySettingsSchema,
+  BuddyTypeSchema,
+  KatoriSizeSchema,
+} from './buddy';
+import { GoalTypeSchema, LanguageSchema, SexSchema } from './constants';
 import {
   MAX_AGE_YEARS,
   WEIGHT_GAIN_RATE_PCT,
@@ -11,23 +16,23 @@ import {
   ageFromDateOfBirth,
   checkGoalAllowed,
   parseDateOfBirth,
-} from "./safety";
+} from './safety';
 
 export const ActivityLevelSchema = z.enum([
-  "SEDENTARY",
-  "LIGHT",
-  "MODERATE",
-  "ACTIVE",
-  "VERY_ACTIVE",
+  'SEDENTARY',
+  'LIGHT',
+  'MODERATE',
+  'ACTIVE',
+  'VERY_ACTIVE',
 ]);
 export type ActivityLevel = z.infer<typeof ActivityLevelSchema>;
 
 export const DietTypeSchema = z.enum([
-  "VEGETARIAN",
-  "EGGETARIAN",
-  "NON_VEGETARIAN",
-  "JAIN",
-  "VEGAN",
+  'VEGETARIAN',
+  'EGGETARIAN',
+  'NON_VEGETARIAN',
+  'JAIN',
+  'VEGAN',
 ]);
 export type DietType = z.infer<typeof DietTypeSchema>;
 
@@ -35,39 +40,51 @@ export type DietType = z.infer<typeof DietTypeSchema>;
 export const DateOfBirthSchema = z
   .string()
   .trim()
-  .refine((value) => parseDateOfBirth(value) !== null, "Enter a valid date of birth")
+  .refine(
+    (value) => parseDateOfBirth(value) !== null,
+    'Enter a valid date of birth',
+  )
   .refine((value) => {
     const dob = parseDateOfBirth(value);
     return dob !== null && dob.getTime() < Date.now();
-  }, "Date of birth must be in the past")
+  }, 'Date of birth must be in the past')
   .refine((value) => {
     const dob = parseDateOfBirth(value);
     return dob !== null && ageFromDateOfBirth(dob) <= MAX_AGE_YEARS;
-  }, "Please check your date of birth");
+  }, 'Please check your date of birth');
 
 export const HeightCmSchema = z
-  .number({ invalid_type_error: "Enter your height" })
-  .min(100, "Height looks too low (min 100 cm)")
-  .max(250, "Height looks too high (max 250 cm)");
+  .number({ invalid_type_error: 'Enter your height' })
+  .min(100, 'Height looks too low (min 100 cm)')
+  .max(250, 'Height looks too high (max 250 cm)');
 
 export const WeightKgSchema = z
-  .number({ invalid_type_error: "Enter your weight" })
-  .min(25, "Weight looks too low (min 25 kg)")
-  .max(350, "Weight looks too high (max 350 kg)");
+  .number({ invalid_type_error: 'Enter your weight' })
+  .min(25, 'Weight looks too low (min 25 kg)')
+  .max(350, 'Weight looks too high (max 350 kg)');
 
 export const WeeklyRatePctSchema = z
   .number()
   .min(WEIGHT_GAIN_RATE_PCT.MIN)
-  .max(WEIGHT_LOSS_RATE_PCT.MAX, `Weekly pace can be at most ${WEIGHT_LOSS_RATE_PCT.MAX}% of body weight`);
+  .max(
+    WEIGHT_LOSS_RATE_PCT.MAX,
+    `Weekly pace can be at most ${WEIGHT_LOSS_RATE_PCT.MAX}% of body weight`,
+  );
 
-export const DisplayNameSchema = z.string().trim().min(1, "Tell us your name").max(80);
+export const DisplayNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Tell us your name')
+  .max(80);
 
 // --- Onboarding ---
 
 export const OnboardingCompleteRequestSchema = z
   .object({
     consentHealth: z.literal(true, {
-      errorMap: () => ({ message: "Please agree to store your health data to continue" }),
+      errorMap: () => ({
+        message: 'Please agree to store your health data to continue',
+      }),
     }),
     displayName: DisplayNameSchema,
     dateOfBirth: DateOfBirthSchema,
@@ -80,15 +97,23 @@ export const OnboardingCompleteRequestSchema = z
     weeklyRatePct: WeeklyRatePctSchema.optional(),
     targetWeightKg: WeightKgSchema.optional(),
     language: LanguageSchema,
-    gentleMode: z.boolean(),
+    gentleMode: z.boolean().default(false),
+    buddyType: BuddyTypeSchema.default('MANGO'),
+    buddyName: z.string().trim().min(1).max(40).default('Mango ji'),
   })
   .superRefine((value, ctx) => {
     const check = checkGoalAllowed(value.goalType, value.dateOfBirth);
     if (!check.ok) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["goalType"], message: check.reason });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['goalType'],
+        message: check.reason,
+      });
     }
   });
-export type OnboardingCompleteRequest = z.infer<typeof OnboardingCompleteRequestSchema>;
+export type OnboardingCompleteRequest = z.infer<
+  typeof OnboardingCompleteRequestSchema
+>;
 
 // --- Response shapes (dates are ISO strings; dateOfBirth is YYYY-MM-DD) ---
 
@@ -101,6 +126,7 @@ export const ProfileSchema = z.object({
   dietType: DietTypeSchema.nullable(),
   language: LanguageSchema,
   timezone: z.string(),
+  katoriSize: KatoriSizeSchema.default('MEDIUM'),
 });
 export type Profile = z.infer<typeof ProfileSchema>;
 
@@ -136,6 +162,8 @@ export type MacroTarget = z.infer<typeof MacroTargetSchema>;
 
 export const CompanionSchema = z.object({
   name: z.string(),
+  buddyType: BuddyTypeSchema.default('MANGO'),
+  buddyName: z.string().default('Mango ji'),
   stage: z.number().int(),
   xp: z.number().int(),
   mood: z.string(),
@@ -159,7 +187,9 @@ export const OnboardingCompleteResponseSchema = z.object({
   companion: CompanionSchema,
   plan: PlanSummarySchema,
 });
-export type OnboardingCompleteResponse = z.infer<typeof OnboardingCompleteResponseSchema>;
+export type OnboardingCompleteResponse = z.infer<
+  typeof OnboardingCompleteResponseSchema
+>;
 
 // --- Profile & settings ---
 
@@ -171,9 +201,10 @@ export const UpdateProfileRequestSchema = z
     heightCm: HeightCmSchema,
     activityLevel: ActivityLevelSchema,
     dietType: DietTypeSchema,
+    katoriSize: KatoriSizeSchema,
   })
   .partial()
-  .refine((value) => Object.keys(value).length > 0, "Nothing to update");
+  .refine((value) => Object.keys(value).length > 0, 'Nothing to update');
 export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequestSchema>;
 
 export const UpdateProfileResponseSchema = z.object({ profile: ProfileSchema });
@@ -185,11 +216,20 @@ export const UpdateSettingsRequestSchema = z
     language: LanguageSchema,
   })
   .partial()
-  .refine((value) => Object.keys(value).length > 0, "Nothing to update");
+  .refine((value) => Object.keys(value).length > 0, 'Nothing to update');
 export type UpdateSettingsRequest = z.infer<typeof UpdateSettingsRequestSchema>;
 
-export const UpdateSettingsResponseSchema = z.object({ settings: SettingsSchema });
-export type UpdateSettingsResponse = z.infer<typeof UpdateSettingsResponseSchema>;
+export const UpdateSettingsResponseSchema = z.object({
+  settings: SettingsSchema,
+});
+export type UpdateSettingsResponse = z.infer<
+  typeof UpdateSettingsResponseSchema
+>;
+export const UpdateBuddyRequestSchema = BuddySettingsSchema;
+export type UpdateBuddyRequest = z.infer<typeof UpdateBuddyRequestSchema>;
+export const UpdateBuddyResponseSchema = z.object({
+  companion: CompanionSchema,
+});
 
 // --- Goals ---
 

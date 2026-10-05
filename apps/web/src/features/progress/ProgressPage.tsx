@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   CartesianGrid,
   ComposedChart,
@@ -9,89 +9,103 @@ import {
   Tooltip,
   XAxis,
   YAxis,
-} from 'recharts'
-import { WeightKgSchema, addDays, type WeightListResponse } from '@poshan/shared'
-import { api } from '../../lib/api.ts'
-import { formatDayLabel, todayIn, useGentleMode, useTimezone } from '../../lib/day.ts'
-import { useToastStore } from '../../lib/toast.ts'
-import { announceRewards } from '../../lib/rewards.ts'
+} from 'recharts';
+import {
+  WeightKgSchema,
+  addDays,
+  type WeightListResponse,
+} from '@poshan/shared';
+import { api } from '../../lib/api.ts';
+import { formatDayLabel, todayIn, useTimezone } from '../../lib/day.ts';
+import { useToastStore } from '../../lib/toast.ts';
+import { announceRewards } from '../../lib/rewards.ts';
 
-const RANGE_DAYS = 90
+const RANGE_DAYS = 90;
 
 function errorText(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message : fallback
+  return err instanceof Error ? err.message : fallback;
 }
 
 function shortDate(date: string): string {
-  return new Date(`${date}T00:00:00.000Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return new Date(`${date}T00:00:00.000Z`).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
 }
 
 export function ProgressPage() {
-  const timezone = useTimezone()
-  const gentle = useGentleMode()
-  const showToast = useToastStore((s) => s.show)
-  const today = todayIn(timezone)
-  const [data, setData] = useState<WeightListResponse | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [weightText, setWeightText] = useState('')
-  const [saving, setSaving] = useState(false)
+  const timezone = useTimezone();
+  const showToast = useToastStore((s) => s.show);
+  const today = todayIn(timezone);
+  const [data, setData] = useState<WeightListResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [weightText, setWeightText] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const load = useCallback(() => {
     api
       .listWeight(addDays(today, -(RANGE_DAYS - 1)), today)
       .then((res) => {
-        setData(res)
-        setError(null)
+        setData(res);
+        setError(null);
       })
-      .catch((err: unknown) => setError(errorText(err, 'Could not load your weight history')))
-  }, [today])
+      .catch((err: unknown) =>
+        setError(errorText(err, 'Could not load your weight history')),
+      );
+  }, [today]);
 
   useEffect(() => {
-    load()
-  }, [load])
+    load();
+  }, [load]);
 
   async function onSubmit(event: FormEvent) {
-    event.preventDefault()
-    const parsed = WeightKgSchema.safeParse(Number(weightText))
+    event.preventDefault();
+    const parsed = WeightKgSchema.safeParse(Number(weightText));
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Enter your weight in kg')
-      return
+      setError(parsed.error.issues[0]?.message ?? 'Enter your weight in kg');
+      return;
     }
-    setSaving(true)
-    setError(null)
+    setSaving(true);
+    setError(null);
     try {
-      const res = await api.logWeight({ weightKg: parsed.data })
-      setWeightText('')
+      const res = await api.logWeight({ weightKg: parsed.data });
+      setWeightText('');
       announceRewards(
         res.rewards,
-        gentle ? 'Weigh-in saved. Thanks for checking in!' : `Saved. Your trend is ${res.trendWeightKg} kg.`,
-      )
-      load()
+        `Saved. Your trend is ${res.trendWeightKg} kg.`,
+      );
+      load();
     } catch (err) {
-      setError(errorText(err, 'Could not save your weight'))
+      setError(errorText(err, 'Could not save your weight'));
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
   }
 
   async function remove(id: string) {
     try {
-      await api.deleteWeight(id)
-      showToast({ message: 'Weigh-in removed.' })
-      load()
+      await api.deleteWeight(id);
+      showToast({ message: 'Weigh-in removed.' });
+      load();
     } catch (err) {
-      setError(errorText(err, 'Could not remove that weigh-in'))
+      setError(errorText(err, 'Could not remove that weigh-in'));
     }
   }
 
-  const points = data?.trend ?? []
-  const recentLogs = [...(data?.logs ?? [])].reverse().slice(0, 10)
+  const points = data?.trend ?? [];
+  const recentLogs = [...(data?.logs ?? [])].reverse().slice(0, 10);
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">Progress</h1>
-        <Link to="/" className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50">
+        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
+          Progress
+        </h1>
+        <Link
+          to="/"
+          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+        >
           ← Home
         </Link>
       </div>
@@ -99,13 +113,19 @@ export function ProgressPage() {
       <section className="rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
         <div className="flex items-end justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-stone-900">Weight trend</h2>
-            <p className="text-sm text-stone-500">Dots are weigh-ins; the line is your smoothed trend.</p>
+            <h2 className="text-lg font-semibold text-stone-900">
+              Weight trend
+            </h2>
+            <p className="text-sm text-stone-500">
+              Dots are weigh-ins; the line is your smoothed trend.
+            </p>
           </div>
-          {!gentle && data?.latestTrendKg ? (
+          {data?.latestTrendKg ? (
             <p className="text-right">
               <span className="block text-sm text-stone-500">Trend</span>
-              <span className="text-2xl font-semibold text-emerald-700">{data.latestTrendKg} kg</span>
+              <span className="text-2xl font-semibold text-emerald-700">
+                {data.latestTrendKg} kg
+              </span>
             </p>
           ) : null}
         </div>
@@ -113,26 +133,43 @@ export function ProgressPage() {
           {!data ? (
             <p className="text-stone-600">Loading…</p>
           ) : points.length === 0 ? (
-            <p className="text-stone-600">Add your first weigh-in to see your trend.</p>
+            <p className="text-stone-600">
+              Add your first weigh-in to see your trend.
+            </p>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: gentle ? 8 : -8 }}>
+              <ComposedChart
+                data={points}
+                margin={{ top: 8, right: 8, bottom: 0, left: -8 }}
+              >
                 <CartesianGrid stroke="#f5f5f4" vertical={false} />
-                <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 12, fill: '#78716c' }} minTickGap={24} />
+                <XAxis
+                  dataKey="date"
+                  tickFormatter={shortDate}
+                  tick={{ fontSize: 12, fill: '#78716c' }}
+                  minTickGap={24}
+                />
                 <YAxis
-                  hide={gentle}
                   domain={['dataMin - 1', 'dataMax + 1']}
                   tick={{ fontSize: 12, fill: '#78716c' }}
                   tickFormatter={(v: number) => v.toFixed(0)}
                   width={40}
                 />
-                {!gentle ? (
-                  <Tooltip
-                    labelFormatter={(label) => shortDate(String(label))}
-                    formatter={(value, key) => [`${Number(value).toFixed(1)} kg`, key === 'trendKg' ? 'Trend' : 'Weigh-in']}
-                  />
-                ) : null}
-                <Line type="monotone" dataKey="trendKg" stroke="#059669" strokeWidth={3} dot={false} isAnimationActive />
+                <Tooltip
+                  labelFormatter={(label) => shortDate(String(label))}
+                  formatter={(value, key) => [
+                    `${Number(value).toFixed(1)} kg`,
+                    key === 'trendKg' ? 'Trend' : 'Weigh-in',
+                  ]}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="trendKg"
+                  stroke="#059669"
+                  strokeWidth={3}
+                  dot={false}
+                  isAnimationActive
+                />
                 <Scatter dataKey="weightKg" fill="#f59e0b" />
               </ComposedChart>
             </ResponsiveContainer>
@@ -140,10 +177,15 @@ export function ProgressPage() {
         </div>
       </section>
 
-      <form onSubmit={onSubmit} className="flex flex-col gap-3 rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
+      <form
+        onSubmit={onSubmit}
+        className="flex flex-col gap-3 rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100"
+      >
         <label className="flex flex-col gap-1.5">
           <span className="font-semibold text-stone-900">Add weight</span>
-          <span className="text-sm text-stone-500">Weigh in at the same time each day for the smoothest trend.</span>
+          <span className="text-sm text-stone-500">
+            Weigh in at the same time each day for the smoothest trend.
+          </span>
           <input
             className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 text-lg text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
             type="number"
@@ -173,13 +215,18 @@ export function ProgressPage() {
 
       {recentLogs.length > 0 ? (
         <section className="rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
-          <h2 className="text-lg font-semibold text-stone-900">Recent weigh-ins</h2>
+          <h2 className="text-lg font-semibold text-stone-900">
+            Recent weigh-ins
+          </h2>
           <ul className="mt-3 flex flex-col gap-2">
             {recentLogs.map((log) => (
-              <li key={log.id} className="flex items-center justify-between rounded-2xl bg-stone-50 px-3 py-2 ring-1 ring-stone-200">
+              <li
+                key={log.id}
+                className="flex items-center justify-between rounded-2xl bg-stone-50 px-3 py-2 ring-1 ring-stone-200"
+              >
                 <span className="text-stone-800">
                   {formatDayLabel(log.localDate, today)}
-                  {gentle ? ' · logged' : ` · ${log.weightKg} kg`}
+                  {` · ${log.weightKg} kg`}
                 </span>
                 <button
                   type="button"
@@ -194,5 +241,5 @@ export function ProgressPage() {
         </section>
       ) : null}
     </main>
-  )
+  );
 }

@@ -6,6 +6,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import {
   EMPTY_SNAPSHOT,
+  katoriGrams,
   MIN_SEARCH_SCORE,
   recipeNutrition,
   roundSnapshotForDisplay,
@@ -21,6 +22,7 @@ import {
   type UpdateRecipeRequest,
 } from '@poshan/shared';
 import { gramsPerUnitFor } from '../../common/local-date';
+import { getKatoriSize } from '../../common/katori-preference';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const recipeInclude = {
@@ -96,7 +98,10 @@ export class RecipesService {
     userId: string,
     input: CreateRecipeRequest,
   ): Promise<RecipeResponse> {
-    const ingredients = await this.resolveIngredients(input.ingredients);
+    const ingredients = await this.resolveIngredients(
+      input.ingredients,
+      userId,
+    );
     const row = await this.prisma.recipe.create({
       data: {
         userId,
@@ -117,7 +122,7 @@ export class RecipesService {
   ): Promise<RecipeResponse> {
     await this.findOwned(userId, id);
     const ingredients = input.ingredients
-      ? await this.resolveIngredients(input.ingredients)
+      ? await this.resolveIngredients(input.ingredients, userId)
       : null;
 
     const row = await this.prisma.$transaction(async (tx) => {
@@ -192,7 +197,9 @@ export class RecipesService {
 
   private async resolveIngredients(
     inputs: RecipeIngredientInput[],
+    userId: string,
   ): Promise<IngredientRowInput[]> {
+    const size = await getKatoriSize(this.prisma, userId);
     const foods = await this.prisma.food.findMany({
       where: { id: { in: inputs.map((i) => i.foodId) }, deletedAt: null },
       include: { servingUnits: true },
@@ -202,7 +209,11 @@ export class RecipesService {
       const food = byId.get(input.foodId);
       if (!food)
         throw new NotFoundException('One of the ingredients was not found');
-      const gramsPerUnit = gramsPerUnitFor(food.servingUnits, input.unitName);
+      const baseGrams = gramsPerUnitFor(food.servingUnits, input.unitName);
+      const gramsPerUnit =
+        baseGrams !== null && input.unitName === 'katori'
+          ? katoriGrams(baseGrams, size)
+          : baseGrams;
       if (gramsPerUnit === null) {
         throw new BadRequestException(
           `"${input.unitName}" is not a unit for ${food.nameEn}`,

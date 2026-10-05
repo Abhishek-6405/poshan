@@ -27,6 +27,7 @@ export function toProfileDto(profile: UserProfile): Profile {
     dietType: profile.dietType,
     language: profile.language,
     timezone: profile.timezone,
+    katoriSize: profile.katoriSize as Profile['katoriSize'],
   };
 }
 
@@ -68,7 +69,9 @@ export function toMacroTargetDto(target: MacroTargetRow): MacroTarget {
 
 export function toCompanionDto(companion: CompanionState): Companion {
   return {
-    name: companion.name,
+    name: companion.buddyName,
+    buddyType: companion.buddyType as Companion['buddyType'],
+    buddyName: companion.buddyName,
     stage: companion.stage,
     xp: companion.xp,
     mood: companion.mood,

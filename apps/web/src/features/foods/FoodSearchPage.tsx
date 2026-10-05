@@ -1,101 +1,134 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Star } from 'lucide-react';
 import {
   BarcodeSchema,
   type FoodDetail,
   type FoodSummary,
   type MealType,
   type RecipeSummary,
-} from '@poshan/shared'
-import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts'
-import { api, useAuthStore } from '../../lib/api.ts'
-import { unitLabel } from '../../lib/labels.ts'
-import { cheer } from '../../lib/toast.ts'
-import { announceRewards } from '../../lib/rewards.ts'
-import { BarcodeScanner } from './BarcodeScanner.tsx'
-import { FoodDetailSheet, type AddToLogInput } from './FoodDetailSheet.tsx'
-import { DietMismatchBadge, OpenFoodFactsCredit, UnverifiedBadge } from './FoodBits.tsx'
-import { defaultPortionKcal, defaultQuantityFor } from './portion.ts'
-import { RecipeLogSheet } from './RecipeLogSheet.tsx'
+} from '@poshan/shared';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
+import { api } from '../../lib/api.ts';
+import { unitLabel } from '../../lib/labels.ts';
+import { cheer } from '../../lib/toast.ts';
+import { announceRewards } from '../../lib/rewards.ts';
+import { BarcodeScanner } from './BarcodeScanner.tsx';
+import { FoodDetailSheet, type AddToLogInput } from './FoodDetailSheet.tsx';
+import {
+  DietMismatchBadge,
+  OpenFoodFactsCredit,
+  UnverifiedBadge,
+} from './FoodBits.tsx';
+import { defaultPortionKcal, defaultQuantityFor } from './portion.ts';
+import { RecipeLogSheet } from './RecipeLogSheet.tsx';
 
-type Tab = 'search' | 'favorites' | 'scan'
+type Tab = 'search' | 'favorites' | 'scan';
 
-const SEARCH_DELAY_MS = 300
+const SEARCH_DELAY_MS = 300;
 
 function errorText(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message : fallback
+  return err instanceof Error ? err.message : fallback;
 }
 
 export function FoodSearchPage() {
-  const gentleMode = useAuthStore((s) => s.me?.settings.gentleMode ?? false)
-  const [tab, setTab] = useState<Tab>('search')
-  const [selected, setSelected] = useState<FoodDetail | null>(null)
-  const [detailError, setDetailError] = useState<string | null>(null)
-  const [favorites, setFavorites] = useState<FoodSummary[] | null>(null)
-  const [favoritesError, setFavoritesError] = useState<string | null>(null)
-  const [results, setResults] = useState<FoodSummary[]>([])
-  const [recipes, setRecipes] = useState<RecipeSummary[]>([])
-  const [selectedRecipe, setSelectedRecipe] = useState<RecipeSummary | null>(null)
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() =>
+    params.get('tab') === 'scan' ? 'scan' : 'search',
+  );
+  const [selected, setSelected] = useState<FoodDetail | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [favorites, setFavorites] = useState<FoodSummary[] | null>(null);
+  const [favoritesError, setFavoritesError] = useState<string | null>(null);
+  const [results, setResults] = useState<FoodSummary[]>([]);
+  const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
+  const [selectedRecipe, setSelectedRecipe] = useState<RecipeSummary | null>(
+    null,
+  );
 
-  async function addFoodToLog({ food, quantity, unitName, mealType }: AddToLogInput) {
-    const res = await api.createMeal({ mealType, items: [{ foodId: food.id, quantity, unitName }] })
-    setSelected(null)
-    announceRewards(res.rewards, cheer())
+  async function addFoodToLog({
+    food,
+    quantity,
+    unitName,
+    mealType,
+  }: AddToLogInput) {
+    const res = await api.createMeal({
+      mealType,
+      items: [{ foodId: food.id, quantity, unitName }],
+    });
+    setSelected(null);
+    announceRewards(res.rewards, cheer());
   }
 
-  async function logRecipe(input: { recipeId: string; servings: number; mealType: MealType }) {
+  async function logRecipe(input: {
+    recipeId: string;
+    servings: number;
+    mealType: MealType;
+  }) {
     const res = await api.createMeal({
       mealType: input.mealType,
       items: [{ recipeId: input.recipeId, servings: input.servings }],
-    })
-    setSelectedRecipe(null)
-    announceRewards(res.rewards, cheer())
+    });
+    setSelectedRecipe(null);
+    announceRewards(res.rewards, cheer());
   }
 
   const loadFavorites = useCallback(async () => {
     try {
-      setFavoritesError(null)
-      setFavorites((await api.listFavorites()).items)
+      setFavoritesError(null);
+      setFavorites((await api.listFavorites()).items);
     } catch (err) {
-      setFavoritesError(errorText(err, 'Could not load favorites'))
+      setFavoritesError(errorText(err, 'Could not load favorites'));
     }
-  }, [])
+  }, []);
 
   function openTab(next: Tab) {
-    setTab(next)
-    if (next === 'favorites') void loadFavorites()
+    setTab(next);
+    if (next === 'favorites') void loadFavorites();
   }
 
   async function openFood(id: string) {
-    setDetailError(null)
+    setDetailError(null);
     try {
-      setSelected((await api.getFood(id)).food)
+      setSelected((await api.getFood(id)).food);
     } catch (err) {
-      setDetailError(errorText(err, 'Could not open this food'))
+      setDetailError(errorText(err, 'Could not open this food'));
     }
   }
 
   async function toggleFavorite(food: FoodDetail) {
     try {
       if (food.isFavorite) {
-        await api.removeFavorite(food.id)
+        await api.removeFavorite(food.id);
       } else {
-        await api.addFavorite(food.id)
+        await api.addFavorite(food.id);
       }
     } catch (err) {
-      setDetailError(errorText(err, 'Could not update favorites'))
-      return
+      setDetailError(errorText(err, 'Could not update favorites'));
+      return;
     }
-    const isFavorite = !food.isFavorite
-    setSelected((prev) => (prev && prev.id === food.id ? { ...prev, isFavorite } : prev))
-    setResults((prev) => prev.map((f) => (f.id === food.id ? { ...f, isFavorite } : f)))
-    if (favorites !== null) void loadFavorites()
+    const isFavorite = !food.isFavorite;
+    setSelected((prev) =>
+      prev && prev.id === food.id ? { ...prev, isFavorite } : prev,
+    );
+    setResults((prev) =>
+      prev.map((f) => (f.id === food.id ? { ...f, isFavorite } : f)),
+    );
+    if (favorites !== null) void loadFavorites();
   }
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">Foods</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
+          Foods
+        </h1>
         <Link
           to="/"
           className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
@@ -104,7 +137,10 @@ export function FoodSearchPage() {
         </Link>
       </div>
 
-      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white/70 p-1 ring-1 ring-amber-100" role="tablist">
+      <div
+        className="grid grid-cols-3 gap-1 rounded-2xl bg-white/70 p-1 ring-1 ring-amber-100"
+        role="tablist"
+      >
         {(
           [
             ['search', 'Search'],
@@ -119,7 +155,9 @@ export function FoodSearchPage() {
             aria-selected={tab === id}
             onClick={() => openTab(id)}
             className={`min-h-11 rounded-xl text-sm font-semibold transition ${
-              tab === id ? 'bg-amber-500 text-white' : 'text-stone-700 hover:bg-amber-50'
+              tab === id
+                ? 'bg-amber-500 text-white'
+                : 'text-stone-700 hover:bg-amber-50'
             }`}
           >
             {label}
@@ -135,7 +173,6 @@ export function FoodSearchPage() {
 
       {tab === 'search' ? (
         <SearchTab
-          gentleMode={gentleMode}
           results={results}
           setResults={setResults}
           recipes={recipes}
@@ -154,10 +191,10 @@ export function FoodSearchPage() {
           <p className="text-stone-600">Loading favorites…</p>
         ) : favorites.length === 0 ? (
           <p className="rounded-3xl bg-white/80 p-6 text-stone-600 ring-1 ring-amber-100">
-            No favorites yet. Tap the ★ on any food to save it here.
+            No favorites yet. Star any food to save it here.
           </p>
         ) : (
-          <FoodList foods={favorites} gentleMode={gentleMode} onOpen={openFood} />
+          <FoodList foods={favorites} onOpen={openFood} />
         )
       ) : null}
 
@@ -167,7 +204,6 @@ export function FoodSearchPage() {
         <FoodDetailSheet
           key={selected.id}
           food={selected}
-          gentleMode={gentleMode}
           onClose={() => setSelected(null)}
           onToggleFavorite={toggleFavorite}
           onAddToLog={addFoodToLog}
@@ -183,11 +219,10 @@ export function FoodSearchPage() {
         />
       ) : null}
     </main>
-  )
+  );
 }
 
 function SearchTab({
-  gentleMode,
   results,
   setResults,
   recipes,
@@ -195,42 +230,41 @@ function SearchTab({
   onOpen,
   onOpenRecipe,
 }: {
-  gentleMode: boolean
-  results: FoodSummary[]
-  setResults: (items: FoodSummary[]) => void
-  recipes: RecipeSummary[]
-  setRecipes: (items: RecipeSummary[]) => void
-  onOpen: (id: string) => void
-  onOpenRecipe: (recipe: RecipeSummary) => void
+  results: FoodSummary[];
+  setResults: (items: FoodSummary[]) => void;
+  recipes: RecipeSummary[];
+  setRecipes: (items: RecipeSummary[]) => void;
+  onOpen: (id: string) => void;
+  onOpenRecipe: (recipe: RecipeSummary) => void;
 }) {
-  const [query, setQuery] = useState('')
-  const [completedQuery, setCompletedQuery] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const debounced = useDebouncedValue(query.trim(), SEARCH_DELAY_MS)
-  const requestId = useRef(0)
+  const [query, setQuery] = useState('');
+  const [completedQuery, setCompletedQuery] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const debounced = useDebouncedValue(query.trim(), SEARCH_DELAY_MS);
+  const requestId = useRef(0);
 
   useEffect(() => {
-    if (!debounced) return
-    const id = ++requestId.current
+    if (!debounced) return;
+    const id = ++requestId.current;
     api
       .searchFoods(debounced)
       .then((res) => {
-        if (id !== requestId.current) return
-        setResults(res.items)
-        setRecipes(res.recipes)
-        setError(null)
-        setCompletedQuery(debounced)
+        if (id !== requestId.current) return;
+        setResults(res.items);
+        setRecipes(res.recipes);
+        setError(null);
+        setCompletedQuery(debounced);
       })
       .catch((err: unknown) => {
-        if (id !== requestId.current) return
-        setError(errorText(err, 'Search failed'))
-        setCompletedQuery(debounced)
-      })
-  }, [debounced, setResults, setRecipes])
+        if (id !== requestId.current) return;
+        setError(errorText(err, 'Search failed'));
+        setCompletedQuery(debounced);
+      });
+  }, [debounced, setResults, setRecipes]);
 
-  const searching = Boolean(debounced) && completedQuery !== debounced
-  const visible = debounced ? results : []
-  const visibleRecipes = debounced ? recipes : []
+  const searching = Boolean(debounced) && completedQuery !== debounced;
+  const visible = debounced ? results : [];
+  const visibleRecipes = debounced ? recipes : [];
 
   return (
     <>
@@ -253,8 +287,14 @@ function SearchTab({
       {searching && visible.length === 0 && visibleRecipes.length === 0 ? (
         <p className="text-stone-600">Searching…</p>
       ) : null}
-      {!searching && debounced && visible.length === 0 && visibleRecipes.length === 0 && !error ? (
-        <p className="text-stone-600">No foods found for “{debounced}”. Try another spelling.</p>
+      {!searching &&
+      debounced &&
+      visible.length === 0 &&
+      visibleRecipes.length === 0 &&
+      !error ? (
+        <p className="text-stone-600">
+          No foods found for “{debounced}”. Try another spelling.
+        </p>
       ) : null}
       {visibleRecipes.length > 0 ? (
         <ul className="flex flex-col gap-2">
@@ -267,40 +307,44 @@ function SearchTab({
               >
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-stone-900">{recipe.name}</span>
+                    <span className="font-semibold text-stone-900">
+                      {recipe.name}
+                    </span>
                     <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
                       My recipe
                     </span>
                   </span>
-                  <span className="block text-sm text-stone-500">1 serving</span>
+                  <span className="block text-sm text-stone-500">
+                    1 serving
+                  </span>
                 </span>
-                {!gentleMode ? (
-                  <span className="shrink-0 font-semibold text-stone-800">{recipe.perServing.energyKcal} kcal</span>
-                ) : null}
+                {
+                  <span className="shrink-0 font-semibold text-stone-800">
+                    {recipe.perServing.energyKcal} kcal
+                  </span>
+                }
               </button>
             </li>
           ))}
         </ul>
       ) : null}
-      {visible.length > 0 ? <FoodList foods={visible} gentleMode={gentleMode} onOpen={onOpen} /> : null}
+      {visible.length > 0 ? <FoodList foods={visible} onOpen={onOpen} /> : null}
     </>
-  )
+  );
 }
 
 function FoodList({
   foods,
-  gentleMode,
   onOpen,
 }: {
-  foods: FoodSummary[]
-  gentleMode: boolean
-  onOpen: (id: string) => void
+  foods: FoodSummary[];
+  onOpen: (id: string) => void;
 }) {
   return (
     <ul className="flex flex-col gap-2">
       {foods.map((food) => {
-        const kcal = defaultPortionKcal(food)
-        const unit = food.defaultUnit
+        const kcal = defaultPortionKcal(food);
+        const unit = food.defaultUnit;
         return (
           <li key={food.id}>
             <button
@@ -310,10 +354,12 @@ function FoodList({
             >
               <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-stone-900">{food.nameEn}</span>
+                  <span className="font-semibold text-stone-900">
+                    {food.nameEn}
+                  </span>
                   {food.isFavorite ? (
                     <span className="text-amber-500" aria-label="Favorite">
-                      ★
+                      <Star size={16} fill="currentColor" />
                     </span>
                   ) : null}
                   {!food.isVerified ? <UnverifiedBadge /> : null}
@@ -321,64 +367,72 @@ function FoodList({
                 </span>
                 <span className="block text-sm text-stone-500">
                   {food.brand ? `${food.brand} · ` : ''}
-                  {unit ? `${defaultQuantityFor(unit)} ${unitLabel(unit.name)}` : 'No portion info'}
+                  {unit
+                    ? `${defaultQuantityFor(unit)} ${unitLabel(unit.name)}`
+                    : 'No portion info'}
                 </span>
-                {food.source === 'OPEN_FOOD_FACTS' ? <OpenFoodFactsCredit barcode={food.barcode} /> : null}
+                {food.source === 'OPEN_FOOD_FACTS' ? (
+                  <OpenFoodFactsCredit barcode={food.barcode} />
+                ) : null}
               </span>
-              {!gentleMode && kcal !== null ? (
-                <span className="shrink-0 text-right font-semibold text-stone-800">{kcal} kcal</span>
+              {kcal !== null ? (
+                <span className="shrink-0 text-right font-semibold text-stone-800">
+                  {kcal} kcal
+                </span>
               ) : null}
             </button>
           </li>
-        )
+        );
       })}
     </ul>
-  )
+  );
 }
 
 function ScanTab({ onFound }: { onFound: (food: FoodDetail) => void }) {
-  const [code, setCode] = useState('')
-  const [message, setMessage] = useState<string | null>(null)
-  const [looking, setLooking] = useState(false)
+  const [code, setCode] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [looking, setLooking] = useState(false);
 
   async function lookup(raw: string) {
-    const parsed = BarcodeSchema.safeParse(raw)
+    const parsed = BarcodeSchema.safeParse(raw);
     if (!parsed.success) {
-      setMessage(parsed.error.issues[0]?.message ?? 'Invalid barcode')
-      return
+      setMessage(parsed.error.issues[0]?.message ?? 'Invalid barcode');
+      return;
     }
-    setLooking(true)
-    setMessage(null)
+    setLooking(true);
+    setMessage(null);
     try {
-      const result = await api.lookupBarcode(parsed.data)
+      const result = await api.lookupBarcode(parsed.data);
       if ('food' in result) {
-        onFound(result.food)
+        onFound(result.food);
       } else {
-        setMessage(result.message)
+        setMessage(result.message);
       }
     } catch (err) {
-      setMessage(errorText(err, 'Barcode lookup failed'))
+      setMessage(errorText(err, 'Barcode lookup failed'));
     } finally {
-      setLooking(false)
+      setLooking(false);
     }
   }
 
   function onSubmit(event: FormEvent) {
-    event.preventDefault()
-    void lookup(code)
+    event.preventDefault();
+    void lookup(code);
   }
 
   return (
     <div className="flex flex-col gap-4 rounded-3xl bg-white/85 p-5 ring-1 ring-amber-100">
       <BarcodeScanner
         onDetected={(detected) => {
-          setCode(detected)
-          void lookup(detected)
+          setCode(detected);
+          void lookup(detected);
         }}
       />
       <form className="flex flex-col gap-2" onSubmit={onSubmit}>
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-stone-700">Or type the barcode</span>
+          <span className="text-sm font-medium text-stone-700">
+            Or type the barcode
+          </span>
           <input
             className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-lg tracking-wider text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
             inputMode="numeric"
@@ -398,13 +452,17 @@ function ScanTab({ onFound }: { onFound: (food: FoodDetail) => void }) {
         </button>
       </form>
       {message ? (
-        <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-stone-700" role="status">
+        <p
+          className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-stone-700"
+          role="status"
+        >
           {message}
         </p>
       ) : null}
       <p className="text-xs text-stone-500">
-        Packaged foods are looked up in Open Food Facts, a free community database.
+        Packaged foods are looked up in Open Food Facts, a free community
+        database.
       </p>
     </div>
-  )
+  );
 }

@@ -1,0 +1,139 @@
+import { useId } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
+import type { DaySummary } from '@poshan/shared';
+export function Thali({ day }: { day: DaySummary }) {
+  const id = useId();
+  const reduce = useReducedMotion();
+  const target = day.targets;
+  const circumference = 2 * Math.PI * 116;
+  const ratio = target
+    ? Math.min(1, day.totals.energyKcal / target.caloriesKcal)
+    : 0;
+  const macros = [
+    { key: 'proteinG', label: 'Protein', color: '#1F7A6B', cx: 80 },
+    { key: 'carbsG', label: 'Carbs', color: '#E3B230', cx: 130 },
+    { key: 'fatG', label: 'Fat', color: '#8C4A6E', cx: 180 },
+  ] as const;
+  return (
+    <div>
+      <svg
+        viewBox="0 0 260 260"
+        className="mx-auto my-2 w-full max-w-65"
+        role="img"
+        aria-label={`${day.totals.energyKcal} of ${target?.caloriesKcal ?? 0} kcal eaten. ${macros.map((macro) => `${macro.label} ${day.totals[macro.key]} of ${target?.[macro.key] ?? 0} grams`).join(', ')}`}
+      >
+        <defs>
+          {macros.map((macro) => (
+            <clipPath key={macro.key} id={`${id}-${macro.key}`}>
+              <circle cx={macro.cx} cy="172" r="24" />
+            </clipPath>
+          ))}
+        </defs>
+        <circle cx="130" cy="130" r="128" fill="#EDE6DA" />
+        <circle
+          cx="130"
+          cy="130"
+          r="116"
+          fill="none"
+          stroke="#E2D3BC"
+          strokeWidth="13"
+        />
+        <motion.circle
+          cx="130"
+          cy="130"
+          r="116"
+          fill="none"
+          stroke="#E8841F"
+          strokeWidth="13"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          transform="rotate(-90 130 130)"
+          initial={{
+            strokeDashoffset: reduce
+              ? circumference * (1 - ratio)
+              : circumference,
+          }}
+          animate={{ strokeDashoffset: circumference * (1 - ratio) }}
+          transition={{ duration: reduce ? 0 : 0.9 }}
+        />
+        <circle
+          cx="130"
+          cy="130"
+          r="100"
+          fill="#F7F2EA"
+          stroke="#E4DACB"
+          strokeWidth="2"
+        />
+        <text
+          x="130"
+          y="100"
+          textAnchor="middle"
+          fontFamily="Baloo 2"
+          fontSize="38"
+          fontWeight="800"
+          fill="#2A1B0D"
+        >
+          {Math.abs(day.remaining?.caloriesKcal ?? 0).toLocaleString('en-IN')}
+        </text>
+        <text
+          x="130"
+          y="122"
+          textAnchor="middle"
+          fontFamily="Mukta"
+          fontSize="14"
+          fill="#6B5A48"
+        >
+          kcal {(day.remaining?.caloriesKcal ?? 0) < 0 ? 'over' : 'left'} of{' '}
+          {target?.caloriesKcal.toLocaleString('en-IN') ?? '—'}
+        </text>
+        {macros.map((macro) => {
+          const fill = target?.[macro.key]
+            ? Math.min(1, day.totals[macro.key] / target[macro.key])
+            : 0;
+          return (
+            <g key={macro.key}>
+              <circle cx={macro.cx} cy="172" r="24" fill="white" />
+              <motion.rect
+                x={macro.cx - 24}
+                width="48"
+                fill={macro.color}
+                clipPath={`url(#${id}-${macro.key})`}
+                initial={{
+                  y: reduce ? 196 - fill * 48 : 196,
+                  height: reduce ? fill * 48 : 0,
+                }}
+                animate={{ y: 196 - fill * 48, height: fill * 48 }}
+                transition={{ duration: reduce ? 0 : 0.9 }}
+              />
+              <circle
+                cx={macro.cx}
+                cy="172"
+                r="24"
+                fill="none"
+                stroke="#CFC2AD"
+                strokeWidth="3"
+              />
+            </g>
+          );
+        })}
+      </svg>
+      <dl className="grid grid-cols-3 gap-2 text-center">
+        {macros.map((macro) => (
+          <div key={macro.key}>
+            <dt className="flex items-center justify-center gap-1 text-sm text-muted">
+              <span
+                className="size-2 rounded-full"
+                style={{ background: macro.color }}
+              />
+              {macro.label}
+            </dt>
+            <dd className="font-heading text-lg font-bold">
+              {Math.round(day.totals[macro.key])} / {target?.[macro.key] ?? '—'}{' '}
+              g
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}

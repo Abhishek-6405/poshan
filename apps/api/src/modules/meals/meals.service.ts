@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   daysBetween,
+  katoriGrams,
   localDateOf,
   remainingForDay,
   roundSnapshotForDisplay,
@@ -26,6 +27,7 @@ import {
 } from '@poshan/shared';
 import { fromDbDate, gramsPerUnitFor, toDbDate } from '../../common/local-date';
 import { getUserTimezone } from '../../common/user-timezone';
+import { getKatoriSize } from '../../common/katori-preference';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EngagementService } from '../engagement/engagement.service';
 import { RecipesService } from '../recipes/recipes.service';
@@ -330,6 +332,7 @@ export class MealsService {
     userId: string,
     inputs: MealItemInput[],
   ): Promise<ItemData[]> {
+    const size = await getKatoriSize(this.prisma, userId);
     const foodIds = inputs.flatMap((i) => ('foodId' in i ? [i.foodId] : []));
     const foods = foodIds.length
       ? await this.prisma.food.findMany({
@@ -363,7 +366,11 @@ export class MealsService {
         throw new BadRequestException(
           `${food.nameEn} has no nutrition data yet`,
         );
-      const gramsPerUnit = gramsPerUnitFor(food.servingUnits, input.unitName);
+      const baseGrams = gramsPerUnitFor(food.servingUnits, input.unitName);
+      const gramsPerUnit =
+        baseGrams !== null && input.unitName === 'katori'
+          ? katoriGrams(baseGrams, size)
+          : baseGrams;
       if (gramsPerUnit === null) {
         throw new BadRequestException(
           `"${input.unitName}" is not a unit for ${food.nameEn}`,

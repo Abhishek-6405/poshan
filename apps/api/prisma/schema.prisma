@@ -178,6 +178,7 @@ model UserProfile {
   dietType      DietType?
   language      Language       @default(EN)
   timezone      String         @default("Asia/Kolkata")
+  katoriSize    String         @default("MEDIUM")
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -545,6 +546,8 @@ model CompanionState {
   id         String   @id @default(uuid())
   userId     String   @unique
   name       String   @default("Mango")
+  buddyType  String   @default("MANGO")
+  buddyName  String   @default("Mango ji")
   stage      Int      @default(1)
   xp         Int      @default(0)
   outfitCode String?

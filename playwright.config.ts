@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test'
+import { defineConfig, devices } from '@playwright/test';
 
 /** Browser tests for the main user journey. Starts the API and web app if they are not running. */
 export default defineConfig({
@@ -15,7 +15,18 @@ export default defineConfig({
     headless: true,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'mobile',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+  ],
   webServer: [
     {
       command: 'pnpm dev:api',
@@ -30,4 +41,4 @@ export default defineConfig({
       timeout: 120_000,
     },
   ],
-})
+});

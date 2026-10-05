@@ -117,9 +117,11 @@ export class EngagementService {
       create: { userId, xp, stage: stage.stage, mood },
     });
     return {
-      name: state?.name ?? 'Mango',
+      name: state?.buddyName ?? 'Mango ji',
+      buddyType: (state?.buddyType ?? 'MANGO') as CompanionView['buddyType'],
+      buddyName: state?.buddyName ?? 'Mango ji',
       stage: stage.stage,
-      stageName: stage.name,
+      stageName: stage.name.replace('Mango', state?.buddyName ?? 'Mango ji'),
       xp,
       stageMinXp: stage.minXp,
       nextStageXp: stage.nextStageXp,

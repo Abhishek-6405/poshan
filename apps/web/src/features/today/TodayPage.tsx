@@ -1,49 +1,55 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   MEAL_TYPES,
   addDays,
   type DaySummary,
   type MealItem,
   type MealLog,
-} from '@poshan/shared'
-import { DayProgress } from '../../components/DayProgress.tsx'
-import { api, useAuthStore } from '../../lib/api.ts'
+} from '@poshan/shared';
+import { DayProgress } from '../../components/DayProgress.tsx';
+import { api } from '../../lib/api.ts';
 import {
   MEAL_TYPE_LABELS,
   currentMealType,
   formatDayLabel,
   todayIn,
-  useGentleMode,
   useTimezone,
-} from '../../lib/day.ts'
-import { unitLabel } from '../../lib/labels.ts'
-import { cheer, useToastStore } from '../../lib/toast.ts'
-import { announceRewards } from '../../lib/rewards.ts'
-import { HabitList } from '../onboarding/OnboardingPage.tsx'
-import { TextLogBox } from './TextLogBox.tsx'
+} from '../../lib/day.ts';
+import { unitLabel } from '../../lib/labels.ts';
+import { cheer, useToastStore } from '../../lib/toast.ts';
+import { announceRewards } from '../../lib/rewards.ts';
+import { TextLogBox } from './TextLogBox.tsx';
 
-const UNDO_MS = 5000
+const UNDO_MS = 5000;
 
 function errorText(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message : fallback
+  return err instanceof Error ? err.message : fallback;
 }
 
 export function TodayPage() {
-  const timezone = useTimezone()
-  const today = todayIn(timezone)
-  const [tab, setTab] = useState<'day' | 'recent'>('day')
-  const [date, setDate] = useState(today)
+  const timezone = useTimezone();
+  const today = todayIn(timezone);
+  const [tab, setTab] = useState<'day' | 'recent'>('day');
+  const [date, setDate] = useState(today);
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">Food log</h1>
-        <Link to="/" className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50">
+        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
+          Food log
+        </h1>
+        <Link
+          to="/"
+          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+        >
           ← Home
         </Link>
       </div>
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-white/70 p-1 ring-1 ring-amber-100" role="tablist">
+      <div
+        className="grid grid-cols-2 gap-1 rounded-2xl bg-white/70 p-1 ring-1 ring-amber-100"
+        role="tablist"
+      >
         {(
           [
             ['day', 'Day'],
@@ -57,97 +63,120 @@ export function TodayPage() {
             aria-selected={tab === id}
             onClick={() => setTab(id)}
             className={`min-h-11 rounded-xl text-sm font-semibold transition ${
-              tab === id ? 'bg-amber-500 text-white' : 'text-stone-700 hover:bg-amber-50'
+              tab === id
+                ? 'bg-amber-500 text-white'
+                : 'text-stone-700 hover:bg-amber-50'
             }`}
           >
             {label}
           </button>
         ))}
       </div>
-      {tab === 'day' ? <DayView date={date} setDate={setDate} today={today} /> : <RecentView today={today} />}
+      {tab === 'day' ? (
+        <DayView date={date} setDate={setDate} today={today} />
+      ) : (
+        <RecentView today={today} />
+      )}
     </main>
-  )
+  );
 }
 
-function DayView({ date, setDate, today }: { date: string; setDate: (d: string) => void; today: string }) {
-  const gentle = useGentleMode()
-  const dietType = useAuthStore((s) => s.me?.profile?.dietType)
-  const showToast = useToastStore((s) => s.show)
-  const [day, setDay] = useState<DaySummary | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [hiddenItems, setHiddenItems] = useState<Set<string>>(new Set())
-  const pending = useRef(new Map<string, number>())
+function DayView({
+  date,
+  setDate,
+  today,
+}: {
+  date: string;
+  setDate: (d: string) => void;
+  today: string;
+}) {
+  const showToast = useToastStore((s) => s.show);
+  const [day, setDay] = useState<DaySummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [hiddenItems, setHiddenItems] = useState<Set<string>>(new Set());
+  const pending = useRef(new Map<string, number>());
 
   const load = useCallback((d: string) => {
     api
       .getDay(d)
       .then((res) => {
-        setDay(res)
-        setError(null)
+        setDay(res);
+        setError(null);
       })
-      .catch((err: unknown) => setError(errorText(err, 'Could not load this day')))
-  }, [])
+      .catch((err: unknown) =>
+        setError(errorText(err, 'Could not load this day')),
+      );
+  }, []);
 
   useEffect(() => {
-    load(date)
-  }, [date, load])
+    load(date);
+  }, [date, load]);
 
   useEffect(() => {
-    const timers = pending.current
-    return () => timers.forEach((t) => window.clearTimeout(t))
-  }, [])
+    const timers = pending.current;
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, []);
 
   function unhide(itemId: string) {
     setHiddenItems((prev) => {
-      const next = new Set(prev)
-      next.delete(itemId)
-      return next
-    })
+      const next = new Set(prev);
+      next.delete(itemId);
+      return next;
+    });
   }
 
   /** Hide right away, save after a few seconds unless the user taps Undo. */
   function removeItem(meal: MealLog, item: MealItem) {
-    setHiddenItems((prev) => new Set(prev).add(item.id))
+    setHiddenItems((prev) => new Set(prev).add(item.id));
     const commit = async () => {
-      pending.current.delete(item.id)
+      pending.current.delete(item.id);
       try {
-        const res = await api.updateMeal(meal.id, { removeItemIds: [item.id] })
-        setDay(res.day)
+        const res = await api.updateMeal(meal.id, { removeItemIds: [item.id] });
+        setDay(res.day);
       } catch (err) {
-        setError(errorText(err, 'Could not remove that item'))
+        setError(errorText(err, 'Could not remove that item'));
       } finally {
-        unhide(item.id)
+        unhide(item.id);
       }
-    }
-    pending.current.set(item.id, window.setTimeout(() => void commit(), UNDO_MS))
+    };
+    pending.current.set(
+      item.id,
+      window.setTimeout(() => void commit(), UNDO_MS),
+    );
     showToast(
       {
         message: `Removed ${item.name}`,
         actionLabel: 'Undo',
         onAction: () => {
-          window.clearTimeout(pending.current.get(item.id))
-          pending.current.delete(item.id)
-          unhide(item.id)
+          window.clearTimeout(pending.current.get(item.id));
+          pending.current.delete(item.id);
+          unhide(item.id);
         },
       },
       UNDO_MS,
-    )
+    );
   }
 
   async function toggleIncomplete(incomplete: boolean) {
     try {
-      setDay(await api.setDayIncomplete(date, incomplete))
+      setDay(await api.setDayIncomplete(date, incomplete));
     } catch (err) {
-      setError(errorText(err, 'Could not update this day'))
+      setError(errorText(err, 'Could not update this day'));
     }
   }
 
-  async function changeQuantity(meal: MealLog, item: MealItem, quantity: number) {
+  async function changeQuantity(
+    meal: MealLog,
+    item: MealItem,
+    quantity: number,
+  ) {
     try {
-      const res = await api.updateMeal(meal.id, { items: [{ id: item.id, quantity }] })
-      setDay(res.day)
+      const res = await api.updateMeal(meal.id, {
+        items: [{ id: item.id, quantity }],
+      });
+      setDay(res.day);
     } catch (err) {
-      setError(errorText(err, 'Could not update that item'))
+      setError(errorText(err, 'Could not update that item'));
     }
   }
 
@@ -162,7 +191,9 @@ function DayView({ date, setDate, today }: { date: string; setDate: (d: string) 
         >
           ‹
         </button>
-        <span className="font-semibold text-stone-900">{formatDayLabel(date, today)}</span>
+        <span className="font-semibold text-stone-900">
+          {formatDayLabel(date, today)}
+        </span>
         <button
           type="button"
           onClick={() => setDate(addDays(date, 1))}
@@ -183,15 +214,12 @@ function DayView({ date, setDate, today }: { date: string; setDate: (d: string) 
       <section className="rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
         {!day ? (
           <p className="text-stone-600">Loading…</p>
-        ) : gentle ? (
-          <>
-            <p className="font-semibold text-stone-900">
-              {day.meals.length > 0 ? `You logged ${day.meals.length} meal${day.meals.length > 1 ? 's' : ''}. Lovely!` : 'Nothing logged yet.'}
-            </p>
-            <HabitList dietType={dietType} />
-          </>
         ) : (
-          <DayProgress totals={day.totals} targets={day.targets} remaining={day.remaining} />
+          <DayProgress
+            totals={day.totals}
+            targets={day.targets}
+            remaining={day.remaining}
+          />
         )}
         {day && day.meals.length > 0 ? (
           <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl bg-stone-50 px-3 py-2 text-sm text-stone-700 ring-1 ring-stone-200">
@@ -203,7 +231,9 @@ function DayView({ date, setDate, today }: { date: string; setDate: (d: string) 
             />
             <span>
               I forgot to log something this day
-              <span className="block text-xs text-stone-500">We'll leave this day out when learning your energy needs.</span>
+              <span className="block text-xs text-stone-500">
+                We'll leave this day out when learning your energy needs.
+              </span>
             </span>
           </label>
         ) : null}
@@ -213,16 +243,30 @@ function DayView({ date, setDate, today }: { date: string; setDate: (d: string) 
 
       {day
         ? MEAL_TYPES.map((type) => {
-            const meals = day.meals.filter((m) => m.mealType === type)
+            const meals = day.meals.filter((m) => m.mealType === type);
             const rows = meals.flatMap((meal) =>
-              meal.items.filter((i) => !hiddenItems.has(i.id)).map((item) => ({ meal, item })),
-            )
-            const kcal = rows.reduce((sum, r) => sum + r.item.nutrition.energyKcal, 0)
+              meal.items
+                .filter((i) => !hiddenItems.has(i.id))
+                .map((item) => ({ meal, item })),
+            );
+            const kcal = rows.reduce(
+              (sum, r) => sum + r.item.nutrition.energyKcal,
+              0,
+            );
             return (
-              <section key={type} className="rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
+              <section
+                key={type}
+                className="rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100"
+              >
                 <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-semibold text-stone-900">{MEAL_TYPE_LABELS[type]}</h2>
-                  {!gentle && rows.length > 0 ? <span className="text-sm font-medium text-stone-600">{kcal} kcal</span> : null}
+                  <h2 className="text-lg font-semibold text-stone-900">
+                    {MEAL_TYPE_LABELS[type]}
+                  </h2>
+                  {rows.length > 0 ? (
+                    <span className="text-sm font-medium text-stone-600">
+                      {kcal} kcal
+                    </span>
+                  ) : null}
                 </div>
                 {rows.length === 0 ? (
                   <p className="mt-2 text-sm text-stone-500">Nothing yet.</p>
@@ -232,7 +276,6 @@ function DayView({ date, setDate, today }: { date: string; setDate: (d: string) 
                       <ItemRow
                         key={item.id}
                         item={item}
-                        gentle={gentle}
                         onRemove={() => removeItem(meal, item)}
                         onChangeQuantity={(q) => changeQuantity(meal, item, q)}
                       />
@@ -240,7 +283,7 @@ function DayView({ date, setDate, today }: { date: string; setDate: (d: string) 
                   </ul>
                 )}
               </section>
-            )
+            );
           })
         : null}
 
@@ -257,31 +300,29 @@ function DayView({ date, setDate, today }: { date: string; setDate: (d: string) 
         My recipes
       </Link>
     </>
-  )
+  );
 }
 
 function ItemRow({
   item,
-  gentle,
   onRemove,
   onChangeQuantity,
 }: {
-  item: MealItem
-  gentle: boolean
-  onRemove: () => void
-  onChangeQuantity: (quantity: number) => Promise<void>
+  item: MealItem;
+  onRemove: () => void;
+  onChangeQuantity: (quantity: number) => Promise<void>;
 }) {
-  const [editing, setEditing] = useState(false)
-  const [text, setText] = useState(String(item.quantity))
-  const [saving, setSaving] = useState(false)
-  const value = Number(text)
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(String(item.quantity));
+  const [saving, setSaving] = useState(false);
+  const value = Number(text);
 
   async function save() {
-    if (!(value > 0)) return
-    setSaving(true)
-    await onChangeQuantity(value)
-    setSaving(false)
-    setEditing(false)
+    if (!(value > 0)) return;
+    setSaving(true);
+    await onChangeQuantity(value);
+    setSaving(false);
+    setEditing(false);
   }
 
   return (
@@ -291,15 +332,15 @@ function ItemRow({
           <p className="truncate font-medium text-stone-900">{item.name}</p>
           <p className="text-sm text-stone-500">
             {item.quantity} {unitLabel(item.unitName)}
-            {gentle ? '' : ` · ${item.nutrition.energyKcal} kcal · P ${item.nutrition.proteinG} g`}
+            {` · ${item.nutrition.energyKcal} kcal · P ${item.nutrition.proteinG} g`}
           </p>
         </div>
         <div className="flex shrink-0 gap-1">
           <button
             type="button"
             onClick={() => {
-              setText(String(item.quantity))
-              setEditing((v) => !v)
+              setText(String(item.quantity));
+              setEditing((v) => !v);
             }}
             className="min-h-10 rounded-xl px-3 text-sm font-semibold text-amber-800 hover:bg-amber-50"
           >
@@ -327,7 +368,9 @@ function ItemRow({
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-          <span className="self-center text-sm text-stone-600">{unitLabel(item.unitName)}</span>
+          <span className="self-center text-sm text-stone-600">
+            {unitLabel(item.unitName)}
+          </span>
           <button
             type="button"
             onClick={() => void save()}
@@ -339,33 +382,40 @@ function ItemRow({
         </div>
       ) : null}
     </li>
-  )
+  );
 }
 
 function RecentView({ today }: { today: string }) {
-  const timezone = useTimezone()
-  const gentle = useGentleMode()
-  const [meals, setMeals] = useState<MealLog[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const timezone = useTimezone();
+  const [meals, setMeals] = useState<MealLog[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     api
       .listMeals(addDays(today, -13), today)
       .then((res) => setMeals(res.meals))
-      .catch((err: unknown) => setError(errorText(err, 'Could not load recent meals')))
-  }, [today])
+      .catch((err: unknown) =>
+        setError(errorText(err, 'Could not load recent meals')),
+      );
+  }, [today]);
 
   async function logAgain(meal: MealLog) {
-    setBusyId(meal.id)
+    setBusyId(meal.id);
     try {
-      const res = await api.logMealAgain({ sourceMealLogId: meal.id, mealType: currentMealType(timezone) })
-      if (res.meal) setMeals((prev) => (prev ? [res.meal!, ...prev] : prev))
-      announceRewards(res.rewards, `${cheer()} Logged ${meal.items.map((i) => i.name).join(', ')} again.`)
+      const res = await api.logMealAgain({
+        sourceMealLogId: meal.id,
+        mealType: currentMealType(timezone),
+      });
+      if (res.meal) setMeals((prev) => (prev ? [res.meal!, ...prev] : prev));
+      announceRewards(
+        res.rewards,
+        `${cheer()} Logged ${meal.items.map((i) => i.name).join(', ')} again.`,
+      );
     } catch (err) {
-      setError(errorText(err, 'Could not log that again'))
+      setError(errorText(err, 'Could not log that again'));
     } finally {
-      setBusyId(null)
+      setBusyId(null);
     }
   }
 
@@ -374,29 +424,39 @@ function RecentView({ today }: { today: string }) {
       <p className="text-sm text-red-700" role="alert">
         {error}
       </p>
-    )
+    );
   }
-  if (!meals) return <p className="text-stone-600">Loading…</p>
+  if (!meals) return <p className="text-stone-600">Loading…</p>;
   if (meals.length === 0) {
     return (
       <p className="rounded-3xl bg-white/80 p-6 text-stone-600 ring-1 ring-amber-100">
         Meals you log will show here so you can log them again in one tap.
       </p>
-    )
+    );
   }
   return (
     <ul className="flex flex-col gap-2">
       {meals.map((meal) => (
-        <li key={meal.id} className="rounded-2xl bg-white px-4 py-3 ring-1 ring-stone-200">
+        <li
+          key={meal.id}
+          className="rounded-2xl bg-white px-4 py-3 ring-1 ring-stone-200"
+        >
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-semibold tracking-wide text-amber-700 uppercase">
-                {formatDayLabel(meal.localDate, today)} · {MEAL_TYPE_LABELS[meal.mealType]}
+                {formatDayLabel(meal.localDate, today)} ·{' '}
+                {MEAL_TYPE_LABELS[meal.mealType]}
               </p>
               <p className="truncate font-medium text-stone-900">
-                {meal.items.map((i) => `${i.quantity} ${unitLabel(i.unitName)} ${i.name}`).join(', ')}
+                {meal.items
+                  .map(
+                    (i) => `${i.quantity} ${unitLabel(i.unitName)} ${i.name}`,
+                  )
+                  .join(', ')}
               </p>
-              {!gentle ? <p className="text-sm text-stone-500">{meal.totals.energyKcal} kcal</p> : null}
+              <p className="text-sm text-stone-500">
+                {meal.totals.energyKcal} kcal
+              </p>
             </div>
             <button
               type="button"
@@ -410,5 +470,5 @@ function RecentView({ today }: { today: string }) {
         </li>
       ))}
     </ul>
-  )
+  );
 }

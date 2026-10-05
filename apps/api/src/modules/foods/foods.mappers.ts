@@ -1,6 +1,8 @@
 import type { Prisma } from '@prisma/client';
 import {
   matchesDiet,
+  katoriGrams,
+  type KatoriSize,
   sortPortionUnits,
   type DietType,
   type FoodDetail,
@@ -25,12 +27,18 @@ export type FoodRow = Prisma.FoodGetPayload<{
   };
 }>;
 
-function toServingUnits(row: FoodRow): ServingUnit[] {
+function toServingUnits(
+  row: FoodRow,
+  size: KatoriSize = 'MEDIUM',
+): ServingUnit[] {
   return sortPortionUnits(
     row.servingUnits.map((u) => ({
       id: u.id,
       name: u.name,
-      gramsPerUnit: u.gramsPerUnit,
+      gramsPerUnit:
+        u.name === 'katori'
+          ? katoriGrams(u.gramsPerUnit, size)
+          : u.gramsPerUnit,
       isDefault: u.isDefault,
     })),
   );
@@ -39,8 +47,9 @@ function toServingUnits(row: FoodRow): ServingUnit[] {
 export function toFoodSummary(
   row: FoodRow,
   dietType: DietType | null,
+  size: KatoriSize = 'MEDIUM',
 ): FoodSummary {
-  const units = toServingUnits(row);
+  const units = toServingUnits(row, size);
   const dietTags = {
     isVegetarian: row.isVegetarian,
     isVegan: row.isVegan,
@@ -86,6 +95,10 @@ export function toFoodSummary(
 export function toFoodDetail(
   row: FoodRow,
   dietType: DietType | null,
+  size: KatoriSize = 'MEDIUM',
 ): FoodDetail {
-  return { ...toFoodSummary(row, dietType), servingUnits: toServingUnits(row) };
+  return {
+    ...toFoodSummary(row, dietType, size),
+    servingUnits: toServingUnits(row, size),
+  };
 }

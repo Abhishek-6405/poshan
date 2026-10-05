@@ -1,0 +1,30 @@
+import { Award, Leaf, Sunrise } from 'lucide-react';
+export function BadgeRow({
+  proteinHit,
+  breakfast,
+}: {
+  proteinHit: boolean;
+  breakfast: boolean;
+}) {
+  return (
+    <div className="grid w-full grid-cols-3 gap-2">
+      {[
+        { label: 'Protein pro', Icon: Award, earned: proteinHit, soon: false },
+        { label: 'Veggie rainbow', Icon: Leaf, earned: false, soon: true },
+        { label: 'Early bird', Icon: Sunrise, earned: breakfast, soon: false },
+      ].map(({ label, Icon, earned, soon }) => (
+        <div key={label} className="rounded-[20px] bg-white p-3 text-center">
+          <span
+            className={`mx-auto flex size-11 items-center justify-center rounded-full ${earned ? 'bg-mint-wash text-protein' : 'bg-stone-100 text-muted'}`}
+          >
+            <Icon size={24} />
+          </span>
+          <strong className="mt-1 block text-sm">{label}</strong>
+          <span className="text-xs text-muted">
+            {soon ? 'Soon' : earned ? 'Today' : 'Not yet'}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
