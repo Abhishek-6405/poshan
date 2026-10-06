@@ -8,12 +8,22 @@ import {
   GameViewSchema,
   PhotoLoggingStatusSchema,
   PhotoScanResponseSchema,
+  ParivaarListSchema,
+  ParivaarGroupSchema,
+  FamilyHighScoresSchema,
+  FoodStorySchema,
   type GameKind,
   type GameAnswer,
   type WorldState,
   type GameView,
   type PhotoLoggingStatus,
   type PhotoScanResponse,
+  type ParivaarList,
+  type ParivaarGroup,
+  type FamilyHighScores,
+  type FoodStory,
+  type FoodStoryPeriod,
+  type ParivaarCheerKind,
   AddFavoriteResponseSchema,
   AuthTokensResponseSchema,
   BarcodeLookupResponseSchema,
@@ -386,6 +396,89 @@ export class PoshanApiClient {
       auth: true,
     });
     return PhotoScanResponseSchema.parse(await res.json());
+  }
+
+  async getParivaars(): Promise<ParivaarList> {
+    const res = await this.request("/parivaar", { method: "GET", auth: true });
+    return ParivaarListSchema.parse(await res.json());
+  }
+
+  async createParivaar(name: string): Promise<ParivaarGroup> {
+    const res = await this.request("/parivaar", {
+      method: "POST",
+      body: { name },
+      auth: true,
+    });
+    return ParivaarGroupSchema.parse(await res.json());
+  }
+
+  async joinParivaar(code: string): Promise<ParivaarGroup> {
+    const res = await this.request("/parivaar/join", {
+      method: "POST",
+      body: { code },
+      auth: true,
+    });
+    return ParivaarGroupSchema.parse(await res.json());
+  }
+
+  async getParivaar(id: string): Promise<ParivaarGroup> {
+    const res = await this.request(`/parivaar/${encodeURIComponent(id)}`, {
+      method: "GET",
+      auth: true,
+    });
+    return ParivaarGroupSchema.parse(await res.json());
+  }
+
+  async leaveParivaar(id: string): Promise<void> {
+    await this.request(`/parivaar/${encodeURIComponent(id)}/leave`, {
+      method: "POST",
+      auth: true,
+    });
+  }
+
+  async removeParivaarMember(id: string, userId: string): Promise<void> {
+    await this.request(
+      `/parivaar/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`,
+      { method: "DELETE", auth: true },
+    );
+  }
+
+  async sendParivaarCheer(
+    id: string,
+    toUserId: string,
+    kind: ParivaarCheerKind,
+  ): Promise<{ ok: boolean; text?: string }> {
+    const res = await this.request(`/parivaar/${encodeURIComponent(id)}/cheers`, {
+      method: "POST",
+      body: { toUserId, kind },
+      auth: true,
+    });
+    return res.json() as Promise<{ ok: boolean; text?: string }>;
+  }
+
+  async voteParivaarQuest(id: string, questCode: string): Promise<ParivaarGroup> {
+    const res = await this.request(`/parivaar/${encodeURIComponent(id)}/votes`, {
+      method: "POST",
+      body: { questCode },
+      auth: true,
+    });
+    return ParivaarGroupSchema.parse(await res.json());
+  }
+
+  async getFamilyHighScores(): Promise<FamilyHighScores> {
+    const res = await this.request("/parivaar/high-scores", {
+      method: "GET",
+      auth: true,
+    });
+    return FamilyHighScoresSchema.parse(await res.json());
+  }
+
+  async getFoodStory(period: FoodStoryPeriod): Promise<FoodStory> {
+    const res = await this.request(`/stories/${period}`, {
+      method: "GET",
+      auth: true,
+    });
+    return FoodStorySchema.parse(await res.json());
   }
 
   // --- Recipes ---

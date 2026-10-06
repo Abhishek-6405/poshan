@@ -1,8 +1,10 @@
 import { Gamepad2, Home, Plus, Users, UserRound } from 'lucide-react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../lib/api.ts';
 export function BottomNav() {
   const me = useAuthStore((state) => state.me);
+  const location = useLocation();
+  if (location.pathname.startsWith('/story/')) return null;
   if (!me?.onboardingCompleted) return null;
   return (
     <nav className="bottom-nav" aria-label="Main menu">

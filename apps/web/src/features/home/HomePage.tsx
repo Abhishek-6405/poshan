@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Line, LineChart, ResponsiveContainer, YAxis } from "recharts";
 import type { DashboardToday } from "@poshan/shared";
+import { localDateOf } from "@poshan/shared";
 import { api, useAuthStore } from "../../lib/api.ts";
 import { useWorld } from "../../lib/world.ts";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
@@ -71,6 +72,11 @@ export function HomePage() {
         : proteinPercent >= 0.4 && proteinPercent < 0.6
           ? "Dal-icious day! You are almost halfway to your protein goal."
           : "Every meal is a little check-in. Lovely to see you here!";
+  const localToday = localDateOf(
+    new Date(now),
+    me?.profile?.timezone ?? "Asia/Kolkata",
+  );
+  const localDate = new Date(`${localToday}T12:00:00.000Z`);
   return (
     <main className="app-page">
       <header className="flex items-center justify-between gap-2">
@@ -105,6 +111,16 @@ export function HomePage() {
           </Link>
         </div>
       </header>
+      {localDate.getUTCDay() === 1 && (
+        <Link to="/story/week" className="rounded-[20px] bg-mango-wash px-4 py-3 font-heading text-lg font-bold">
+          Your week is ready <ArrowRight size={18} className="inline" />
+        </Link>
+      )}
+      {localDate.getUTCDate() === 1 && (
+        <Link to="/story/month" className="rounded-[20px] bg-mint-wash px-4 py-3 font-heading text-lg font-bold">
+          Your month is ready <ArrowRight size={18} className="inline" />
+        </Link>
+      )}
       <Link
         to="/buddy"
         aria-label={`Visit ${buddyName}'s home`}

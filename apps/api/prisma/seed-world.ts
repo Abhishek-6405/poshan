@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { TEAM_QUEST_TEMPLATES } from '@poshan/shared';
 
 const SHOP = [
   ['green-kurta', 'Green kurta', 'outfit', 120, '#2F8F6F'],
@@ -430,5 +431,17 @@ export async function seedWorld(prisma: PrismaClient): Promise<void> {
     await prisma.food.updateMany({
       where: { source: 'IFCT', sourceRef: `placeholder:${slug}` },
       data: { vegetableColors },
+    });
+  for (const quest of TEAM_QUEST_TEMPLATES)
+    await prisma.teamQuestTemplate.upsert({
+      where: { code: quest.code },
+      create: quest,
+      update: {
+        title: quest.title,
+        metric: quest.metric,
+        targetDays: quest.targetDays,
+        rewardCoins: quest.rewardCoins,
+        rewardXp: quest.rewardXp,
+      },
     });
 }

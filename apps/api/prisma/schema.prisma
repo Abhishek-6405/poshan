@@ -100,6 +100,19 @@ enum NotificationChannel {
   IN_APP
 }
 
+enum ParivaarCheerKind {
+  YOU_GOT_THIS
+  PROUD_OF_YOU
+  HERE_FOR_YOU
+  LOVELY_CHECK_IN
+}
+
+enum TeamQuestMetric {
+  PROTEIN
+  BREAKFAST
+  WATER
+}
+
 /// Consistency behaviours that earn companion XP. Never weight lost or calories cut.
 enum XpKind {
   LOG_MEAL
@@ -158,6 +171,11 @@ model User {
   gameSessions       KhelSession[]
   swapCards          UserSwapCard[]
   aiDailyUsage       AiDailyUsage[]
+  parivaarMemberships ParivaarMember[]
+  ownedParivaars      Parivaar[]           @relation("ParivaarOwner")
+  sentParivaarCheers  ParivaarCheer[]      @relation("ParivaarCheerSender")
+  receivedParivaarCheers ParivaarCheer[]   @relation("ParivaarCheerRecipient")
+  parivaarVotes       ParivaarQuestVote[]
 }
 
 model RefreshToken {
@@ -813,6 +831,115 @@ model KhelSession {
   user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([userId, dailyKey])
   @@index([userId, localDate, completedAt])
+}
+
+model Parivaar {
+  id         String               @id @default(uuid())
+  name       String
+  ownerId    String
+  inviteCode String               @unique
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+  owner      User                 @relation("ParivaarOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members    ParivaarMember[]
+  quests     ParivaarWeeklyQuest[]
+  cheers     ParivaarCheer[]
+  votes      ParivaarQuestVote[]
+
+  @@index([ownerId])
+}
+
+model ParivaarMember {
+  id         String   @id @default(uuid())
+  parivaarId String
+  userId     String
+  joinedAt   DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  parivaar   Parivaar @relation(fields: [parivaarId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questTicks ParivaarQuestTick[]
+
+  @@unique([parivaarId, userId])
+  @@index([userId])
+}
+
+model TeamQuestTemplate {
+  id         String          @id @default(uuid())
+  code       String          @unique
+  title      String
+  metric     TeamQuestMetric
+  targetDays Int
+  rewardCoins Int
+  rewardXp   Int
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  weeklyQuests ParivaarWeeklyQuest[]
+  votes      ParivaarQuestVote[]
+}
+
+model ParivaarWeeklyQuest {
+  id          String              @id @default(uuid())
+  parivaarId  String
+  questCode   String
+  weekStart   DateTime            @db.Date
+  completedAt DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  parivaar    Parivaar            @relation(fields: [parivaarId], references: [id], onDelete: Cascade)
+  template    TeamQuestTemplate   @relation(fields: [questCode], references: [code], onDelete: Restrict)
+  ticks       ParivaarQuestTick[]
+
+  @@unique([parivaarId, weekStart])
+  @@index([questCode])
+}
+
+model ParivaarQuestTick {
+  id             String             @id @default(uuid())
+  weeklyQuestId  String
+  memberId       String
+  localDate      DateTime           @db.Date
+  completed      Boolean            @default(false)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  weeklyQuest    ParivaarWeeklyQuest @relation(fields: [weeklyQuestId], references: [id], onDelete: Cascade)
+  member         ParivaarMember     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([weeklyQuestId, memberId, localDate])
+  @@index([memberId, localDate])
+}
+
+model ParivaarCheer {
+  id         String           @id @default(uuid())
+  parivaarId String
+  fromUserId String
+  toUserId   String
+  kind       ParivaarCheerKind
+  localDate  DateTime         @db.Date
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  parivaar   Parivaar         @relation(fields: [parivaarId], references: [id], onDelete: Cascade)
+  fromUser   User             @relation("ParivaarCheerSender", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser     User             @relation("ParivaarCheerRecipient", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@index([parivaarId, createdAt])
+  @@index([fromUserId, localDate])
+}
+
+model ParivaarQuestVote {
+  id         String            @id @default(uuid())
+  parivaarId String
+  userId     String
+  weekStart  DateTime          @db.Date
+  questCode  String
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  parivaar   Parivaar          @relation(fields: [parivaarId], references: [id], onDelete: Cascade)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template   TeamQuestTemplate @relation(fields: [questCode], references: [code], onDelete: Restrict)
+
+  @@unique([parivaarId, userId, weekStart])
+  @@index([parivaarId, weekStart, questCode])
 }
 
 model SwapCard {

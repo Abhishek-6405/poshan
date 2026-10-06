@@ -14,7 +14,6 @@ import { TodayPage } from "./features/today/TodayPage.tsx";
 import { Toaster } from "./components/Toaster.tsx";
 import { LevelUpCelebration } from "./components/LevelUpCelebration.tsx";
 import { BottomNav } from "./components/BottomNav.tsx";
-import { ComingSoonPage } from "./features/home/ComingSoonPage.tsx";
 import {
   BuddyHomePage,
   KhelHubPage,
@@ -22,6 +21,8 @@ import {
 } from "./features/world/WorldPages.tsx";
 import { GamesPage } from "./features/world/GamesPage.tsx";
 import { PhotoLogPage } from "./features/ai/PhotoLogPage.tsx";
+import { ParivaarPage } from "./features/parivaar/ParivaarPage.tsx";
+import { FoodStoryPage } from "./features/stories/FoodStoryPage.tsx";
 import { api, loadMe, refreshSessionOnce, useAuthStore } from "./lib/api.ts";
 import "./App.css";
 
@@ -215,7 +216,9 @@ export default function App() {
         />
         <Route path="/khel/cards" element={guarded(<SwapCardsPage />)} />
         <Route path="/buddy" element={guarded(<BuddyHomePage />)} />
-        <Route path="/parivaar" element={guarded(<ComingSoonPage />)} />
+        <Route path="/parivaar" element={guarded(<ParivaarPage />)} />
+        <Route path="/story/week" element={guarded(<FoodStoryPage period="week" />)} />
+        <Route path="/story/month" element={guarded(<FoodStoryPage period="month" />)} />
         <Route path="/progress" element={guarded(<ProgressPage />)} />
         <Route path="/recipes" element={guarded(<RecipesListPage />)} />
         <Route path="/recipes/new" element={guarded(<RecipeBuilderPage />)} />

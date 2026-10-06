@@ -16,7 +16,7 @@ import { Button, Card, ProgressBar } from "../../components/ui.tsx";
 import { BuddyRoom, ItemArt } from "./WorldArt.tsx";
 import { StreakWeek } from "../../components/StreakWeek.tsx";
 import { BadgeRow } from "../../components/BadgeRow.tsx";
-import type { DashboardToday, WorldState } from "@poshan/shared";
+import type { DashboardToday, FamilyHighScores, WorldState } from "@poshan/shared";
 
 export function CoinChip({ balance }: { balance: number }) {
   return (
@@ -330,6 +330,17 @@ export function BuddyHomePage() {
 
 export function KhelHubPage() {
   const { world, error } = useWorld();
+  const [familyScores, setFamilyScores] = useState<FamilyHighScores["scores"]>([]);
+  const [familyScoresError, setFamilyScoresError] = useState("");
+  useEffect(() => {
+    let active = true;
+    api.getFamilyHighScores().then((result) => {
+      if (active) setFamilyScores(result.scores);
+    }).catch((reason: unknown) => {
+      if (active) setFamilyScoresError(reason instanceof Error ? reason.message : "Could not load family scores.");
+    });
+    return () => { active = false; };
+  }, []);
   return (
     <main className="app-page">
       <header className="flex items-center justify-between">
@@ -405,8 +416,25 @@ export function KhelHubPage() {
         </div>
       </div>
       <Card>
-        <h2 className="text-xl font-bold">Family high scores</h2>
-        <p className="mt-2 text-muted">Soon</p>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-xl font-bold">Family high scores</h2>
+          <span className="text-sm text-muted">This week · scores only</span>
+        </div>
+        {familyScores.length ? (
+          <ol className="mt-3 space-y-2">
+            {familyScores.map((entry, index) => (
+              <li key={`${entry.groupName}-${entry.memberName}-${entry.gameName}-${index}`} className="flex justify-between gap-3 font-semibold">
+                <span>{index + 1}. {entry.memberName} · {entry.gameName}</span>
+                <span>{entry.score}</span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="mt-2 text-muted">
+            Join a Parivaar to see your family’s game scores.
+          </p>
+        )}
+        {familyScoresError && <p role="alert" className="mt-2 text-sm text-red-700">{familyScoresError}</p>}
       </Card>
       <p className="text-sm text-muted">
         Up to 5 games a day earn coins, so Khel stays a quick break and never a

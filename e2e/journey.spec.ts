@@ -18,8 +18,10 @@ async function next(page: Page) {
   await page.getByRole("button", { name: "Next" }).click();
 }
 
-test("signup, buddy, photo scan review, logging and profile preferences", async ({
+test("signup, Parivaar privacy, Food Story, logging and profile preferences", async ({
   page,
+  browser,
+  request: apiRequest,
 }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -818,8 +820,90 @@ test("signup, buddy, photo scan review, logging and profile preferences", async 
   await page.getByRole("button", { name: "Find foods" }).click();
   await expect(page.getByRole("button", { name: "Log 2 items" })).toBeVisible();
 
+  // --- Parivaar: a second account joins, sees only safe ticks, and sends a cheer ---
   await page.goto("/parivaar");
-  await expect(page.locator("main")).toContainText("Coming soon");
+  await page.getByLabel("Parivaar name").fill("E2E Family");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "E2E Family" })).toBeVisible();
+  const inviteLabel = await page.getByText(/Invite code:/).innerText();
+  const inviteCode = inviteLabel.replace("Invite code:", "").trim();
+  expect(inviteCode).toMatch(/^[A-Z0-9]{12}$/);
+  const parivaarList = (await (await request("/parivaar", "GET")).json()) as {
+    groups: { id: string }[];
+  };
+  const parivaarId = parivaarList.groups[0]?.id;
+  expect(parivaarId).toBeTruthy();
+
+  const friendEmail = uniqueEmail();
+  const registered = await apiRequest.post("http://localhost:3000/auth/register", {
+    data: { email: friendEmail, password: "e2e-password-123", displayName: "E2E Friend" },
+  });
+  expect(registered.ok()).toBe(true);
+  const friendSession = (await registered.json()) as { accessToken: string };
+  const friendOnboarding = await apiRequest.post("http://localhost:3000/onboarding/complete", {
+    headers: { Authorization: `Bearer ${friendSession.accessToken}` },
+    data: {
+      consentHealth: true,
+      displayName: "E2E Friend",
+      dateOfBirth: "1990-02-01",
+      sex: "FEMALE",
+      heightCm: 165,
+      weightKg: 68,
+      activityLevel: "LIGHT",
+      dietType: "VEGETARIAN",
+      goalType: "MAINTENANCE",
+      language: "EN",
+      gentleMode: false,
+      buddyType: "MANGO",
+      buddyName: "Amrood ji",
+    },
+  });
+  expect(friendOnboarding.ok()).toBe(true);
+
+  const friendContext = await browser.newContext({ baseURL: "http://localhost:5173" });
+  try {
+    const friendPage = await friendContext.newPage();
+    await friendPage.goto("/login");
+    await friendPage.getByLabel("Email").fill(friendEmail);
+    await friendPage.getByLabel("Password").fill("e2e-password-123");
+    await friendPage.getByRole("button", { name: "Log in" }).click();
+    await expect(friendPage).toHaveURL("/");
+    await friendPage.getByRole("link", { name: "Parivaar" }).click();
+    await friendPage.getByLabel("Invite code").fill(inviteCode);
+    await friendPage.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(friendPage.getByRole("heading", { name: "E2E Family" })).toBeVisible();
+    for (const name of ["E2E Tester", "E2E Friend"]) {
+      await expect(friendPage.getByText(name, { exact: true })).toBeVisible();
+      await expect(friendPage.getByLabel(`${name} team quest ticks`).locator("span[aria-label]")).toHaveCount(7);
+    }
+    const friendGroupResponse = await apiRequest.get(
+      `http://localhost:3000/parivaar/${parivaarId}`,
+      { headers: { Authorization: `Bearer ${friendSession.accessToken}` } },
+    );
+    expect(friendGroupResponse.ok()).toBe(true);
+    const safeGroupJson = JSON.stringify(await friendGroupResponse.json());
+    expect(safeGroupJson).not.toMatch(/weightKg|caloriesKcal|proteinG|carbsG|fatG|targetWeightKg|foodsEaten|macroTarget|mealLog/i);
+    await friendPage.getByRole("button", { name: "Send cheer", exact: true }).first().click();
+    await friendPage.getByLabel("Cheer for E2E Tester").selectOption("PROUD_OF_YOU");
+    await friendPage.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(friendPage.getByText(/E2E Friend cheered E2E Tester/)).toBeVisible();
+
+    await page.goto("/parivaar");
+    await expect(page.getByText("E2E Friend", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/E2E Friend cheered E2E Tester/)).toBeVisible();
+    await screenshot("parivaar");
+  } finally {
+    await friendContext.close();
+  }
+
+  // --- Weekly Food Story contains recap habits only, never health targets ---
+  await page.goto("/story/week");
+  await expect(page.getByRole("heading", { name: "different foods on your plate" })).toBeVisible();
+  await expect(page.getByTestId("food-story-different-foods")).toHaveText("0");
+  await expect(page.getByRole("button", { name: "Share my story" })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(/weight|body measurement|calories|macros/i);
+  await screenshot("food-story");
+
   await page.goto("/profile");
   const downloadEvent = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download my data" }).click();
