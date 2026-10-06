@@ -18,7 +18,7 @@ async function next(page: Page) {
   await page.getByRole("button", { name: "Next" }).click();
 }
 
-test("signup, buddy, thali, logging and profile preferences", async ({
+test("signup, buddy, photo scan review, logging and profile preferences", async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
@@ -608,6 +608,216 @@ test("signup, buddy, thali, logging and profile preferences", async ({
     page.getByText("Time’s up! You can try another balanced plate."),
   ).toBeVisible();
   await screenshot("thali-time-up");
+
+  // --- Mocked photo scan, manual correction, oil estimate and confirmation ---
+  const mealsBeforePhoto = (await (
+    await request(`/meals/day/${date}`, "GET")
+  ).json()) as { meals: { id: string }[] };
+  const photoStatusResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/ai/photo-status") &&
+      response.request().method() === "GET",
+  );
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("link", { name: "Photo", exact: true }).click();
+  expect((await photoStatusResponse).status()).toBe(200);
+  await expect(
+    page.getByText(
+      "Your photo is sent to our AI partner to recognise the food, then deleted.",
+    ),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "OK" }).click();
+  const samplePng = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 192;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#9d7654";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#e4ded4";
+    context.beginPath();
+    context.ellipse(128, 100, 88, 78, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#d9a248";
+    context.beginPath();
+    context.ellipse(90, 85, 28, 20, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#b97932";
+    context.beginPath();
+    context.ellipse(155, 95, 34, 25, 0, 0, Math.PI * 2);
+    context.fill();
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "sample-meal.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(samplePng, "base64"),
+  });
+  for (const name of ["Misal", "Pav", "Farsan", "Onion", "Lemon", "Bhel puri"]) {
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+  }
+  const bhelPrompt = page.getByRole("group", {
+    name: "Is bhel on your plate?",
+  });
+  await expect(bhelPrompt.getByText("Is this on your plate?")).toBeVisible();
+  await expect(page.getByLabel("Include bhel")).not.toBeChecked();
+  const caloriesWithoutBhel = Number(
+    (await page.getByTestId("scan-total-kcal").innerText()).match(/^\d+/)?.[0],
+  );
+  await bhelPrompt.getByRole("button", { name: "Yes" }).click();
+  await expect(page.getByLabel("Include bhel")).toBeChecked();
+  const caloriesWithBhel = Number(
+    (await page.getByTestId("scan-total-kcal").innerText()).match(/^\d+/)?.[0],
+  );
+  expect(caloriesWithBhel).toBeGreaterThan(caloriesWithoutBhel);
+  await page.getByLabel("Include bhel").uncheck();
+  await expect(page.getByTestId("scan-total-kcal")).toContainText(
+    String(caloriesWithoutBhel),
+  );
+  const caloriesBeforePieceIncrease = caloriesWithoutBhel;
+  await expect(page.getByLabel("Portion of Pav")).toHaveValue("2");
+  await expect(page.getByText("2 pav", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Increase Pav by one" }).click();
+  await expect(page.getByLabel("Portion of Pav")).toHaveValue("3");
+  const caloriesAfterPieceIncrease = Number(
+    (await page.getByTestId("scan-total-kcal").innerText()).match(/^\d+/)?.[0],
+  );
+  expect(caloriesAfterPieceIncrease).toBeGreaterThan(caloriesBeforePieceIncrease);
+  await page.getByRole("button", { name: "Decrease Pav by one" }).click();
+  await expect(page.getByLabel("Portion of Pav")).toHaveValue("2");
+  await expect(page.getByTestId("scan-total-kcal")).toContainText(
+    String(caloriesBeforePieceIncrease),
+  );
+  await expect(page.getByLabel("Unit for Pav")).toHaveValue("piece");
+  await expect(
+    page.getByLabel("Unit for Pav").locator('option[value="glass"]'),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "How much oil or ghee?" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Photo scan limit information" }),
+  ).toHaveAttribute(
+    "title",
+    "Each photo scan uses our AI partner. You can scan up to 20 meals a day. Resets at midnight.",
+  );
+  await page.getByRole("button", { name: "Add a food" }).click();
+  await page.getByRole("textbox", { name: "Search foods to add" }).fill("banana");
+  await page.getByRole("button", { name: "Search foods to add" }).click();
+  await page.getByRole("button", { name: /Banana/i }).first().click();
+  await expect(page.getByLabel("Portion of Banana")).toBeVisible();
+  await page.getByRole("button", { name: "Remove Banana" }).click();
+  await expect(page.getByText("Removed Banana.")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByLabel("Portion of Banana")).toBeVisible();
+  await page.getByRole("button", { name: "Remove Banana" }).click();
+  await screenshot("photo-scan-results");
+  const caloriesBeforeEdit = Number(
+    (await page.getByTestId("scan-total-kcal").innerText()).match(/^\d+/)?.[0],
+  );
+  expect(caloriesBeforeEdit).toBeGreaterThanOrEqual(500);
+  expect(caloriesBeforeEdit).toBeLessThanOrEqual(700);
+  await page.getByLabel("Portion of Pav").fill("3");
+  await page.getByRole("button", { name: /Extra/ }).click();
+  const caloriesAfterEdit = Number(
+    (await page.getByTestId("scan-total-kcal").innerText()).match(/^\d+/)?.[0],
+  );
+  expect(caloriesAfterEdit).toBeGreaterThan(caloriesBeforeEdit);
+  await screenshot("photo-oil-extra");
+  const photoSaveResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/meals") &&
+      response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: /^Log .* kcal$/ }).click();
+  expect((await photoSaveResponse).ok()).toBe(true);
+  const mealsAfterPhoto = (await (
+    await request(`/meals/day/${date}`, "GET")
+  ).json()) as { meals: { items: { name: string }[] }[] };
+  expect(mealsAfterPhoto.meals).toHaveLength(mealsBeforePhoto.meals.length + 1);
+  expect(
+    mealsAfterPhoto.meals.at(-1)?.items.map((item) => item.name),
+  ).toContain("Cooking oil / ghee");
+
+  // --- Unsupported browser state and mocked voice through the same parser ---
+  await page.evaluate(() => {
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(window, "webkitSpeechRecognition", {
+      configurable: true,
+      value: undefined,
+    });
+  });
+  await page.getByRole("textbox", { name: /Log by typing/ }).fill("");
+  await expect(
+    page.getByText(/Voice input isn’t supported in this browser/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Start voice logging" }),
+  ).toHaveCount(0);
+  await screenshot("voice-unsupported");
+
+  await page.evaluate(() => {
+    class MockSpeechRecognition {
+      lang = "";
+      interimResults = false;
+      continuous = false;
+      onresult:
+        | ((event: {
+            results: ArrayLike<ArrayLike<{ transcript: string }>>;
+          }) => void)
+        | null = null;
+      onerror: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        window.setTimeout(() => {
+          const results = Object.assign(
+            [[{ transcript: "two aloo paratha and one glass lassi" }]],
+            { length: 1 },
+          );
+          this.onresult?.({ results });
+          this.onend?.();
+        }, 25);
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.onend?.();
+      }
+    }
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true,
+      value: MockSpeechRecognition,
+    });
+  });
+  await page
+    .getByRole("textbox", { name: /Log by typing/ })
+    .fill("voice ready");
+  await page.getByRole("button", { name: "Start voice logging" }).click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "two aloo paratha and one glass lassi" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Glass size")).toBeVisible();
+  await expect(page.getByText("Butter or ghee on it?")).toBeVisible();
+  await screenshot("voice-screen");
+  await page.getByLabel("Glass size").selectOption("150");
+  await page.getByRole("button", { name: "A lot", exact: true }).click();
+
+  // --- Typed text also goes through the same confirm-before-save flow ---
+  await page.getByRole("button", { name: "Edit text" }).click();
+  await page
+    .getByRole("textbox", { name: /Log by typing/ })
+    .fill("two roti and one katori dal");
+  await page.getByRole("button", { name: "Find foods" }).click();
+  await expect(page.getByRole("button", { name: "Log 2 items" })).toBeVisible();
+
   await page.goto("/parivaar");
   await expect(page.locator("main")).toContainText("Coming soon");
   await page.goto("/profile");

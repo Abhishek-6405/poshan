@@ -19,3 +19,4 @@ export * from "./metabolism";
 export * from "./dashboard";
 export * from "./buddy";
 export * from "./world";
+export * from "./ai-logging";

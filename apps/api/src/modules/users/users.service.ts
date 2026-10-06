@@ -235,6 +235,7 @@ export class UsersService {
             updatedAt: true,
           },
         },
+        aiDailyUsage: true,
       },
     });
     return data;

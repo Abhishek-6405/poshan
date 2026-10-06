@@ -4,6 +4,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './modules/auth/auth.module';
+import { AiModule } from './modules/ai/ai.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { EngagementModule } from './modules/engagement/engagement.module';
 import { FoodsModule } from './modules/foods/foods.module';
@@ -16,11 +17,15 @@ import { WeightModule } from './modules/weight/weight.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { WorldModule } from './modules/world/world.module';
 
+const GLOBAL_REQUEST_LIMIT =
+  process.env.POSHAN_AI_TEST_MOCK === '1' ? 1000 : 100;
+
 @Module({
   imports: [
     PrismaModule,
     WorldModule,
     AuthModule,
+    AiModule,
     UsersModule,
     OnboardingModule,
     FoodsModule,
@@ -34,7 +39,7 @@ import { WorldModule } from './modules/world/world.module';
       {
         // Global soft limit; auth routes set tighter @Throttle overrides.
         ttl: 60_000,
-        limit: 100,
+        limit: GLOBAL_REQUEST_LIMIT,
       },
     ]),
   ],

@@ -157,6 +157,7 @@ model User {
   adventures         BuddyAdventure[]
   gameSessions       KhelSession[]
   swapCards          UserSwapCard[]
+  aiDailyUsage       AiDailyUsage[]
 }
 
 model RefreshToken {
@@ -184,6 +185,7 @@ model UserProfile {
   language      Language       @default(EN)
   timezone      String         @default("Asia/Kolkata")
   katoriSize    String         @default("MEDIUM")
+  photoAiNoticeAcceptedAt DateTime?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -283,6 +285,7 @@ model Food {
   sourceRef    String?
   barcode      String?    @unique
   isVerified   Boolean    @default(false)
+  verificationNote String?
   isIndian     Boolean    @default(false)
   vegetableColors String[] @default([])
   // Diet tags. false means "not known to be", so unknown foods never match a strict diet.
@@ -426,6 +429,18 @@ model MealPhoto {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   mealLog    MealLog  @relation(fields: [mealLogId], references: [id], onDelete: Cascade)
+}
+
+model AiDailyUsage {
+  id             String   @id @default(uuid())
+  userId         String
+  localDate      DateTime @db.Date
+  mealPhotoScans Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, localDate])
 }
 
 model WaterLog {

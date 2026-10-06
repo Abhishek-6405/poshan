@@ -1,17 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Camera, Mic, MicOff } from "lucide-react";
 import {
   calculatePortionNutrition,
   sortPortionUnits,
   type DaySummary,
   type MealType,
   type ParsedMealSuggestion,
-} from '@poshan/shared';
-import { MealTypePicker } from '../../components/MealTypePicker.tsx';
-import { api } from '../../lib/api.ts';
-import { currentMealType, useTimezone } from '../../lib/day.ts';
-import { unitLabel } from '../../lib/labels.ts';
-import { cheer } from '../../lib/toast.ts';
-import { announceRewards } from '../../lib/rewards.ts';
+} from "@poshan/shared";
+import { MealTypePicker } from "../../components/MealTypePicker.tsx";
+import { api } from "../../lib/api.ts";
+import { currentMealType, useTimezone } from "../../lib/day.ts";
+import { unitLabel } from "../../lib/labels.ts";
+import { cheer } from "../../lib/toast.ts";
+import { announceRewards } from "../../lib/rewards.ts";
 
 type Row = {
   key: string;
@@ -19,14 +21,46 @@ type Row = {
   include: boolean;
   quantityText: string;
   unitName: string;
+  glassSizeMl?: 150 | 250 | 350;
+  addedFatGrams?: 0 | 5 | 10;
 };
+
+type SpeechResultRow = ArrayLike<{ transcript: string }> & { isFinal: boolean };
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: { results: ArrayLike<SpeechResultRow> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+};
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+function speechRecognitionConstructor(): SpeechRecognitionConstructor | null {
+  if (typeof window === "undefined") return null;
+  const speechWindow = window as Window & {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return (
+    speechWindow.SpeechRecognition ??
+    speechWindow.webkitSpeechRecognition ??
+    null
+  );
+}
 
 function unitOptions(s: ParsedMealSuggestion) {
   const units = s.food?.servingUnits ?? [];
   return sortPortionUnits(
-    units.some((u) => u.name === 'g')
+    units.some((unit) => unit.name === "g")
       ? units
-      : [...units, { id: 'g', name: 'g', gramsPerUnit: 1, isDefault: false }],
+      : [
+          ...units,
+          { id: "voice-grams", name: "g", gramsPerUnit: 1, isDefault: false },
+        ],
   );
 }
 
@@ -37,34 +71,78 @@ export function TextLogBox({
   onLogged: (day: DaySummary) => void;
 }) {
   const timezone = useTimezone();
-  const [text, setText] = useState('');
+  const [text, setText] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [mealType, setMealType] = useState<MealType>(() =>
     currentMealType(timezone),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [voiceLanguage, setVoiceLanguage] = useState("hi-IN");
+  const [voiceTranscript, setVoiceTranscript] = useState("");
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const transcriptRef = useRef("");
+  const speechConstructor = speechRecognitionConstructor();
 
-  async function parse() {
-    if (!text.trim()) return;
+  useEffect(() => () => recognitionRef.current?.abort(), []);
+
+  async function parse(input = text) {
+    if (!input.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      const { suggestions } = await api.parseMealText(text);
+      const { suggestions } = await api.parseMealText(input);
       setRows(
         suggestions.map((s, i) => ({
           key: `${i}-${s.query}`,
           suggestion: s,
           include: s.food !== null,
           quantityText: String(s.quantity),
-          unitName: s.unitName ?? s.food?.defaultUnit?.name ?? 'g',
+          unitName: s.unitName ?? s.food?.defaultUnit?.name ?? "g",
+          glassSizeMl: s.unitName === "glass" ? 250 : undefined,
+          addedFatGrams: /paratha|thepla/i.test(`${s.query} ${s.text}`)
+            ? 0
+            : undefined,
         })),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not read that');
+      setError(err instanceof Error ? err.message : "Could not read that");
     } finally {
       setBusy(false);
     }
+  }
+
+  function startVoice() {
+    if (!speechConstructor || listening) return;
+    const recognition = new speechConstructor();
+    recognition.lang = voiceLanguage;
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    transcriptRef.current = "";
+    setVoiceTranscript("");
+    setVoiceError("");
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results)
+        .map((result) => result[0]?.transcript ?? "")
+        .join(" ")
+        .trim();
+      transcriptRef.current = transcript;
+      setVoiceTranscript(transcript);
+      setText(transcript);
+    };
+    recognition.onerror = () => {
+      setVoiceError("Voice input stopped. You can type your meal instead.");
+    };
+    recognition.onend = () => {
+      setListening(false);
+      const transcript = transcriptRef.current.trim();
+      if (transcript) void parse(transcript);
+    };
+    recognitionRef.current = recognition;
+    setListening(true);
+    recognition.start();
   }
 
   function update(key: string, patch: Partial<Row>) {
@@ -89,18 +167,20 @@ export function TextLogBox({
           foodId: r.suggestion.food!.id,
           quantity: Number(r.quantityText),
           unitName: r.unitName,
+          glassSizeMl: r.unitName === "glass" ? r.glassSizeMl : undefined,
+          addedFatGrams: r.addedFatGrams,
         })),
       });
       onLogged(res.day);
       setRows(null);
-      setText('');
+      setText("");
       announceRewards(
         res.rewards,
-        `${cheer()} (${chosen.length} item${chosen.length > 1 ? 's' : ''})`,
+        `${cheer()} (${chosen.length} item${chosen.length > 1 ? "s" : ""})`,
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Could not log these items',
+        err instanceof Error ? err.message : "Could not log these items",
       );
     } finally {
       setBusy(false);
@@ -109,18 +189,85 @@ export function TextLogBox({
 
   return (
     <section className="flex flex-col gap-3 rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
-      <label className="flex flex-col gap-1.5">
-        <span className="font-semibold text-stone-900">Log by typing</span>
-        <span className="text-sm text-stone-500">
-          e.g. “2 roti, 1 katori dal” or “do roti aur ek katori dal”
-        </span>
-        <textarea
-          className="min-h-20 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={500}
-        />
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label
+          htmlFor="meal-text-input"
+          className="font-semibold text-stone-900"
+        >
+          Log by typing
+        </label>
+        <div className="flex items-center gap-1">
+          <Link
+            to="/photo"
+            aria-label="Log with a photo"
+            title="Log with a photo"
+            className="icon-button"
+          >
+            <Camera size={20} />
+          </Link>
+          {speechConstructor && (
+            <>
+              <select
+                aria-label="Speech language"
+                className="min-h-11 rounded-xl border border-stone-200 bg-white px-2 text-sm"
+                value={voiceLanguage}
+                onChange={(event) => setVoiceLanguage(event.target.value)}
+                disabled={listening}
+              >
+                <option value="hi-IN">हिन्दी</option>
+                <option value="en-IN">English</option>
+                <option value="mr-IN">मराठी</option>
+              </select>
+              <button
+                type="button"
+                aria-label={
+                  listening ? "Stop voice logging" : "Start voice logging"
+                }
+                title={listening ? "Stop listening" : "Speak your meal"}
+                onClick={() => {
+                  if (listening) recognitionRef.current?.stop();
+                  else startVoice();
+                }}
+                className={`icon-button ${listening ? "bg-mango-wash" : ""}`}
+              >
+                {listening ? <MicOff size={20} /> : <Mic size={20} />}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      <p id="meal-text-example" className="text-sm text-stone-500">
+        e.g. “2 roti, 1 katori dal” or “do roti aur ek katori dal”
+      </p>
+      {speechConstructor ? (
+        voiceTranscript && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="rounded-xl bg-mango-wash px-3 py-2"
+          >
+            {voiceTranscript}
+          </p>
+        )
+      ) : (
+        <p className="text-xs text-stone-500">
+          Voice input isn’t supported in this browser. You can type your meal
+          instead.
+        </p>
+      )}
+      {voiceError && (
+        <p role="alert" className="text-sm text-red-700">
+          {voiceError}
+        </p>
+      )}
+      <textarea
+        id="meal-text-input"
+        aria-describedby="meal-text-example"
+        className="min-h-20 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        maxLength={500}
+      />
       {rows === null ? (
         <button
           type="button"
@@ -128,7 +275,7 @@ export function TextLogBox({
           disabled={busy || !text.trim()}
           className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800 transition hover:bg-stone-50 disabled:opacity-50"
         >
-          {busy ? 'Reading…' : 'Find foods'}
+          {busy ? "Reading…" : "Find foods"}
         </button>
       ) : (
         <>
@@ -213,6 +360,59 @@ export function TextLogBox({
                           ))}
                         </select>
                       </div>
+                      {row.unitName === "glass" &&
+                        row.glassSizeMl !== undefined && (
+                          <label className="flex items-center gap-2 text-sm">
+                            <span>Glass size</span>
+                            <select
+                              aria-label="Glass size"
+                              className="min-h-11 flex-1 rounded-xl border border-stone-200 bg-white px-3"
+                              value={row.glassSizeMl}
+                              onChange={(event) =>
+                                update(row.key, {
+                                  glassSizeMl: Number(event.target.value) as
+                                    150 | 250 | 350,
+                                })
+                              }
+                            >
+                              <option value={150}>Small · 150 ml</option>
+                              <option value={250}>Regular · 250 ml</option>
+                              <option value={350}>Tall · 350 ml</option>
+                            </select>
+                          </label>
+                        )}
+                      {row.addedFatGrams !== undefined && (
+                        <fieldset className="rounded-xl bg-mango-wash p-3">
+                          <legend className="px-1 text-sm font-semibold">
+                            Butter or ghee on it?
+                          </legend>
+                          <div className="grid grid-cols-3 gap-2">
+                            {(
+                              [
+                                { label: "None", grams: 0 },
+                                { label: "A little", grams: 5 },
+                                { label: "A lot", grams: 10 },
+                              ] as const
+                            ).map((choice) => (
+                              <button
+                                key={choice.grams}
+                                type="button"
+                                aria-pressed={
+                                  row.addedFatGrams === choice.grams
+                                }
+                                onClick={() =>
+                                  update(row.key, {
+                                    addedFatGrams: choice.grams,
+                                  })
+                                }
+                                className={`min-h-11 rounded-xl px-2 text-sm font-semibold ${row.addedFatGrams === choice.grams ? "bg-ink text-cream" : "bg-white"}`}
+                              >
+                                {choice.label}
+                              </button>
+                            ))}
+                          </div>
+                        </fieldset>
+                      )}
                       {!row.suggestion.unitMatched ? (
                         <p className="text-xs text-amber-800">
                           Please check the amount for “{row.suggestion.text}”.
@@ -245,8 +445,8 @@ export function TextLogBox({
               className="min-h-12 flex-[2] rounded-2xl bg-amber-600 px-4 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
             >
               {busy
-                ? 'Logging…'
-                : `Log ${chosen.length} item${chosen.length === 1 ? '' : 's'}`}
+                ? "Logging…"
+                : `Log ${chosen.length} item${chosen.length === 1 ? "" : "s"}`}
             </button>
           </div>
         </>

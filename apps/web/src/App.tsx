@@ -21,6 +21,7 @@ import {
   SwapCardsPage,
 } from "./features/world/WorldPages.tsx";
 import { GamesPage } from "./features/world/GamesPage.tsx";
+import { PhotoLogPage } from "./features/ai/PhotoLogPage.tsx";
 import { api, loadMe, refreshSessionOnce, useAuthStore } from "./lib/api.ts";
 import "./App.css";
 
@@ -198,6 +199,7 @@ export default function App() {
           }
         />
         <Route path="/today" element={guarded(<TodayPage />)} />
+        <Route path="/photo" element={guarded(<PhotoLogPage />)} />
         <Route path="/khel" element={guarded(<KhelHubPage />)} />
         <Route
           path="/khel/which"

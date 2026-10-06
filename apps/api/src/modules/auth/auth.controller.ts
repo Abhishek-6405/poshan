@@ -33,6 +33,8 @@ import {
 } from './decorators/current-user.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
+const E2E_AUTH_LIMIT = process.env.POSHAN_AI_TEST_MOCK === '1' ? 1000 : undefined;
+
 @Controller()
 export class AuthController {
   constructor(
@@ -41,7 +43,7 @@ export class AuthController {
   ) {}
 
   @Post('auth/register')
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: E2E_AUTH_LIMIT ?? 5, ttl: 60_000 } })
   async register(
     @Body(new ZodValidationPipe(RegisterRequestSchema)) body: RegisterRequest,
     @Res({ passthrough: true }) res: Response,
@@ -99,7 +101,7 @@ export class AuthController {
 
   @Post('auth/refresh')
   @HttpCode(200)
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Throttle({ default: { limit: E2E_AUTH_LIMIT ?? 30, ttl: 60_000 } })
   async refresh(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,

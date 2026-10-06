@@ -91,6 +91,26 @@ export class MealsService {
     const loggedAt = input.loggedAt ? new Date(input.loggedAt) : new Date();
     const localDate = localDateOf(loggedAt, timezone);
     const items = await this.buildItems(userId, input.items);
+    if (input.cookingOilGrams) {
+      items.push(
+        itemData(
+          {
+            foodId: null,
+            recipeId: null,
+            nameSnapshot: 'Cooking oil / ghee',
+            quantity: input.cookingOilGrams,
+            unitName: 'g',
+          },
+          {
+            grams: input.cookingOilGrams,
+            energyKcal: input.cookingOilGrams * 9,
+            proteinG: 0,
+            carbsG: 0,
+            fatG: input.cookingOilGrams,
+          },
+        ),
+      );
+    }
 
     const row = await this.prisma.mealLog.create({
       data: {
@@ -367,14 +387,31 @@ export class MealsService {
           `${food.nameEn} has no nutrition data yet`,
         );
       const baseGrams = gramsPerUnitFor(food.servingUnits, input.unitName);
-      const gramsPerUnit =
+      let gramsPerUnit =
         baseGrams !== null && input.unitName === 'katori'
           ? katoriGrams(baseGrams, size)
           : baseGrams;
+      if (input.unitName === 'glass' && input.glassSizeMl !== undefined) {
+        const baseGlass =
+          gramsPerUnitFor(food.servingUnits, 'glass') ??
+          gramsPerUnitFor(food.servingUnits, 'ml') ??
+          250;
+        gramsPerUnit = (baseGlass * input.glassSizeMl) / 250;
+      }
       if (gramsPerUnit === null) {
         throw new BadRequestException(
           `"${input.unitName}" is not a unit for ${food.nameEn}`,
         );
+      }
+      const snapshot = snapshotForPortion(
+        food.nutrients,
+        input.quantity,
+        gramsPerUnit,
+      );
+      if ('addedFatGrams' in input && input.addedFatGrams) {
+        snapshot.grams += input.addedFatGrams;
+        snapshot.energyKcal += input.addedFatGrams * 9;
+        snapshot.fatG += input.addedFatGrams;
       }
       items.push(
         itemData(
@@ -387,7 +424,7 @@ export class MealsService {
             quantity: input.quantity,
             unitName: input.unitName,
           },
-          snapshotForPortion(food.nutrients, input.quantity, gramsPerUnit),
+          snapshot,
         ),
       );
     }

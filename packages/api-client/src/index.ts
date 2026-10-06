@@ -6,10 +6,14 @@ import {
   APP_NAME,
   WorldStateSchema,
   GameViewSchema,
+  PhotoLoggingStatusSchema,
+  PhotoScanResponseSchema,
   type GameKind,
   type GameAnswer,
   type WorldState,
   type GameView,
+  type PhotoLoggingStatus,
+  type PhotoScanResponse,
   AddFavoriteResponseSchema,
   AuthTokensResponseSchema,
   BarcodeLookupResponseSchema,
@@ -356,6 +360,34 @@ export class PoshanApiClient {
     return ParseMealTextResponseSchema.parse(await res.json());
   }
 
+  async getPhotoLoggingStatus(): Promise<PhotoLoggingStatus> {
+    const res = await this.request('/ai/photo-status', {
+      method: 'GET',
+      auth: true,
+    });
+    return PhotoLoggingStatusSchema.parse(await res.json());
+  }
+
+  async acceptPhotoPrivacyNotice(): Promise<PhotoLoggingStatus> {
+    const res = await this.request('/ai/photo-notice', {
+      method: 'POST',
+      body: { accepted: true },
+      auth: true,
+    });
+    return PhotoLoggingStatusSchema.parse(await res.json());
+  }
+
+  async scanMealPhoto(photo: Blob): Promise<PhotoScanResponse> {
+    const form = new FormData();
+    form.append('photo', photo, 'meal.jpg');
+    const res = await this.request('/ai/meal-photo', {
+      method: 'POST',
+      body: form,
+      auth: true,
+    });
+    return PhotoScanResponseSchema.parse(await res.json());
+  }
+
   // --- Recipes ---
 
   async listRecipes(): Promise<RecipesListResponse> {
@@ -609,7 +641,9 @@ export class PoshanApiClient {
     const headers: Record<string, string> = {
       Accept: "application/json",
     };
-    if (options.body !== undefined) {
+    const isFormData =
+      typeof FormData !== 'undefined' && options.body instanceof FormData;
+    if (options.body !== undefined && !isFormData) {
       headers["Content-Type"] = "application/json";
     }
     if (options.auth) {
@@ -623,7 +657,11 @@ export class PoshanApiClient {
       method: options.method,
       headers,
       body:
-        options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        options.body === undefined
+          ? undefined
+          : isFormData
+            ? (options.body as FormData)
+            : JSON.stringify(options.body),
       credentials: "include",
     });
 

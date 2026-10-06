@@ -7,6 +7,18 @@ import { LocalDateSchema } from "./dates";
 import { RewardsSchema } from "./engagement";
 import { FoodDetailSchema } from "./foods";
 import { MacroAmountsSchema, NutritionSnapshotSchema } from "./nutrition";
+import { CookingOilGramsSchema } from "./ai-logging";
+
+const GlassSizeMlSchema = z.union([
+  z.literal(150),
+  z.literal(250),
+  z.literal(350),
+]);
+const AddedFatGramsSchema = z.union([
+  z.literal(0),
+  z.literal(5),
+  z.literal(10),
+]);
 
 export const MealTypeSchema = z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]);
 export type MealType = z.infer<typeof MealTypeSchema>;
@@ -24,11 +36,18 @@ export function defaultMealTypeFor(hour: number): MealType {
 const IsoDateTimeSchema = z.string().datetime({ offset: true });
 
 export const MealItemInputSchema = z.union([
-  z.object({
-    foodId: z.string().uuid("Invalid food id"),
-    quantity: z.number().positive("Quantity must be above zero").max(10000),
-    unitName: z.string().trim().min(1).max(40),
-  }),
+  z
+    .object({
+      foodId: z.string().uuid("Invalid food id"),
+      quantity: z.number().positive("Quantity must be above zero").max(10000),
+      unitName: z.string().trim().min(1).max(40),
+      glassSizeMl: GlassSizeMlSchema.optional(),
+      addedFatGrams: AddedFatGramsSchema.optional(),
+    })
+    .refine(
+      (item) => item.glassSizeMl === undefined || item.unitName === "glass",
+      "Glass size only applies to glass portions",
+    ),
   z.object({
     recipeId: z.string().uuid("Invalid recipe id"),
     servings: z.number().positive("Servings must be above zero").max(100),
@@ -41,6 +60,7 @@ export const CreateMealRequestSchema = z.object({
   loggedAt: IsoDateTimeSchema.optional(),
   notes: z.string().trim().max(300).optional(),
   items: z.array(MealItemInputSchema).min(1, "Add at least one item").max(30),
+  cookingOilGrams: CookingOilGramsSchema.optional(),
 });
 export type CreateMealRequest = z.infer<typeof CreateMealRequestSchema>;
 
@@ -51,7 +71,10 @@ export const UpdateMealRequestSchema = z
       .array(
         z.object({
           id: z.string().uuid(),
-          quantity: z.number().positive("Quantity must be above zero").max(10000),
+          quantity: z
+            .number()
+            .positive("Quantity must be above zero")
+            .max(10000),
         }),
       )
       .max(30)
@@ -59,7 +82,10 @@ export const UpdateMealRequestSchema = z
     removeItemIds: z.array(z.string().uuid()).max(30).optional(),
   })
   .refine(
-    (v) => v.mealType !== undefined || (v.items?.length ?? 0) > 0 || (v.removeItemIds?.length ?? 0) > 0,
+    (v) =>
+      v.mealType !== undefined ||
+      (v.items?.length ?? 0) > 0 ||
+      (v.removeItemIds?.length ?? 0) > 0,
     "Nothing to update",
   );
 export type UpdateMealRequest = z.infer<typeof UpdateMealRequestSchema>;
@@ -127,7 +153,9 @@ export const MealResponseSchema = z.object({
 });
 export type MealResponse = z.infer<typeof MealResponseSchema>;
 
-export const MealsListResponseSchema = z.object({ meals: z.array(MealLogSchema) });
+export const MealsListResponseSchema = z.object({
+  meals: z.array(MealLogSchema),
+});
 export type MealsListResponse = z.infer<typeof MealsListResponseSchema>;
 
 export const ParsedMealSuggestionSchema = z.object({

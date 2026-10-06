@@ -126,22 +126,31 @@ export function HomePage() {
           </span>
         </div>
       </Link>
-      {homeWorld?.adventure && !homeWorld.adventure.collected && (() => {
-        const ready = homeWorld.adventure.ready || now >= Date.parse(homeWorld.adventure.returnsAt);
-        const minutes = Math.max(0, Math.ceil((Date.parse(homeWorld.adventure.returnsAt) - now) / 60_000));
-        const status = ready
-          ? "A postcard is waiting!"
-          : `${buddyName} is exploring ${homeWorld.adventure.place} · back in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-        return (
-          <Link
-            to="/buddy"
-            aria-label={status}
-            className="rounded-[18px] bg-mint-wash px-4 py-3 text-sm font-semibold text-protein"
-          >
-            {status}
-          </Link>
-        );
-      })()}
+      {homeWorld?.adventure &&
+        !homeWorld.adventure.collected &&
+        (() => {
+          const ready =
+            homeWorld.adventure.ready ||
+            now >= Date.parse(homeWorld.adventure.returnsAt);
+          const minutes = Math.max(
+            0,
+            Math.ceil(
+              (Date.parse(homeWorld.adventure.returnsAt) - now) / 60_000,
+            ),
+          );
+          const status = ready
+            ? "A postcard is waiting!"
+            : `${buddyName} is exploring ${homeWorld.adventure.place} · back in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+          return (
+            <Link
+              to="/buddy"
+              aria-label={status}
+              className="rounded-[18px] bg-mint-wash px-4 py-3 text-sm font-semibold text-protein"
+            >
+              {status}
+            </Link>
+          );
+        })()}
       {dash?.care && (
         <Card className="!bg-sky-50" role="note">
           {dash.care.message}
@@ -185,6 +194,12 @@ export function HomePage() {
               to: "/today#type",
               wash: "bg-pink-100",
             },
+            {
+              label: "Photo",
+              Icon: Camera,
+              to: "/photo",
+              wash: "bg-sky-100",
+            },
           ].map(({ label, Icon, to, wash }) => (
             <Link
               key={label}
@@ -199,16 +214,6 @@ export function HomePage() {
               {label}
             </Link>
           ))}
-          <button
-            disabled
-            title="Photo logging coming soon"
-            className="card flex flex-col items-center gap-2 !rounded-[20px] !p-2 text-sm font-semibold"
-          >
-            <span className="flex size-11 items-center justify-center rounded-full bg-sky-100">
-              <Camera size={22} />
-            </span>
-            Photo<span className="text-[11px] text-muted">Coming soon</span>
-          </button>
         </div>
       </section>
       <DailyQuestsCard

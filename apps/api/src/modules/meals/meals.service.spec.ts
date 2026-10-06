@@ -65,7 +65,14 @@ describe('MealsService', () => {
   type CreatedMeal = {
     mealType: string;
     localDate: Date;
-    items: { create: Record<string, unknown>[] };
+    items: {
+      create: {
+        nameSnapshot: string;
+        gramsTotal: number;
+        energyKcal: number;
+        fatG: number;
+      }[];
+    };
   };
   const createdData = (): CreatedMeal =>
     (prisma.mealLog.create.mock.calls[0] as [{ data: CreatedMeal }])[0].data;
@@ -151,6 +158,62 @@ describe('MealsService', () => {
       expect.objectContaining({ gramsTotal: 80 }),
     );
     expect(created.items.create[0]?.energyKcal).toBeCloseTo(237.6);
+  });
+
+  it('stores photo oil, voice glass size and butter as server nutrition snapshots', async () => {
+    prisma.food.findMany.mockResolvedValue([
+      {
+        id: FOOD_ID,
+        nameEn: 'Roti',
+        brand: null,
+        nutrients: { energyKcal: 297, proteinG: 9.5, carbsG: 51, fatG: 5.5 },
+        servingUnits: [{ name: 'piece', gramsPerUnit: 40 }],
+      },
+      {
+        id: '33333333-3333-3333-3333-333333333334',
+        nameEn: 'Lassi',
+        brand: null,
+        nutrients: { energyKcal: 75, proteinG: 2.8, carbsG: 12, fatG: 2 },
+        servingUnits: [
+          { name: 'glass', gramsPerUnit: 250 },
+          { name: 'ml', gramsPerUnit: 1 },
+        ],
+      },
+    ]);
+
+    await service.create(USER_ID, {
+      mealType: 'LUNCH',
+      cookingOilGrams: 10,
+      items: [
+        {
+          foodId: FOOD_ID,
+          quantity: 2,
+          unitName: 'piece',
+          addedFatGrams: 5,
+        },
+        {
+          foodId: '33333333-3333-3333-3333-333333333334',
+          quantity: 1,
+          unitName: 'glass',
+          glassSizeMl: 150,
+        },
+      ],
+    });
+
+    const createdItems = createdData().items.create;
+    expect(createdItems.map((item) => item.nameSnapshot)).toEqual([
+      'Roti',
+      'Lassi',
+      'Cooking oil / ghee',
+    ]);
+    expect(createdItems[0]?.gramsTotal).toBe(85);
+    expect(createdItems[0]?.energyKcal).toBeCloseTo(282.6);
+    expect(createdItems[0]?.fatG).toBeCloseTo(9.4);
+    expect(createdItems[1]?.gramsTotal).toBe(150);
+    expect(createdItems[1]?.energyKcal).toBe(112.5);
+    expect(createdItems[2]?.gramsTotal).toBe(10);
+    expect(createdItems[2]?.energyKcal).toBe(90);
+    expect(createdItems[2]?.fatG).toBe(10);
   });
 
   it('day summary returns totals, targets and remaining', async () => {

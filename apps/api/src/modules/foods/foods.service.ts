@@ -3,6 +3,7 @@ import { FoodSource, Prisma } from '@prisma/client';
 import {
   normalizeSearchText,
   rankFoodSearchResults,
+  scoreFoodMatch,
   type AddFavoriteResponse,
   type BarcodeLookupResponse,
   type DietType,
@@ -91,6 +92,51 @@ export class FoodsService {
     return {
       items: rankFoodSearchResults(query.q, summaries, dietType, query.limit),
     };
+  }
+
+  /** Top fuzzy candidates without the normal search cutoff, for correction UIs. */
+  async closestMatches(userId: string, query: string, limit = 3) {
+    const term = normalizeSearchText(query);
+    if (!term) return [];
+    const candidates = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT f."id"
+      FROM "Food" f
+      WHERE f."deletedAt" IS NULL
+      ORDER BY GREATEST(
+        similarity(lower(f."nameEn"), ${term}),
+        word_similarity(${term}, food_search_document(f."nameEn", f."aliases")),
+        similarity(lower(coalesce(f."nameHi", '')), ${term}),
+        similarity(lower(coalesce(f."nameMr", '')), ${term}),
+        word_similarity(${term}, lower(coalesce(f."nameHi", ''))),
+        word_similarity(${term}, lower(coalesce(f."nameMr", '')))
+      ) DESC, f."nameEn"
+      LIMIT ${SEARCH_CANDIDATES}
+    `;
+    if (candidates.length === 0) return [];
+    const [dietType, rows] = await Promise.all([
+      this.getDietType(userId),
+      this.prisma.food.findMany({
+        where: {
+          id: { in: candidates.map((candidate) => candidate.id) },
+          deletedAt: null,
+        },
+        include: foodInclude(userId),
+      }),
+    ]);
+    const size = await getKatoriSize(this.prisma, userId);
+    return rows
+      .map((row) => toFoodSummary(row, dietType, size))
+      .map((food) => ({ food, score: scoreFoodMatch(query, food) }))
+      .sort(
+        (left, right) =>
+          Number(right.food.matchesDiet !== false) -
+            Number(left.food.matchesDiet !== false) ||
+          right.score - left.score ||
+          Number(right.food.isVerified) - Number(left.food.isVerified) ||
+          left.food.nameEn.localeCompare(right.food.nameEn),
+      )
+      .slice(0, Math.max(1, Math.min(limit, 10)))
+      .map(({ food }) => food);
   }
 
   async getById(userId: string, id: string): Promise<FoodDetailResponse> {

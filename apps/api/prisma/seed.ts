@@ -11,6 +11,11 @@ import { config as loadEnv } from 'dotenv';
 import { PrismaClient, FoodSource } from '@prisma/client';
 import { findRepoRootEnvPath } from '../src/common/repo-root-env';
 import { seedWorld } from './seed-world';
+import {
+  INDIAN_PLACEHOLDER_FOOD_COUNT,
+  PLACEHOLDER_NUTRITION_NOTE,
+  seedIndianPlaceholderFoods,
+} from './seed-indian-foods';
 
 loadEnv({ path: findRepoRootEnvPath(__dirname) });
 
@@ -761,7 +766,7 @@ const FOODS: FoodSeed[] = [
     nameEn: 'Misal pav',
     nameHi: 'मिसळ पाव',
     nameMr: 'मिसळ पाव',
-    aliases: ['misal', 'misal pav'],
+    aliases: ['misal pav curry'],
     nutrients: {
       energyKcal: 175,
       proteinG: 7.0,
@@ -1047,6 +1052,7 @@ async function upsertFood(food: FoodSeed): Promise<void> {
       sourceRef,
       isVerified: false,
       isIndian: true,
+      verificationNote: PLACEHOLDER_NUTRITION_NOTE,
       nutrients: {
         create: food.nutrients,
       },
@@ -1066,6 +1072,7 @@ async function upsertFood(food: FoodSeed): Promise<void> {
       ...food.diet,
       isVerified: false,
       isIndian: true,
+      verificationNote: PLACEHOLDER_NUTRITION_NOTE,
       deletedAt: null,
     },
   });
@@ -1143,6 +1150,10 @@ async function main(): Promise<void> {
   for (const food of FOODS) {
     await upsertFood(food);
   }
+  console.log(
+    `Seeding ${INDIAN_PLACEHOLDER_FOOD_COUNT} additional Indian foods (placeholders, unverified)...`,
+  );
+  await seedIndianPlaceholderFoods(prisma);
 
   console.log('Seeding streak kinds...');
   await seedStreakKinds();
