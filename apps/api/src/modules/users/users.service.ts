@@ -236,6 +236,10 @@ export class UsersService {
           },
         },
         aiDailyUsage: true,
+        stepLogs: true,
+        foodPrices: true,
+        mealPlans: true,
+        groceryLists: true,
       },
     });
     return data;

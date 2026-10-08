@@ -22,4 +22,14 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/node_modules/') && /framer-motion|motion-dom|motion-utils/.test(id)) return 'animation';
+          if (id.includes('/node_modules/') && id.includes('/zod/')) return 'validation';
+        },
+      },
+    },
+  },
 })

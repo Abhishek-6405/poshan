@@ -124,6 +124,7 @@ export type FamilyHighScores = z.infer<typeof FamilyHighScoresSchema>;
 
 export const FoodStoryPeriodSchema = z.enum(["week", "month"]);
 export type FoodStoryPeriod = z.infer<typeof FoodStoryPeriodSchema>;
+export const StoryHistorySchema = z.array(z.object({ period: FoodStoryPeriodSchema, start: z.string(), label: z.string() }));
 export const FoodStorySchema = z.object({
   period: FoodStoryPeriodSchema,
   periodLabel: z.string(),

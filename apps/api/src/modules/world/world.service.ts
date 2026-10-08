@@ -361,14 +361,21 @@ export class WorldService {
         xp: row.quest.xpReward,
         completed: row.completedAt !== null,
       })),
-      shop: items.map((item) => ({
-        ...item,
-        slot: RoomSlotSchema.parse(item.slot),
-        owned: inventory.some((owned) => owned.itemId === item.id),
-        equipped: inventory.some(
-          (owned) => owned.itemId === item.id && owned.equipped,
-        ),
-      })),
+      shop: items
+        .filter(
+          (item) =>
+            item.code !== 'mango-season' ||
+            [3, 4, 5, 6].includes(Number(date.slice(5, 7))) ||
+            inventory.some((owned) => owned.itemId === item.id),
+        )
+        .map((item) => ({
+          ...item,
+          slot: RoomSlotSchema.parse(item.slot),
+          owned: inventory.some((owned) => owned.itemId === item.id),
+          equipped: inventory.some(
+            (owned) => owned.itemId === item.id && owned.equipped,
+          ),
+        })),
       adventure: latest
         ? {
             id: latest.id,
@@ -415,6 +422,14 @@ export class WorldService {
     await this.withUser(userId, async (tx) => {
       const item = await tx.buddyShopItem.findUnique({ where: { id: itemId } });
       if (!item) throw new NotFoundException('Shop item not found');
+      if (
+        item.code === 'mango-season' &&
+        ![3, 4, 5, 6].includes(Number(date.slice(5, 7)))
+      ) {
+        throw new BadRequestException(
+          'Mango Season outfits are available March through June.',
+        );
+      }
       const owned = await tx.buddyInventory.findUnique({
         where: { userId_itemId: { userId, itemId } },
       });

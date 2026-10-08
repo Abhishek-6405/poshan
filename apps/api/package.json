@@ -41,6 +41,7 @@
     "cookie-parser": "^1.4.7",
     "csv-parse": "^7.0.3",
     "google-auth-library": "^11.1.0",
+    "javascript-lp-solver": "^1.0.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "zod": "^3.24.2"

@@ -220,9 +220,12 @@ export function ProfilePage() {
             <ChevronRight size={18} />
           </span>
         </button>
+        <Link to="/meal-plan" className="settings-row">Weekly meal plan <ChevronRight size={18} /></Link>
+        <Link to="/insights" className="settings-row">Vitamins, steps and water <ChevronRight size={18} /></Link>
+        <Link to="/festival" className="settings-row">Festival and fasting modes <ChevronRight size={18} /></Link>
+        <Link to="/stories" className="settings-row">My stories <ChevronRight size={18} /></Link>
+        <div className="settings-row"><span>Connected apps: coming in the mobile app</span></div>
         {[
-          'Festival and fasting modes',
-          'Connected apps',
           'Reminders',
           'Parivaar and privacy',
         ].map((label) => (

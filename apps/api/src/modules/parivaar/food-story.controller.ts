@@ -1,4 +1,4 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
   CurrentUser,
@@ -11,8 +11,17 @@ import { FoodStoryService } from './food-story.service';
 export class FoodStoryController {
   constructor(private readonly stories: FoodStoryService) {}
 
+  @Get('history')
+  history(@CurrentUser() user: AuthRequestUser) {
+    return this.stories.history(user.userId);
+  }
+
   @Get(':period')
-  get(@CurrentUser() user: AuthRequestUser, @Param('period') period: string) {
-    return this.stories.get(user.userId, period);
+  get(
+    @CurrentUser() user: AuthRequestUser,
+    @Param('period') period: string,
+    @Query('start') start?: string,
+  ) {
+    return this.stories.get(user.userId, period, start);
   }
 }

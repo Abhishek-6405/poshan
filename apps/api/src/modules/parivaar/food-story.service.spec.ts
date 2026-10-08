@@ -132,4 +132,23 @@ describe('FoodStoryService', () => {
     expect(dbDate(gameBounds.gte)).toBe('2026-09-01');
     expect(dbDate(gameBounds.lte)).toBe('2026-09-30');
   });
+  it('opens an explicitly selected completed historical week and rejects future periods', async () => {
+    await service.get(
+      '11111111-1111-4111-8111-111111111111',
+      'week',
+      '2026-09-21',
+    );
+    expect(dbDate(queriedMealWindows[0].gte)).toBe('2026-09-21');
+    expect(dbDate(queriedMealWindows[0].lte)).toBe('2026-09-27');
+    await expect(
+      service.get('11111111-1111-4111-8111-111111111111', 'week', '2026-10-12'),
+    ).rejects.toThrow('not complete');
+    await expect(
+      service.get(
+        '11111111-1111-4111-8111-111111111111',
+        'month',
+        '2026-09-15',
+      ),
+    ).rejects.toThrow('valid story period');
+  });
 });

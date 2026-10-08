@@ -18,6 +18,8 @@ import {
   type IdentifiedMealPart,
   scoreFoodMatch,
   smartMealTip,
+  activeFestival,
+  FestivalModeSchema,
   type IdentifiedMealItem,
   type ParsedMealSuggestion,
   type PhotoScanItem,
@@ -103,7 +105,13 @@ export class AiService {
       const date = localDateOf(new Date(), timezone);
       const profile = await this.prisma.userProfile.findUnique({
         where: { userId },
-        select: { photoAiNoticeAcceptedAt: true, dietType: true },
+        select: {
+          photoAiNoticeAcceptedAt: true,
+          dietType: true,
+          festivalMode: true,
+          festivalStart: true,
+          festivalEnd: true,
+        },
       });
       if (!profile?.photoAiNoticeAcceptedAt) {
         throw new ForbiddenException(
@@ -150,6 +158,19 @@ export class AiService {
         profile.dietType,
         totals.proteinG,
         target?.proteinG ?? null,
+        activeFestival(
+          {
+            festivalMode: FestivalModeSchema.safeParse(profile.festivalMode)
+              .success
+              ? FestivalModeSchema.parse(profile.festivalMode)
+              : null,
+            festivalStart:
+              profile.festivalStart?.toISOString().slice(0, 10) ?? null,
+            festivalEnd:
+              profile.festivalEnd?.toISOString().slice(0, 10) ?? null,
+          },
+          date,
+        ),
       );
       return PhotoScanResponseSchema.parse({
         items,

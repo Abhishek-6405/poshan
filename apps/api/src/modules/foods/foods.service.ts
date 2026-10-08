@@ -4,6 +4,10 @@ import {
   normalizeSearchText,
   rankFoodSearchResults,
   scoreFoodMatch,
+  activeFestival,
+  FestivalModeSchema,
+  festivalAllows,
+  localDateOf,
   type AddFavoriteResponse,
   type BarcodeLookupResponse,
   type DietType,
@@ -83,12 +87,30 @@ export class FoodsService {
     const [dietType, rows] = await Promise.all([
       this.getDietType(userId),
       this.prisma.food.findMany({
-        where: { id: { in: candidates.map((c) => c.id) }, deletedAt: null },
+        where: {
+          id: { in: candidates.map((c) => c.id) },
+          deletedAt: null,
+        },
         include: foodInclude(userId),
       }),
     ]);
     const size = await getKatoriSize(this.prisma, userId);
-    const summaries = rows.map((row) => toFoodSummary(row, dietType, size));
+    const profile = await this.prisma.userProfile.findUnique({
+      where: { userId },
+    });
+    const festival = FestivalModeSchema.safeParse(profile?.festivalMode);
+    const mode = activeFestival(
+      {
+        festivalMode: festival.success ? festival.data : null,
+        festivalStart:
+          profile?.festivalStart?.toISOString().slice(0, 10) ?? null,
+        festivalEnd: profile?.festivalEnd?.toISOString().slice(0, 10) ?? null,
+      },
+      localDateOf(new Date(), profile?.timezone ?? 'Asia/Kolkata'),
+    );
+    const summaries = rows
+      .filter((row) => festivalAllows(row.festivalModes, mode))
+      .map((row) => toFoodSummary(row, dietType, size));
     return {
       items: rankFoodSearchResults(query.q, summaries, dietType, query.limit),
     };
@@ -229,7 +251,12 @@ export class FoodsService {
     const [dietType, favorites] = await Promise.all([
       this.getDietType(userId),
       this.prisma.foodFavorite.findMany({
-        where: { userId, food: { deletedAt: null } },
+        where: {
+          userId,
+          food: {
+            deletedAt: null,
+          },
+        },
         orderBy: { createdAt: 'desc' },
         include: { food: { include: foodInclude(userId) } },
       }),

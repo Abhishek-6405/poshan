@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   calculateFoodStory,
   localDateOf,
@@ -54,11 +54,58 @@ function periodLabel(
 export class FoodStoryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async get(userId: string, rawPeriod: string) {
+  async history(userId: string) {
+    const timezone = await getUserTimezone(this.prisma, userId);
+    const today = localDateOf(new Date(), timezone);
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { createdAt: true },
+    });
+    const earliest = localDateOf(user.createdAt, timezone);
+    const entries: { period: FoodStoryPeriod; start: string; label: string }[] =
+      [];
+    for (const period of ['week', 'month'] as const) {
+      let range = previousRange(period, today);
+      for (let index = 0; index < 104 && range.end >= earliest; index += 1) {
+        entries.push({
+          period,
+          start: range.start,
+          label: `${period === 'week' ? 'Week' : 'Month'} · ${periodLabel(period, range.start, range.end)}`,
+        });
+        range = previousRange(period, range.start);
+      }
+    }
+    return entries;
+  }
+
+  async get(userId: string, rawPeriod: string, requestedStart?: string) {
     const period = FoodStoryPeriodSchema.parse(rawPeriod);
     const timezone = await getUserTimezone(this.prisma, userId);
     const today = localDateOf(new Date(), timezone);
-    const range = previousRange(period, today);
+    let range = previousRange(period, today);
+    if (requestedStart) {
+      const startDate = new Date(`${requestedStart}T12:00:00Z`);
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(requestedStart) ||
+        !Number.isFinite(startDate.getTime()) ||
+        startDate.toISOString().slice(0, 10) !== requestedStart ||
+        (period === 'week'
+          ? startDate.getUTCDay() !== 1
+          : startDate.getUTCDate() !== 1)
+      )
+        throw new BadRequestException('Choose a valid story period.');
+      if (period === 'week')
+        range = { start: requestedStart, end: addDays(requestedStart, 6) };
+      else {
+        startDate.setUTCMonth(startDate.getUTCMonth() + 1);
+        range = {
+          start: requestedStart,
+          end: addDays(startDate.toISOString().slice(0, 10), -1),
+        };
+      }
+      if (range.end >= today)
+        throw new BadRequestException('This story period is not complete yet.');
+    }
     const [meals, streak, scores, companion, xp, questXp] = await Promise.all([
       this.prisma.mealLog.findMany({
         where: {

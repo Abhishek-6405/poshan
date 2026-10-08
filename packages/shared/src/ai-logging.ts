@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FoodDetailSchema, FoodSummarySchema } from "./foods";
 import type { DietType } from "./profile";
+import type { FestivalMode } from "./planning";
 import { calculatePortionNutrition, type NutrientsPer100g } from "./nutrition";
 
 export const AI_PORTION_UNIT_NAMES = [
@@ -170,6 +171,7 @@ export function smartMealTip(
   diet: DietType | null,
   proteinG: number,
   dailyProteinTargetG: number | null,
+  festival: FestivalMode | null = null,
 ): string | null {
   if (
     !dailyProteinTargetG ||
@@ -177,6 +179,11 @@ export function smartMealTip(
     proteinG >= dailyProteinTargetG * 0.25
   ) {
     return null;
+  }
+  if (festival && festival !== "RAMADAN") {
+    return diet === "VEGAN"
+      ? "Consider suitable nuts and seeds for your fasting tradition; ingredient lists need review."
+      : "Curd or plain paneer may fit your fasting tradition; ingredient lists need review.";
   }
   switch (diet ?? "NON_VEGETARIAN") {
     case "VEGAN":

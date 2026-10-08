@@ -98,6 +98,7 @@ export function ProgressPage() {
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
+      <Link to="/stories" className="min-h-11 py-2 font-bold text-mango-deep">My stories</Link>
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
           Progress

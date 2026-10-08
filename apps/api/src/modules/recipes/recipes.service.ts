@@ -21,6 +21,12 @@ import {
   type RecipeSummary,
   type UpdateRecipeRequest,
 } from '@poshan/shared';
+import {
+  activeFestival,
+  FestivalModeSchema,
+  festivalAllows,
+  localDateOf,
+} from '@poshan/shared';
 import { gramsPerUnitFor } from '../../common/local-date';
 import { getKatoriSize } from '../../common/katori-preference';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -164,7 +170,25 @@ export class RecipesService {
       where: { userId, deletedAt: null },
       include: recipeInclude,
     });
+    const profile = await this.prisma.userProfile.findUnique({
+      where: { userId },
+    });
+    const parsedMode = FestivalModeSchema.safeParse(profile?.festivalMode);
+    const mode = activeFestival(
+      {
+        festivalMode: parsedMode.success ? parsedMode.data : null,
+        festivalStart:
+          profile?.festivalStart?.toISOString().slice(0, 10) ?? null,
+        festivalEnd: profile?.festivalEnd?.toISOString().slice(0, 10) ?? null,
+      },
+      localDateOf(new Date(), profile?.timezone ?? 'Asia/Kolkata'),
+    );
     return rows
+      .filter((row) =>
+        row.ingredients.every((ingredient) =>
+          festivalAllows(ingredient.food.festivalModes, mode),
+        ),
+      )
       .map((row) => ({ row, score: scoreText(query, row.name) }))
       .filter((entry) => entry.score >= MIN_SEARCH_SCORE)
       .sort((a, b) => b.score - a.score || a.row.name.localeCompare(b.row.name))
@@ -201,7 +225,10 @@ export class RecipesService {
   ): Promise<IngredientRowInput[]> {
     const size = await getKatoriSize(this.prisma, userId);
     const foods = await this.prisma.food.findMany({
-      where: { id: { in: inputs.map((i) => i.foodId) }, deletedAt: null },
+      where: {
+        id: { in: inputs.map((i) => i.foodId) },
+        deletedAt: null,
+      },
       include: { servingUnits: true },
     });
     const byId = new Map(foods.map((f) => [f.id, f]));

@@ -1,96 +1,33 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Share2, Sprout } from "lucide-react";
 import type { FoodStory, FoodStoryPeriod } from "@poshan/shared";
 import { Button, Card } from "../../components/ui.tsx";
 import { api } from "../../lib/api.ts";
 
-function drawStoryCard(story: FoodStory): Promise<Blob> {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1080;
-  canvas.height = 1350;
-  const context = canvas.getContext("2d");
-  if (!context) return Promise.reject(new Error("Could not prepare the story image."));
-  context.fillStyle = "#B8480B";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = "#C95A1A";
-  context.beginPath();
-  context.arc(1030, 210, 210, 0, Math.PI * 2);
-  context.fill();
-  context.fillStyle = "#A33F09";
-  context.beginPath();
-  context.arc(70, 1240, 180, 0, Math.PI * 2);
-  context.fill();
-  context.fillStyle = "#FFF7E8";
-  context.font = "700 42px Mukta, sans-serif";
-  context.fillText("POSHAN · FOOD STORY", 72, 100);
-  context.fillStyle = "#FFE4BC";
-  context.font = "700 34px Mukta, sans-serif";
-  context.fillText(story.periodLabel.toUpperCase(), 72, 178);
-  context.fillStyle = "#FFF7E8";
-  context.font = "800 160px 'Baloo 2', sans-serif";
-  context.fillText(String(story.differentFoods), 72, 365);
-  context.font = "700 52px 'Baloo 2', sans-serif";
-  context.fillText("different foods on your plate", 72, 430);
-
-  const tiles = [
-    ["Top protein", story.topProteinFood ?? "A varied plate"],
-    ["Longest streak", `${story.longestStreakDays} days`],
-    ["Favourite meal", story.favouriteMeal ?? "A new favourite awaits"],
-    ["Khel wins", String(story.khelWins)],
-  ];
-  tiles.forEach(([label, value], index) => {
-    const x = 72 + (index % 2) * 486;
-    const y = 505 + Math.floor(index / 2) * 202;
-    context!.fillStyle = "#FFF7E8";
-    context!.beginPath();
-    context!.roundRect(x, y, 446, 166, 32);
-    context!.fill();
-    context!.fillStyle = "#6B5A48";
-    context!.font = "600 30px Mukta, sans-serif";
-    context!.fillText(label, x + 28, y + 54);
-    context!.fillStyle = "#2A1B0D";
-    context!.font = "800 46px 'Baloo 2', sans-serif";
-    context!.fillText(value.slice(0, 22), x + 28, y + 116);
-  });
-  context.fillStyle = "#2A1B0D";
-  context.beginPath();
-  context.roundRect(72, 950, 936, 210, 34);
-  context.fill();
-  context.fillStyle = "#FFF7E8";
-  context.font = "700 44px 'Baloo 2', sans-serif";
-  context.fillText(`${story.buddyName} grew with you`, 112, 1035);
-  context.font = "500 34px Mukta, sans-serif";
-  context.fillText(story.buddyStageName, 112, 1092);
-  context.fillStyle = "#FFE4BC";
-  context.font = "500 28px Mukta, sans-serif";
-  context.fillText("A little consistency adds up.", 72, 1250);
-
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not create the story image.")), "image/png");
-  });
-}
-
 export function FoodStoryPage({ period }: { period: FoodStoryPeriod }) {
+  const [params] = useSearchParams();
+  const start = params.get('start') ?? undefined;
   const [story, setStory] = useState<FoodStory | null>(null);
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     let active = true;
-    api.getFoodStory(period).then((data) => {
+    api.getFoodStory(period, start).then((data) => {
       if (active) setStory(data);
     }).catch((reason: unknown) => {
       if (active) setError(reason instanceof Error ? reason.message : "Could not load your Food Story.");
     });
     return () => { active = false; };
-  }, [period]);
+  }, [period, start]);
 
   async function shareStory() {
     if (!story) return;
     setSharing(true);
     setError("");
     try {
+      const { drawStoryCard } = await import('./story-image.ts');
       const blob = await drawStoryCard(story);
       const file = new File([blob], `poshan-${period}-food-story.png`, { type: "image/png" });
       if (navigator.share && navigator.canShare?.({ files: [file] })) {

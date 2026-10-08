@@ -2,6 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { TdeeEstimate as TdeeEstimateRow } from '@prisma/client';
 import {
   METABOLISM,
+  activeFestival,
+  FestivalModeSchema,
+  fastingSafeCalories,
   addDays,
   ageFromDateOfBirth,
   blendTdee,
@@ -150,6 +153,28 @@ export class MetabolismService {
       previousCaloriesKcal,
       care,
     });
+    const festival = FestivalModeSchema.safeParse(profile.festivalMode);
+    const fasting = activeFestival(
+      {
+        festivalMode: festival.success ? festival.data : null,
+        festivalStart: profile.festivalStart
+          ? fromDbDate(profile.festivalStart)
+          : null,
+        festivalEnd: profile.festivalEnd
+          ? fromDbDate(profile.festivalEnd)
+          : null,
+      },
+      today,
+    );
+    if (fasting) {
+      const calories = fastingSafeCalories(
+        result.caloriesKcal,
+        previousCaloriesKcal,
+        profile.sex,
+      );
+      result.carbsG += Math.max(0, calories - result.caloriesKcal) / 4;
+      result.caloriesKcal = calories;
+    }
     const explanation = explainWeeklyTargets({
       formulaTdee,
       blendedTdee,

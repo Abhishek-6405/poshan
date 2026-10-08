@@ -12,6 +12,7 @@ import { MealsModule } from './modules/meals/meals.module';
 import { MetabolismModule } from './modules/metabolism/metabolism.module';
 import { OnboardingModule } from './modules/onboarding/onboarding.module';
 import { ParivaarModule } from './modules/parivaar/parivaar.module';
+import { PlanningModule } from './modules/planning/planning.module';
 import { RecipesModule } from './modules/recipes/recipes.module';
 import { UsersModule } from './modules/users/users.module';
 import { WeightModule } from './modules/weight/weight.module';
@@ -30,6 +31,7 @@ const GLOBAL_REQUEST_LIMIT =
     UsersModule,
     OnboardingModule,
     ParivaarModule,
+    PlanningModule,
     FoodsModule,
     RecipesModule,
     MealsModule,

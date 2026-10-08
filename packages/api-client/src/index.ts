@@ -4,6 +4,14 @@
 
 import {
   APP_NAME,
+  PlanSchema,
+  PlannedMealSchema,
+  LifestyleSettingsSchema,
+  InsightsSchema,
+  type WeeklyPlan,
+  type PlannedMeal,
+  type LifestyleSettings,
+  type Insights,
   WorldStateSchema,
   GameViewSchema,
   PhotoLoggingStatusSchema,
@@ -12,6 +20,7 @@ import {
   ParivaarGroupSchema,
   FamilyHighScoresSchema,
   FoodStorySchema,
+  StoryHistorySchema,
   type GameKind,
   type GameAnswer,
   type WorldState,
@@ -118,6 +127,46 @@ export class PoshanApiClient {
   async getHealth(): Promise<HealthResponse> {
     const res = await this.request("/health", { method: "GET", auth: false });
     return HealthResponseSchema.parse(await res.json());
+  }
+
+  async planningSettings(): Promise<LifestyleSettings> {
+    return LifestyleSettingsSchema.parse(await (await this.request('/planning/settings', { method: 'GET', auth: true })).json());
+  }
+  async savePlanningSettings(body: LifestyleSettings): Promise<LifestyleSettings> {
+    return LifestyleSettingsSchema.parse(await (await this.request('/planning/settings', { method: 'PUT', body, auth: true })).json());
+  }
+  async currentPlan(): Promise<WeeklyPlan | null> {
+    const body: unknown = await (await this.request('/planning/plan', { method: 'GET', auth: true })).json();
+    return body === null ? null : PlanSchema.parse(body);
+  }
+  async generatePlan(budgetInr: number): Promise<WeeklyPlan> {
+    return PlanSchema.parse(await (await this.request('/planning/plan', { method: 'POST', body: { budgetInr }, auth: true })).json());
+  }
+  async planAlternatives(id: string, day: number, slot: number): Promise<PlannedMeal[]> {
+    const body: unknown = await (await this.request(`/planning/plan/${id}/alternatives`, { method: 'POST', body: { day, slot }, auth: true })).json();
+    if (!Array.isArray(body)) throw new Error('Invalid alternatives response');
+    return body.map((item: unknown) => PlannedMealSchema.parse(item));
+  }
+  async swapPlanMeal(id: string, day: number, slot: number, mainId: string): Promise<WeeklyPlan> {
+    return PlanSchema.parse(await (await this.request(`/planning/plan/${id}/swap`, { method: 'POST', body: { day, slot, mainId }, auth: true })).json());
+  }
+  async tickPlanGrocery(id: string, index: number, checked: boolean): Promise<WeeklyPlan> {
+    return PlanSchema.parse(await (await this.request(`/planning/plan/${id}/grocery`, { method: 'PUT', body: { index, checked }, auth: true })).json());
+  }
+  async logPlanMeal(id: string, day: number, slot: number): Promise<MealResponse> {
+    return MealResponseSchema.parse(await (await this.request(`/planning/plan/${id}/log`, { method: 'POST', body: { day, slot }, auth: true })).json());
+  }
+  async saveFoodPrice(foodId: string, priceInr: number): Promise<void> {
+    await this.request('/planning/prices', { method: 'PUT', body: { foodId, priceInr }, auth: true });
+  }
+  async insights(): Promise<Insights> {
+    return InsightsSchema.parse(await (await this.request('/planning/insights', { method: 'GET', auth: true })).json());
+  }
+  async saveSteps(steps: number): Promise<Insights> {
+    return InsightsSchema.parse(await (await this.request('/planning/steps', { method: 'PUT', body: { steps }, auth: true })).json());
+  }
+  async addWaterGlass(): Promise<Insights> {
+    return InsightsSchema.parse(await (await this.request('/planning/water', { method: 'POST', auth: true })).json());
   }
 
   async register(body: RegisterRequest): Promise<AuthApiResponse> {
@@ -473,8 +522,13 @@ export class PoshanApiClient {
     return FamilyHighScoresSchema.parse(await res.json());
   }
 
-  async getFoodStory(period: FoodStoryPeriod): Promise<FoodStory> {
-    const res = await this.request(`/stories/${period}`, {
+  async storyHistory() {
+    const res = await this.request('/stories/history', { method: 'GET', auth: true });
+    return StoryHistorySchema.parse(await res.json());
+  }
+
+  async getFoodStory(period: FoodStoryPeriod, start?: string): Promise<FoodStory> {
+    const res = await this.request(`/stories/${period}${start ? `?start=${encodeURIComponent(start)}` : ''}`, {
       method: "GET",
       auth: true,
     });

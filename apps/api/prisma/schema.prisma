@@ -176,6 +176,8 @@ model User {
   sentParivaarCheers  ParivaarCheer[]      @relation("ParivaarCheerSender")
   receivedParivaarCheers ParivaarCheer[]   @relation("ParivaarCheerRecipient")
   parivaarVotes       ParivaarQuestVote[]
+  foodPrices          FoodPriceOverride[]
+  stepLogs            StepLog[]
 }
 
 model RefreshToken {
@@ -204,6 +206,12 @@ model UserProfile {
   timezone      String         @default("Asia/Kolkata")
   katoriSize    String         @default("MEDIUM")
   photoAiNoticeAcceptedAt DateTime?
+  festivalMode  String?
+  festivalStart DateTime? @db.Date
+  festivalEnd   DateTime? @db.Date
+  fastingReminders Boolean @default(false)
+  stepsGoal     Int @default(8000)
+  waterGoalGlasses Int @default(8)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -306,6 +314,9 @@ model Food {
   verificationNote String?
   isIndian     Boolean    @default(false)
   vegetableColors String[] @default([])
+  estimatedPriceInr Float?
+  ingredients Json?
+  festivalModes String[] @default([])
   // Diet tags. false means "not known to be", so unknown foods never match a strict diet.
   isVegetarian Boolean    @default(false) // no meat, fish or egg
   isVegan      Boolean    @default(false)
@@ -320,6 +331,7 @@ model Food {
   favorites    FoodFavorite[]
   recipeItems  RecipeIngredient[]
   mealItems    MealLogItem[]
+  priceOverrides FoodPriceOverride[]
 
   @@unique([source, sourceRef])
   @@index([nameEn])
@@ -338,6 +350,10 @@ model FoodNutrient {
   fiberG     Float?
   sugarG     Float?
   sodiumMg   Float?
+  ironMg     Float?
+  vitaminB12Mcg Float?
+  vitaminDMcg Float?
+  calciumMg  Float?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   food       Food     @relation(fields: [foodId], references: [id], onDelete: Cascade)
@@ -680,6 +696,29 @@ model GroceryList {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model FoodPriceOverride {
+  id        String @id @default(uuid())
+  userId    String
+  foodId    String
+  priceInr  Float
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  food Food @relation(fields: [foodId], references: [id], onDelete: Cascade)
+  @@unique([userId, foodId])
+}
+
+model StepLog {
+  id        String @id @default(uuid())
+  userId    String
+  localDate DateTime @db.Date
+  steps     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, localDate])
 }
 
 model Notification {

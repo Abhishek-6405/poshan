@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -8,7 +8,6 @@ import {
   Search,
   TextCursorInput,
 } from "lucide-react";
-import { Line, LineChart, ResponsiveContainer, YAxis } from "recharts";
 import type { DashboardToday } from "@poshan/shared";
 import { localDateOf } from "@poshan/shared";
 import { api, useAuthStore } from "../../lib/api.ts";
@@ -17,6 +16,7 @@ import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { Card, Button } from "../../components/ui.tsx";
 import { Thali } from "../../components/Thali.tsx";
 import { DailyQuestsCard } from "../world/WorldPages.tsx";
+const TrendPreview = lazy(() => import('./TrendPreview.tsx'));
 
 export function HomePage() {
   const me = useAuthStore((state) => state.me);
@@ -238,6 +238,7 @@ export function HomePage() {
         busy={worldBusy}
         run={runWorldAction}
       />
+      <div className="flex flex-wrap gap-4"><Link to="/meal-plan" className="min-h-11 py-2 font-bold text-mango-deep">Weekly meal plan</Link><Link to="/insights" className="min-h-11 py-2 font-bold text-protein">Vitamins, steps and water</Link></div>
       <Card>
         <div className="flex items-center gap-3">
           <div className="flex-1">
@@ -253,18 +254,7 @@ export function HomePage() {
             className="block h-16 w-24 shrink-0"
           >
             {dash?.trend.length ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={dash.trend}>
-                  <YAxis hide domain={["dataMin - 0.5", "dataMax + 0.5"]} />
-                  <Line
-                    type="monotone"
-                    dataKey="trendKg"
-                    stroke="#2F8F6F"
-                    strokeWidth={3}
-                    dot={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+              <Suspense fallback={<span className="text-sm text-mint">Progress</span>}><TrendPreview data={dash.trend} /></Suspense>
             ) : (
               <span className="text-sm text-mint">Progress</span>
             )}

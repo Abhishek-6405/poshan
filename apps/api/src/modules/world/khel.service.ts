@@ -117,7 +117,11 @@ export class KhelService {
       }
       const profile = await tx.userProfile.findUnique({ where: { userId } });
       const rows = await tx.food.findMany({
-        where: { deletedAt: null, isIndian: true, nutrients: { isNot: null } },
+        where: {
+          deletedAt: null,
+          isIndian: true,
+          nutrients: { isNot: null },
+        },
         include: { nutrients: true, servingUnits: true },
       });
       const foods: Portion[] = rows

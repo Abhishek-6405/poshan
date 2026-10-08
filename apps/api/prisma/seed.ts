@@ -11,6 +11,7 @@ import { config as loadEnv } from 'dotenv';
 import { PrismaClient, FoodSource } from '@prisma/client';
 import { findRepoRootEnvPath } from '../src/common/repo-root-env';
 import { seedWorld } from './seed-world';
+import { seedPlanning } from './seed-planning';
 import {
   INDIAN_PLACEHOLDER_FOOD_COUNT,
   PLACEHOLDER_NUTRITION_NOTE,
@@ -1162,6 +1163,7 @@ async function main(): Promise<void> {
   await seedCompanionDefault();
 
   await seedWorld(prisma);
+  await seedPlanning(prisma);
   console.log('Seed complete.');
 }
 

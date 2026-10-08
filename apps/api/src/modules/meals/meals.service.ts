@@ -356,7 +356,10 @@ export class MealsService {
     const foodIds = inputs.flatMap((i) => ('foodId' in i ? [i.foodId] : []));
     const foods = foodIds.length
       ? await this.prisma.food.findMany({
-          where: { id: { in: foodIds }, deletedAt: null },
+          where: {
+            id: { in: foodIds },
+            deletedAt: null,
+          },
           include: { nutrients: true, servingUnits: true },
         })
       : [];

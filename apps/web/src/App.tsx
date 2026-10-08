@@ -1,30 +1,33 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { LoginPage, SignupPage } from "./features/auth/AuthPages.tsx";
-import { FoodSearchPage } from "./features/foods/FoodSearchPage.tsx";
-import { HomePage } from "./features/home/HomePage.tsx";
-import { OnboardingPage } from "./features/onboarding/OnboardingPage.tsx";
-import { ProfilePage } from "./features/profile/ProfilePage.tsx";
-import { ProgressPage } from "./features/progress/ProgressPage.tsx";
-import {
-  RecipeBuilderPage,
-  RecipesListPage,
-} from "./features/recipes/RecipesPages.tsx";
-import { TodayPage } from "./features/today/TodayPage.tsx";
 import { Toaster } from "./components/Toaster.tsx";
 import { LevelUpCelebration } from "./components/LevelUpCelebration.tsx";
 import { BottomNav } from "./components/BottomNav.tsx";
-import {
-  BuddyHomePage,
-  KhelHubPage,
-  SwapCardsPage,
-} from "./features/world/WorldPages.tsx";
-import { GamesPage } from "./features/world/GamesPage.tsx";
-import { PhotoLogPage } from "./features/ai/PhotoLogPage.tsx";
-import { ParivaarPage } from "./features/parivaar/ParivaarPage.tsx";
-import { FoodStoryPage } from "./features/stories/FoodStoryPage.tsx";
+import { FastingReminder } from './components/FastingReminder.tsx';
 import { api, loadMe, refreshSessionOnce, useAuthStore } from "./lib/api.ts";
 import "./App.css";
+
+const LoginPage = lazy(() => import('./features/auth/AuthPages.tsx').then((module) => ({ default: module.LoginPage })));
+const SignupPage = lazy(() => import('./features/auth/AuthPages.tsx').then((module) => ({ default: module.SignupPage })));
+const HomePage = lazy(() => import('./features/home/HomePage.tsx').then((module) => ({ default: module.HomePage })));
+const FoodSearchPage = lazy(() => import('./features/foods/FoodSearchPage.tsx').then((module) => ({ default: module.FoodSearchPage })));
+const OnboardingPage = lazy(() => import('./features/onboarding/OnboardingPage.tsx').then((module) => ({ default: module.OnboardingPage })));
+const ProfilePage = lazy(() => import('./features/profile/ProfilePage.tsx').then((module) => ({ default: module.ProfilePage })));
+const ProgressPage = lazy(() => import('./features/progress/ProgressPage.tsx').then((module) => ({ default: module.ProgressPage })));
+const RecipeBuilderPage = lazy(() => import('./features/recipes/RecipesPages.tsx').then((module) => ({ default: module.RecipeBuilderPage })));
+const RecipesListPage = lazy(() => import('./features/recipes/RecipesPages.tsx').then((module) => ({ default: module.RecipesListPage })));
+const TodayPage = lazy(() => import('./features/today/TodayPage.tsx').then((module) => ({ default: module.TodayPage })));
+const BuddyHomePage = lazy(() => import('./features/world/WorldPages.tsx').then((module) => ({ default: module.BuddyHomePage })));
+const KhelHubPage = lazy(() => import('./features/world/WorldPages.tsx').then((module) => ({ default: module.KhelHubPage })));
+const SwapCardsPage = lazy(() => import('./features/world/WorldPages.tsx').then((module) => ({ default: module.SwapCardsPage })));
+const GamesPage = lazy(() => import('./features/world/GamesPage.tsx').then((module) => ({ default: module.GamesPage })));
+const PhotoLogPage = lazy(() => import('./features/ai/PhotoLogPage.tsx').then((module) => ({ default: module.PhotoLogPage })));
+const ParivaarPage = lazy(() => import('./features/parivaar/ParivaarPage.tsx').then((module) => ({ default: module.ParivaarPage })));
+const FoodStoryPage = lazy(() => import('./features/stories/FoodStoryPage.tsx').then((module) => ({ default: module.FoodStoryPage })));
+const StoriesPage = lazy(() => import('./features/stories/StoriesPage.tsx').then((module) => ({ default: module.StoriesPage })));
+const MealPlanPage = lazy(() => import('./features/planning/PlanningPages.tsx').then((module) => ({ default: module.MealPlanPage })));
+const InsightsPage = lazy(() => import('./features/planning/PlanningPages.tsx').then((module) => ({ default: module.InsightsPage })));
+const FestivalPage = lazy(() => import('./features/planning/PlanningPages.tsx').then((module) => ({ default: module.FestivalPage })));
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const user = useAuthStore((s) => s.user);
@@ -158,6 +161,8 @@ export default function App() {
 
   return (
     <>
+      <FastingReminder />
+      <Suspense fallback={<div className="app-page" role="status">Getting your page ready…</div>}>
       <Routes>
         <Route
           path="/"
@@ -217,6 +222,10 @@ export default function App() {
         <Route path="/khel/cards" element={guarded(<SwapCardsPage />)} />
         <Route path="/buddy" element={guarded(<BuddyHomePage />)} />
         <Route path="/parivaar" element={guarded(<ParivaarPage />)} />
+        <Route path="/meal-plan" element={guarded(<MealPlanPage />)} />
+        <Route path="/insights" element={guarded(<InsightsPage />)} />
+        <Route path="/festival" element={guarded(<FestivalPage />)} />
+        <Route path="/stories" element={guarded(<StoriesPage />)} />
         <Route path="/story/week" element={guarded(<FoodStoryPage period="week" />)} />
         <Route path="/story/month" element={guarded(<FoodStoryPage period="month" />)} />
         <Route path="/progress" element={guarded(<ProgressPage />)} />
@@ -241,6 +250,7 @@ export default function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       <Toaster />
       <BottomNav />
       <LevelUpCelebration />
