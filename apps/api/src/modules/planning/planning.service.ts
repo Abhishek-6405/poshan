@@ -6,6 +6,7 @@ import {
 import { z } from 'zod';
 import {
   activeFestival,
+  hasCompleteFoodMacros,
   addDays,
   ageFromDateOfBirth,
   festivalAllows,
@@ -131,7 +132,7 @@ export class PlanningService {
       .filter(allowed)
       .flatMap((food) => {
         const nutrients = food.nutrients;
-        if (!nutrients) return [];
+        if (!hasCompleteFoodMacros(nutrients)) return [];
         const servingGrams =
           food.servingUnits.find((unit) => unit.isDefault)?.gramsPerUnit ?? 100;
         const ingredients = IngredientsSchema.safeParse(food.ingredients);
@@ -164,7 +165,8 @@ export class PlanningService {
       if (
         !recipe.ingredients.length ||
         !recipe.ingredients.every(
-          (entry) => allowed(entry.food) && entry.food.nutrients,
+          (entry) =>
+            allowed(entry.food) && hasCompleteFoodMacros(entry.food.nutrients),
         )
       )
         continue;

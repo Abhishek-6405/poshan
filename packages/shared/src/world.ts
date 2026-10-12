@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { MacroAmounts, NutritionSnapshot } from "./nutrition";
 import { localDateOf } from "./dates";
+import { FoodDataStatusSchema } from "./foods";
 
 export const WORLD_RULES = {
   mealCoins: 10,
@@ -212,6 +213,9 @@ export const GameFoodSchema = z.object({
   fat: z.number().optional(),
   vegetable: z.boolean(),
   unverified: z.boolean(),
+  dataStatus: FoodDataStatusSchema.optional(),
+  sourceName: z.string().nullable().optional(),
+  sourceCode: z.string().nullable().optional(),
 });
 export type GameFood = z.infer<typeof GameFoodSchema>;
 export const GameViewSchema = z.object({

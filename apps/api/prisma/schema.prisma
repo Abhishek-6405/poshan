@@ -59,6 +59,13 @@ enum FoodSource {
   OPEN_FOOD_FACTS
   CUSTOM
   USER_RECIPE
+  INDB
+}
+
+enum FoodDataStatus {
+  ESTIMATED
+  SOURCED
+  EXPERT_VERIFIED
 }
 
 enum MealType {
@@ -312,6 +319,10 @@ model Food {
   barcode      String?    @unique
   isVerified   Boolean    @default(false)
   verificationNote String?
+  dataStatus   FoodDataStatus @default(ESTIMATED)
+  sourceName   String?
+  sourceCode   String?
+  reviewNote   String?
   isIndian     Boolean    @default(false)
   vegetableColors String[] @default([])
   estimatedPriceInr Float?
@@ -336,6 +347,7 @@ model Food {
   @@unique([source, sourceRef])
   @@index([nameEn])
   @@index([source])
+  @@index([sourceName, sourceCode])
   @@index([nameEn(ops: raw("gin_trgm_ops"))], type: Gin, map: "Food_nameEn_trgm_idx")
   // Food_search_trgm_idx is an expression trigram index kept in the SQL migration.
 }
@@ -343,10 +355,10 @@ model Food {
 model FoodNutrient {
   id         String   @id @default(uuid())
   foodId     String   @unique
-  energyKcal Float // per 100 g
-  proteinG   Float
-  carbsG     Float
-  fatG       Float
+  energyKcal Float? // per 100 g; absent source values remain null
+  proteinG   Float?
+  carbsG     Float?
+  fatG       Float?
   fiberG     Float?
   sugarG     Float?
   sodiumMg   Float?

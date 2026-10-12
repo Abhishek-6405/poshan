@@ -58,6 +58,72 @@ pnpm db:studio
 pnpm db:reset
 ```
 
+## Local INDB Food Data
+
+Keep the three supplied XLSX files in `data/indb/` and run `pnpm db:import-indb`
+after applying migrations. The entire `data/` directory is ignored by Git;
+source workbooks, the original-value baseline and review reports stay local.
+No model calls or external data requests are used by this command.
+
+| Workbook | Columns | Data rows | Contents |
+|----------|---------|-----------|----------|
+| `INDB.xlsx` | 82 | 1,014 | Per-100 g and unit-serving recipe nutrients |
+| `recipes_names.xlsx` | 5 | 1,014 | Original and standardized recipe names/codes |
+| `recipes_servingsize.xlsx` | 13 | 1,014 | Batch serving counts, sizes, labels and remarks |
+
+All nutrient codes join the recipe metadata: **0 raw foods and 1,014 unique
+recipes**. Primary sources are `asc_manual` (490), `bfp_manual` (376) and
+`open_source_recipes` (148).
+
+`recipes_names.xlsx` columns:
+`recipe_code_org`, `recipe_code`, `recipe_name_org`, `recipe_name`, `primarysource`.
+
+`recipes_servingsize.xlsx` columns:
+`recipe_code_org`, `recipe_code`, `recipe_name_org`, `recipe_name`, `primarysource`,
+`no_of_servings_org`, `no_of_servings`, `size_of_servings_org`, `size_of_servings`,
+`servings_unit_org`, `servings_unit`, `remarks_1`, `remarks_2`.
+
+`INDB.xlsx` has `food_code`, `food_name`, `primarysource`, `servings_unit`,
+and these 39 nutrient columns, each also repeated with a `unit_serving_` prefix:
+
+```text
+energy_kj, energy_kcal, carb_g, protein_g, fat_g, freesugar_g, fibre_g,
+sfa_mg, mufa_mg, pufa_mg, cholesterol_mg, calcium_mg, phosphorus_mg,
+magnesium_mg, sodium_mg, potassium_mg, iron_mg, copper_mg, selenium_ug,
+chromium_mg, manganese_mg, molybdenum_mg, zinc_mg, vita_ug, vite_mg,
+vitd2_ug, vitd3_ug, vitk1_ug, vitk2_ug, folate_ug, vitb1_mg, vitb2_mg,
+vitb3_mg, vitb5_mg, vitb6_mg, vitb7_ug, vitb9_ug, vitc_mg, carotenoids_ug
+```
+
+Units are explicit in the suffixes: kcal/kJ for energy, g for macros/fibre,
+mg for iron/calcium and the other marked minerals, and micrograms for `_ug`.
+Vitamin D is D2 + D3, without a serving factor. B12 is absent and remains
+`null`. Missing nutrients remain `null`; reported zeros remain zero. Free sugar
+is not substituted for total sugar.
+
+Serving sizes are household counts/labels, not necessarily gram weights. There
+are 97 empty labels and some explicitly guessed units. Household gram equivalents
+are imported only when multiple serving-to-per-100 g nutrient ratios agree
+within 2%; implausible masses or missing density use grams only, with review notes.
+Existing matched foods retain IDs, English/Hindi/Marathi names, aliases and units.
+Only unique exact normalized names/aliases can update them; fuzzy, ambiguous or
+raw-versus-prepared matches are left unchanged. New diet tags remain unknown
+rather than inferred from recipe names.
+
+`data/indb/review-report.csv` includes every original existing food, its best
+candidate/alternatives, decision, old and candidate nutrients, percentage changes,
+and unsure/>20% flags. Proposed changes for unchanged foods are clearly marked.
+Percentages are empty for missing or zero baselines; changes from zero are flagged.
+`existing-food-baseline.json` preserves the original comparison across repeat runs.
+Imported catalog entries also appear in the report.
+
+The new migration defaults existing foods to `ESTIMATED`. Imports set `SOURCED`,
+never `EXPERT_VERIFIED`. Expert-reviewed and independently sourced foods are
+protected; reseeding cannot replace sourced values or refill missing nutrients.
+Meal logs retain their saved nutrition snapshots. Profile links to source credits
+for INDB and ICMR-NIN IFCT 2017, and food displays distinguish Estimate, Source
+and Verified. SOURCED does not mean the source has been independently verified.
+
 ## Auth (Phase 1)
 
 Email signup/login is live. Refresh tokens are stored hashed in the DB and sent

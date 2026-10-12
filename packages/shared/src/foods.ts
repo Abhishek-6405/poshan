@@ -12,8 +12,26 @@ export const FoodSourceSchema = z.enum([
   "OPEN_FOOD_FACTS",
   "CUSTOM",
   "USER_RECIPE",
+  "INDB",
 ]);
 export type FoodSource = z.infer<typeof FoodSourceSchema>;
+export const FoodDataStatusSchema = z.enum(["ESTIMATED", "SOURCED", "EXPERT_VERIFIED"]);
+export type FoodDataStatus = z.infer<typeof FoodDataStatusSchema>;
+export function hasCompleteFoodMacros<T extends {
+  energyKcal: number | null;
+  proteinG: number | null;
+  carbsG: number | null;
+  fatG: number | null;
+}>(nutrients: T | null | undefined): nutrients is T & {
+  energyKcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+} {
+  return Boolean(nutrients &&
+    [nutrients.energyKcal, nutrients.proteinG, nutrients.carbsG, nutrients.fatG]
+      .every(value => typeof value === "number" && Number.isFinite(value)));
+}
 
 /** false means "not known to be", so unknown foods never match a strict diet. */
 export const DietTagsSchema = z.object({
@@ -71,6 +89,10 @@ export const FoodSummarySchema = z.object({
   source: FoodSourceSchema,
   barcode: z.string().nullable(),
   isVerified: z.boolean(),
+  dataStatus: FoodDataStatusSchema.optional(),
+  sourceName: z.string().nullable().optional(),
+  sourceCode: z.string().nullable().optional(),
+  reviewNote: z.string().nullable().optional(),
   isIndian: z.boolean(),
   dietTags: DietTagsSchema,
   /** null when the user has not set a diet type. */

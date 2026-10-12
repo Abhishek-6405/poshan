@@ -284,6 +284,12 @@ export async function seedWorld(prisma: PrismaClient): Promise<void> {
     ['tomato', 'Tomato (raw)', ['red'], 18, 0.9, 3.9, 0.2],
     ['yellow-capsicum', 'Yellow capsicum (raw)', ['yellow'], 27, 1, 6, 0.2],
   ] as [string, string, string[], number, number, number, number][]) {
+    const existing = await prisma.food.findUnique({
+      where: {
+        source_sourceRef: { source: 'CUSTOM', sourceRef: `world:${code}` },
+      },
+    });
+    if (existing && existing.dataStatus !== 'ESTIMATED') continue;
     const data = {
       nameEn,
       vegetableColors,

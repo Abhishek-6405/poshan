@@ -13,6 +13,7 @@
     "typecheck": "turbo run typecheck --filter=@poshan/shared --filter=@poshan/api-client --filter=@poshan/web --filter=@poshan/api",
     "db:migrate": "dotenv -e .env -- pnpm --dir apps/api exec prisma migrate dev",
     "db:seed": "dotenv -e .env -- pnpm --dir apps/api exec prisma db seed",
+    "db:import-indb": "pnpm --dir apps/api exec tsx prisma/import-indb.ts",
     "db:studio": "dotenv -e .env -- pnpm --dir apps/api exec prisma studio",
     "db:reset": "dotenv -e .env -- pnpm --dir apps/api exec prisma migrate reset --force",
     "db:diff": "dotenv -e .env -- node scripts/db-diff.cjs",

@@ -36,6 +36,10 @@ export async function seedPlanning(prisma: PrismaClient) {
     ingredient,
   ] of FASTING_FOODS) {
     const sourceRef = `fasting-placeholder:${nameEn.toLowerCase().replace(/[^a-z]+/g, '-')}`;
+    const existing = await prisma.food.findUnique({
+      where: { source_sourceRef: { source: 'CUSTOM', sourceRef } },
+    });
+    if (existing && existing.dataStatus !== 'ESTIMATED') continue;
     const dairy = /paneer|curd|milk|yogurt/.test(nameEn.toLowerCase());
     const data = {
       nameEn,
@@ -88,7 +92,7 @@ export async function seedPlanning(prisma: PrismaClient) {
     include: { nutrients: true, servingUnits: true },
   });
   for (const row of rows) {
-    if (!row.nutrients) continue;
+    if (!row.nutrients || row.dataStatus !== 'ESTIMATED') continue;
     const name = row.nameEn.toLowerCase();
     const dairy = /paneer|curd|milk|yogurt|lassi/.test(name);
     const pulse = /dal|chana|chickpea|rajma|lentil|soy/.test(name);

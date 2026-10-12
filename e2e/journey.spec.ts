@@ -7,6 +7,8 @@ import {
   comparisonWinner,
   localDateOf,
   puzzleOrdinal,
+  FoodSearchResponseSchema,
+  type FoodDataStatus,
 } from "@poshan/shared";
 import {
   expireThaliForTest,
@@ -17,6 +19,60 @@ import {
 async function next(page: Page) {
   await page.getByRole("button", { name: "Next" }).click();
 }
+
+test("food status badges and Profile food-data credits", async ({ page, request }, testInfo) => {
+  const email = uniqueEmail();
+  const registered = await request.post("http://localhost:3000/auth/register", {
+    data: { email, password: "e2e-password-123", displayName: "Data Tester" },
+  });
+  expect(registered.ok()).toBe(true);
+  const session = await registered.json() as { accessToken: string };
+  const onboarded = await request.post("http://localhost:3000/onboarding/complete", {
+    headers: { Authorization: `Bearer ${session.accessToken}` },
+    data: {
+      consentHealth: true, displayName: "Data Tester", dateOfBirth: "1990-02-01",
+      sex: "FEMALE", heightCm: 165, weightKg: 68, activityLevel: "LIGHT",
+      dietType: "VEGETARIAN", goalType: "MAINTENANCE", language: "EN",
+      gentleMode: false, buddyType: "MANGO", buddyName: "Mango ji",
+    },
+  });
+  expect(onboarded.ok()).toBe(true);
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("e2e-password-123");
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  let status: FoodDataStatus = "ESTIMATED";
+  await page.route("**/foods/search?*", async route => {
+    const response = await route.fetch();
+    const data = FoodSearchResponseSchema.parse(await response.json());
+    await route.fulfill({ response, json: {
+      ...data, items: data.items.map(food => ({ ...food, dataStatus: status, sourceName: "INDB", isVerified: true })),
+    } });
+  });
+  await page.goto("/foods");
+  const search = page.getByPlaceholder(/Try roti/);
+  await search.fill("roti");
+  await expect(page.getByText("Estimate", { exact: true }).first()).toBeVisible();
+  status = "SOURCED";
+  await search.fill("chapati");
+  await expect(page.getByText("Source: INDB", { exact: true }).first()).toBeVisible();
+  status = "EXPERT_VERIFIED";
+  await search.fill("roti");
+  await expect(page.getByText("Verified", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: /^Roti/ }).first().click();
+  await expect(page.getByRole("dialog").getByText("Source: INDB", { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("sourced-food-detail.png"), fullPage: true });
+  await page.getByRole("dialog").getByRole("button", { name: "Back", exact: true }).click();
+  await page.goto("/profile");
+  await page.getByRole("link", { name: "About our food data" }).click();
+  await expect(page.getByRole("heading", { name: "About our food data" })).toBeVisible();
+  await expect(page.locator("main")).toContainText("Indian Nutrient Databank (INDB)");
+  await expect(page.locator("main")).toContainText("IFCT 2017");
+  await expect(page.locator("main")).toContainText("do not supply B12");
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("about-food-data.png"), fullPage: true });
+});
 
 test("signup, Parivaar privacy, Food Story, logging and profile preferences", async ({
   page,
@@ -574,12 +630,17 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
     foods.find((food) => food.name === "Dal tadka")!,
     foods.find((food) => food.name === "Cucumber (raw)")!,
   ];
+  const dalQuantity = Math.max(1, Math.ceil(
+    ((sixth.mission!.minCalories - selected[0].calories! * 3 - selected[2].calories!) /
+      selected[1].calories!) * 2,
+  ) / 2);
+  expect(dalQuantity).toBeLessThanOrEqual(3);
   const noReward = GameViewSchema.parse(
     await (
       await request(`/world/games/${sixth.id}/answer`, "POST", {
         items: selected.map((food) => ({
           foodId: food.id,
-          quantity: food.name === "Roti" ? 3 : 1,
+          quantity: food.name === "Roti" ? 3 : food.name === "Dal tadka" ? dalQuantity : 1,
         })),
       })
     ).json(),

@@ -40,6 +40,8 @@
     "argon2": "^0.45.1",
     "cookie-parser": "^1.4.7",
     "csv-parse": "^7.0.3",
+    "csv-stringify": "^6.9.0",
+    "exceljs": "^4.4.0",
     "google-auth-library": "^11.1.0",
     "javascript-lp-solver": "^1.0.3",
     "reflect-metadata": "^0.2.2",

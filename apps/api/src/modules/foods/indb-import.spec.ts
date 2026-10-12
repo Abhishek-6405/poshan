@@ -1,0 +1,314 @@
+import {
+  mapIndbRows,
+  mapServing,
+  matchIndbFood,
+  recipeNames,
+  sourceNumber,
+} from '../../../prisma/indb-data';
+import { importIndb, nutritionChanges } from '../../../prisma/import-indb';
+import type { PrismaClient } from '@prisma/client';
+import { seedIndianPlaceholderFoods } from '../../../prisma/seed-indian-foods';
+import { seedPlanning } from '../../../prisma/seed-planning';
+
+const nutrientRow = {
+  food_code: 'TEST001',
+  food_name: 'Chapati/Roti',
+  primarysource: 'test',
+  energy_kcal: 200,
+  protein_g: 6,
+  carb_g: 35,
+  fat_g: 3,
+  fibre_g: 4,
+  iron_mg: 2,
+  calcium_mg: 10,
+  vitd2_ug: 0.2,
+  vitd3_ug: 0.3,
+  servings_unit: 'chapati',
+  unit_serving_energy_kcal: 72,
+  unit_serving_protein_g: 2.16,
+  unit_serving_carb_g: 12.6,
+  unit_serving_fat_g: 1.08,
+  unit_serving_fibre_g: 1.44,
+};
+const records = () =>
+  mapIndbRows([nutrientRow], [{ recipe_code: 'TEST001' }], []);
+const food = (nameEn: string, aliases: string[] = []) => ({
+  nameEn,
+  aliases,
+  nameHi: null,
+  nameMr: null,
+});
+
+describe('Local INDB mapping', () => {
+  it('does not reseed sourced/expert values or refill missing source B12', async () => {
+    const database = {
+      food: {
+        findUnique: jest.fn(() => Promise.resolve({ dataStatus: 'SOURCED' })),
+        findMany: jest.fn(() =>
+          Promise.resolve([
+            { dataStatus: 'SOURCED', nutrients: { vitaminB12Mcg: null } },
+          ]),
+        ),
+        upsert: jest.fn(),
+        update: jest.fn(),
+      },
+      foodNutrient: { upsert: jest.fn(), update: jest.fn() },
+      servingUnit: { upsert: jest.fn() },
+      buddyShopItem: { upsert: jest.fn() },
+    };
+    await seedIndianPlaceholderFoods(database as unknown as PrismaClient);
+    await seedPlanning(database as unknown as PrismaClient);
+    expect(database.food.upsert).not.toHaveBeenCalled();
+    expect(database.foodNutrient.update).not.toHaveBeenCalled();
+    expect(database.servingUnit.upsert).not.toHaveBeenCalled();
+    database.food.findUnique.mockResolvedValue({
+      dataStatus: 'EXPERT_VERIFIED',
+    });
+    await seedIndianPlaceholderFoods(database as unknown as PrismaClient);
+    expect(database.food.upsert).not.toHaveBeenCalled();
+  });
+  it('maps per-100 g grams/mg/ug and sums vitamin D without applying a serving factor', () => {
+    expect(records()[0].nutrients).toMatchObject({
+      energyKcal: 200,
+      proteinG: 6,
+      carbsG: 35,
+      fatG: 3,
+      fiberG: 4,
+      ironMg: 2,
+      calciumMg: 10,
+      vitaminDMcg: 0.5,
+      vitaminB12Mcg: null,
+      sugarG: null,
+    });
+  });
+  it('keeps missing cells null and explicitly reported zero intact', () => {
+    for (const value of [
+      undefined,
+      null,
+      '',
+      ' ',
+      'NA',
+      '-',
+      {},
+      Number.NaN,
+      -1,
+    ])
+      expect(sourceNumber(value)).toBeNull();
+    expect(sourceNumber(0)).toBe(0);
+    expect(sourceNumber('0')).toBe(0);
+    expect(
+      mapIndbRows(
+        [{ ...nutrientRow, protein_g: null, vitd3_ug: null }],
+        [],
+        [],
+      )[0].nutrients,
+    ).toMatchObject({ proteinG: null, vitaminDMcg: null, vitaminB12Mcg: null });
+  });
+  it('derives household mass only from consistent independent nutrient ratios', () => {
+    expect(records()[0].units).toContainEqual({
+      name: 'chapati',
+      gramsPerUnit: 36,
+      isDefault: true,
+    });
+    expect(
+      mapServing({ ...nutrientRow, unit_serving_protein_g: 20 }, undefined)
+        .units,
+    ).toEqual([{ name: 'g', gramsPerUnit: 1, isDefault: true }]);
+    expect(
+      mapServing({ ...nutrientRow, servings_unit: '' }, undefined).notes.join(
+        ' ',
+      ),
+    ).toContain('Missing serving label');
+  });
+  it('preserves guessed warnings and refuses questionable mass or density', () => {
+    expect(
+      mapServing(nutrientRow, {
+        servings_unit: 'small bowl',
+        remarks_1: 'serving unit - guessed',
+      }).notes,
+    ).toContain('serving unit - guessed');
+    expect(
+      mapServing({ ...nutrientRow, servings_unit: 'ml' }, undefined).units[0]
+        .name,
+    ).toBe('g');
+    expect(
+      mapServing(
+        {
+          ...nutrientRow,
+          unit_serving_energy_kcal: 720,
+          unit_serving_protein_g: 21.6,
+          unit_serving_carb_g: 126,
+          unit_serving_fat_g: 10.8,
+          unit_serving_fibre_g: 14.4,
+        },
+        undefined,
+      ).units[0].name,
+    ).toBe('g');
+  });
+  it('rejects duplicate codes and orphan metadata before any import', () => {
+    expect(() => mapIndbRows([nutrientRow, nutrientRow], [], [])).toThrow(
+      'duplicate',
+    );
+    expect(() =>
+      mapIndbRows([nutrientRow], [{ recipe_code: 'OTHER' }], []),
+    ).toThrow('no nutrient record');
+  });
+  it('matches unique names/aliases and never overwrites from fuzzy or tied candidates', () => {
+    expect(matchIndbFood(food('Roti'), records()).confident).toBe(true);
+    expect(
+      matchIndbFood(food('My flatbread', ['chapati']), records()).confident,
+    ).toBe(true);
+    expect(matchIndbFood(food('Chapatii'), records()).confident).toBe(false);
+    expect(
+      matchIndbFood(food('Roti'), [
+        ...records(),
+        { ...records()[0], code: 'OTHER' },
+      ]).confident,
+    ).toBe(false);
+    expect(
+      matchIndbFood(food('Roti (raw)', ['roti']), records()).confident,
+    ).toBe(false);
+    expect(
+      matchIndbFood(food('Banana'), [
+        { ...records()[0], name: 'Banana milkshake', aliases: ['Banana'] },
+      ]).confident,
+    ).toBe(false);
+    expect(
+      matchIndbFood(food('Milk (whole)', ['milk']), [
+        { ...records()[0], name: 'Hot milk tea', aliases: ['milk'] },
+      ]).confident,
+    ).toBe(false);
+  });
+  it('does not strip preparation qualifiers or lose prefixes in slash alternatives', () => {
+    expect(recipeNames('Potato (boiled)')).not.toContain('Potato');
+    expect(recipeNames('Paneer parantha/paratha')).toContain('Paneer paratha');
+    expect(recipeNames('Paneer parantha/paratha')).not.toContain('paratha');
+  });
+  it('flags large changes and zero baselines without inventing missing percentages', () => {
+    const old = { ...records()[0].nutrients, energyKcal: 0, vitaminB12Mcg: 2 };
+    const changes = nutritionChanges(old, records()[0].nutrients);
+    expect(changes.over20).toBe(true);
+    expect(changes.values.change_pct_energyKcal).toBeNull();
+    expect(changes.values.candidate_vitaminB12Mcg).toBeNull();
+  });
+  it('imports twice without duplicate rows, preserves matched identities/units and never touches snapshots', async () => {
+    const existing = {
+      ...food('Roti'),
+      id: 'existing',
+      source: 'CUSTOM',
+      sourceRef: 'placeholder:roti',
+      dataStatus: 'ESTIMATED',
+      sourceName: null,
+      sourceCode: null,
+      nutrients: { ...records()[0].nutrients, energyKcal: 300 },
+      servingUnits: [{ name: 'piece', gramsPerUnit: 50 }],
+    };
+    const rows: Record<string, unknown>[] = [existing];
+    const database = {
+      food: {
+        findMany: jest.fn(() => Promise.resolve(rows)),
+        update: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+          Promise.resolve(Object.assign(existing, data)),
+        ),
+        upsert: jest.fn(({ create }: { create: Record<string, unknown> }) => {
+          const found = rows.find((row) => row.sourceRef === create.sourceRef);
+          if (found) return Promise.resolve(found);
+          const row = {
+            id: 'new',
+            nameHi: null,
+            nameMr: null,
+            nutrients: null,
+            servingUnits: [],
+            ...create,
+          };
+          rows.push(row);
+          return Promise.resolve(row);
+        }),
+      },
+      foodNutrient: { upsert: jest.fn() },
+      servingUnit: { upsert: jest.fn() },
+      mealLogItem: { update: jest.fn(), updateMany: jest.fn() },
+      mealLog: { update: jest.fn() },
+      $transaction: jest.fn(
+        async (work: (tx: unknown) => Promise<void>): Promise<void> =>
+          work(database),
+      ),
+    };
+    const originalUnits = JSON.stringify(existing.servingUnits);
+    const baseline = [{ ...existing, dataStatus: 'ESTIMATED' as const }];
+    const input = [
+      ...records(),
+      { ...records()[0], code: 'TEST002', name: 'Unique dal', aliases: [] },
+    ];
+    const first = await importIndb(
+      database as unknown as PrismaClient,
+      input,
+      baseline,
+    );
+    const second = await importIndb(
+      database as unknown as PrismaClient,
+      input,
+      baseline,
+    );
+    expect(first.created).toBe(1);
+    expect(second.created).toBe(0);
+    expect(rows).toHaveLength(2);
+    expect(existing.sourceRef).toBe('placeholder:roti');
+    expect(JSON.stringify(existing.servingUnits)).toBe(originalUnits);
+    expect(
+      second.report.find((row) => row.food_id === 'existing')?.old_energyKcal,
+    ).toBe(300);
+    expect(database.mealLogItem.update).not.toHaveBeenCalled();
+    expect(database.mealLogItem.updateMany).not.toHaveBeenCalled();
+    expect(database.mealLog.update).not.toHaveBeenCalled();
+    expect(database.food.update.mock.calls[0][0].data).not.toHaveProperty(
+      'aliases',
+    );
+  });
+  it('never replaces expert-verified rows or an unsure match', async () => {
+    const current = [
+      {
+        ...food('Roti'),
+        id: 'expert',
+        source: 'CUSTOM',
+        dataStatus: 'EXPERT_VERIFIED',
+        sourceName: null,
+        sourceCode: null,
+        nutrients: records()[0].nutrients,
+      },
+      {
+        ...food('Chapatii'),
+        id: 'unsure',
+        source: 'CUSTOM',
+        dataStatus: 'ESTIMATED',
+        sourceName: null,
+        sourceCode: null,
+        nutrients: records()[0].nutrients,
+      },
+    ];
+    const database = {
+      food: {
+        findMany: jest.fn(() => Promise.resolve(current)),
+        update: jest.fn(),
+        upsert: jest.fn(() => Promise.resolve({ id: 'import' })),
+      },
+      foodNutrient: { upsert: jest.fn() },
+      servingUnit: { upsert: jest.fn() },
+      $transaction: jest.fn(
+        async (work: (tx: unknown) => Promise<void>): Promise<void> =>
+          work(database),
+      ),
+    };
+    const result = await importIndb(
+      database as unknown as PrismaClient,
+      records(),
+    );
+    expect(database.food.update).not.toHaveBeenCalled();
+    expect(
+      result.report.find((row) => row.food_id === 'expert')?.decision,
+    ).toBe('PROTECTED');
+    expect(
+      result.report.find((row) => row.food_id === 'unsure')?.flag_unsure,
+    ).toBe('YES');
+  });
+});

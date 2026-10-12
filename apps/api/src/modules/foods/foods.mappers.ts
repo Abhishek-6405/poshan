@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import {
   matchesDiet,
+  hasCompleteFoodMacros,
   katoriGrams,
   type KatoriSize,
   sortPortionUnits,
@@ -68,6 +69,10 @@ export function toFoodSummary(
     source: row.source,
     barcode: row.barcode,
     isVerified: row.isVerified,
+    dataStatus: row.dataStatus,
+    sourceName: row.sourceName,
+    sourceCode: row.sourceCode,
+    reviewNote: row.reviewNote,
     isIndian: row.isIndian,
     dietTags,
     matchesDiet: dietType ? matchesDiet(dietTags, dietType) : null,
@@ -78,7 +83,7 @@ export function toFoodSummary(
       units.find((u) => u.name === 'g') ??
       units.find((u) => u.name !== 'pack') ??
       null,
-    nutrientsPer100g: n
+    nutrientsPer100g: hasCompleteFoodMacros(n)
       ? {
           energyKcal: n.energyKcal,
           proteinG: n.proteinG,

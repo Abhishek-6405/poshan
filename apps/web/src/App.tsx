@@ -11,6 +11,7 @@ const LoginPage = lazy(() => import('./features/auth/AuthPages.tsx').then((modul
 const SignupPage = lazy(() => import('./features/auth/AuthPages.tsx').then((module) => ({ default: module.SignupPage })));
 const HomePage = lazy(() => import('./features/home/HomePage.tsx').then((module) => ({ default: module.HomePage })));
 const FoodSearchPage = lazy(() => import('./features/foods/FoodSearchPage.tsx').then((module) => ({ default: module.FoodSearchPage })));
+const AboutFoodDataPage = lazy(() => import('./features/foods/AboutFoodDataPage.tsx').then((module) => ({ default: module.AboutFoodDataPage })));
 const OnboardingPage = lazy(() => import('./features/onboarding/OnboardingPage.tsx').then((module) => ({ default: module.OnboardingPage })));
 const ProfilePage = lazy(() => import('./features/profile/ProfilePage.tsx').then((module) => ({ default: module.ProfilePage })));
 const ProgressPage = lazy(() => import('./features/progress/ProgressPage.tsx').then((module) => ({ default: module.ProgressPage })));
@@ -205,6 +206,7 @@ export default function App() {
           }
         />
         <Route path="/today" element={guarded(<TodayPage />)} />
+        <Route path="/about-food-data" element={guarded(<AboutFoodDataPage />)} />
         <Route path="/photo" element={guarded(<PhotoLogPage />)} />
         <Route path="/khel" element={guarded(<KhelHubPage />)} />
         <Route

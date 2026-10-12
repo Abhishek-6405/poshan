@@ -7,6 +7,7 @@ import { useWorld } from "../../lib/world.ts";
 import { Button, Card, ProgressBar } from "../../components/ui.tsx";
 import { CoinChip } from "./WorldPages.tsx";
 import { FoodArt } from "./WorldArt.tsx";
+import { FoodDataBadge } from "../foods/FoodBits.tsx";
 
 const categories = ["Grains", "Protein", "Vegetables", "Extras"] as const;
 function categoryOf(food: GameFood) {
@@ -207,11 +208,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
                 <p className="mt-1 text-sm text-muted">
                   {food.unit} · about {Math.round(food.grams)} g
                 </p>
-                {food.unverified && (
-                  <span className="text-xs text-muted">
-                    Estimate · unverified food
-                  </span>
-                )}
+                <FoodDataBadge food={food} />
                 {game.feedback && (
                   <p className="mt-2 font-bold text-protein">
                     About {Math.round(food.calories ?? 0)} kcal ·{" "}

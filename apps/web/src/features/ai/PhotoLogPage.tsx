@@ -32,6 +32,7 @@ import { cheer } from "../../lib/toast.ts";
 import { announceRewards } from "../../lib/rewards.ts";
 import { currentMealType, useTimezone } from "../../lib/day.ts";
 import { unitLabel } from "../../lib/labels.ts";
+import { FoodDataBadge } from "../foods/FoodBits.tsx";
 
 const OIL_OPTIONS = [
   { label: "Less", grams: OIL_CHOICES.LESS, detail: "½ spoon · 2.5 g" },
@@ -645,6 +646,7 @@ export function PhotoLogPage() {
                                 {nutrition?.energyKcal ?? 0} kcal
                               </span>
                             </div>
+                            <FoodDataBadge food={row.food} />
                             <p className="text-sm text-muted">
                               Seen: {row.seenName} → Matched: {row.food.nameEn}
                             </p>
@@ -887,7 +889,7 @@ export function PhotoLogPage() {
                   <span className="text-sm text-mango-wash">
                     {hasCookedItems
                       ? `incl. ${oilGrams} g oil`
-                      : "database estimates"}
+                      : "database nutrition"}
                   </span>
                 </div>
                 <p

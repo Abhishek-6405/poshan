@@ -17,7 +17,7 @@ import { defaultQuantityFor } from './portion.ts';
 import { MealTypePicker } from '../../components/MealTypePicker.tsx';
 import { BuddyAvatar } from '../../components/BuddyAvatar.tsx';
 import { Button, Card, Chip, ProgressBar } from '../../components/ui.tsx';
-import { OpenFoodFactsCredit, DietMismatchBadge } from './FoodBits.tsx';
+import { OpenFoodFactsCredit, DietMismatchBadge, FoodDataBadge } from './FoodBits.tsx';
 export type AddToLogInput = {
   food: FoodDetail;
   quantity: number;
@@ -216,10 +216,12 @@ export function FoodDetailSheet({
               {[food.nameHi, food.nameMr].filter(Boolean).join(' · ')}
             </p>
             {food.brand && <p className="text-muted">{food.brand}</p>}
-            {!food.isVerified && (
-              <span className="mt-1 rounded-full bg-stone-100 px-3 py-1 text-sm text-muted">
-                Estimate · not yet verified
-              </span>
+            <FoodDataBadge food={food} />
+            {food.dataStatus === 'SOURCED' && food.reviewNote && (
+              <details className="max-w-full text-left text-xs text-muted">
+                <summary className="min-h-8 cursor-pointer py-2">Source details{food.sourceCode ? `: ${food.sourceCode}` : ''}</summary>
+                <p className="break-words pb-2">{food.reviewNote}</p>
+              </details>
             )}
             {food.matchesDiet === false && <DietMismatchBadge />}
           </Card>

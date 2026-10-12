@@ -77,6 +77,10 @@ export async function importIndianNutritionCsv(
   for (const row of rows) {
     const slug = row.food_id?.trim() || slugify(row.name);
     const sourceRef = `indian-nutrient-databank:${slug}`;
+    const existing = await prisma.food.findUnique({
+      where: { source_sourceRef: { source: FoodSource.IFCT, sourceRef } },
+    });
+    if (existing && existing.dataStatus !== 'ESTIMATED') continue;
     const unitName = row.serving_unit?.trim() || 'g';
     const gramsPerUnit =
       row.grams_per_unit === '' || row.grams_per_unit === undefined

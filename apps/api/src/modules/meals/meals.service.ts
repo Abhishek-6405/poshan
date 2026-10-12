@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   daysBetween,
+  hasCompleteFoodMacros,
   katoriGrams,
   localDateOf,
   remainingForDay,
@@ -385,9 +386,9 @@ export class MealsService {
       }
       const food = byId.get(input.foodId);
       if (!food) throw new NotFoundException('Food not found');
-      if (!food.nutrients)
+      if (!hasCompleteFoodMacros(food.nutrients))
         throw new BadRequestException(
-          `${food.nameEn} has no nutrition data yet`,
+          `${food.nameEn} has incomplete nutrition data and cannot be logged yet`,
         );
       const baseGrams = gramsPerUnitFor(food.servingUnits, input.unitName);
       let gramsPerUnit =

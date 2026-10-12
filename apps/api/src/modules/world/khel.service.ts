@@ -8,6 +8,7 @@ import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import {
   WORLD_RULES,
+  hasCompleteFoodMacros,
   GameFoodSchema,
   MissionSchema,
   cappedReward,
@@ -133,7 +134,7 @@ export class KhelService {
             food.servingUnits.find(
               (entry) => entry.isDefault && entry.name !== 'pack',
             ) ?? food.servingUnits.find((entry) => entry.name === 'g');
-          if (!unit || !food.nutrients) return [];
+          if (!unit || !hasCompleteFoodMacros(food.nutrients)) return [];
           const grams =
             unit.name === 'katori'
               ? katoriGrams(unit.gramsPerUnit, size)
@@ -156,6 +157,9 @@ export class KhelService {
               fat: n.fatG * factor,
               vegetable: food.vegetableColors.length > 0,
               unverified: !food.isVerified,
+              dataStatus: food.dataStatus,
+              sourceName: food.sourceName,
+              sourceCode: food.sourceCode,
             },
           ];
         });
@@ -220,6 +224,9 @@ export class KhelService {
         grams: food.grams,
         vegetable: food.vegetable,
         unverified: food.unverified,
+        dataStatus: food.dataStatus,
+        sourceName: food.sourceName,
+        sourceCode: food.sourceCode,
       }));
     const question =
       kind === 'PUZZLE'

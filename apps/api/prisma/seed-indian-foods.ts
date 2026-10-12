@@ -233,6 +233,10 @@ export async function seedIndianPlaceholderFoods(
 ): Promise<void> {
   for (const row of ROWS) {
     const sourceRef = `indian-placeholder:${row.slug}`;
+    const existing = await prisma.food.findUnique({
+      where: { source_sourceRef: { source: 'CUSTOM', sourceRef } },
+    });
+    if (existing && existing.dataStatus !== 'ESTIMATED') continue;
     const tags = dietTags(row.diet);
     const food = await prisma.food.upsert({
       where: { source_sourceRef: { source: 'CUSTOM', sourceRef } },

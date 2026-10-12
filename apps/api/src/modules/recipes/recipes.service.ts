@@ -6,6 +6,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import {
   EMPTY_SNAPSHOT,
+  hasCompleteFoodMacros,
   katoriGrams,
   MIN_SEARCH_SCORE,
   recipeNutrition,
@@ -52,6 +53,11 @@ function ingredientSnapshot(
   row: RecipeRow['ingredients'][number],
 ): NutritionSnapshot {
   const n = row.food.nutrients;
+  if (n && !hasCompleteFoodMacros(n)) {
+    throw new BadRequestException(
+      `${row.food.nameEn} has incomplete nutrition data`,
+    );
+  }
   return n
     ? snapshotForPortion(n, row.gramsTotal, 1)
     : { ...EMPTY_SNAPSHOT, grams: row.gramsTotal };

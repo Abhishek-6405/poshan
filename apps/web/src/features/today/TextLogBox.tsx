@@ -14,6 +14,7 @@ import { currentMealType, useTimezone } from "../../lib/day.ts";
 import { unitLabel } from "../../lib/labels.ts";
 import { cheer } from "../../lib/toast.ts";
 import { announceRewards } from "../../lib/rewards.ts";
+import { FoodDataBadge } from "../foods/FoodBits.tsx";
 
 type Row = {
   key: string;
@@ -321,11 +322,7 @@ export function TextLogBox({
                         <span className="font-semibold text-stone-900">
                           {food.nameEn}
                         </span>
-                        {!food.isVerified ? (
-                          <span className="text-xs text-stone-500">
-                            (unverified)
-                          </span>
-                        ) : null}
+                        <FoodDataBadge food={food} />
                         {kcal !== null ? (
                           <span className="ml-auto text-sm text-stone-700">
                             {kcal} kcal

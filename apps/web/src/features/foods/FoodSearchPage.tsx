@@ -24,7 +24,7 @@ import { FoodDetailSheet, type AddToLogInput } from './FoodDetailSheet.tsx';
 import {
   DietMismatchBadge,
   OpenFoodFactsCredit,
-  UnverifiedBadge,
+  FoodDataBadge,
 } from './FoodBits.tsx';
 import { defaultPortionKcal, defaultQuantityFor } from './portion.ts';
 import { RecipeLogSheet } from './RecipeLogSheet.tsx';
@@ -362,7 +362,7 @@ function FoodList({
                       <Star size={16} fill="currentColor" />
                     </span>
                   ) : null}
-                  {!food.isVerified ? <UnverifiedBadge /> : null}
+                  <FoodDataBadge food={food} />
                   {food.matchesDiet === false ? <DietMismatchBadge /> : null}
                 </span>
                 <span className="block text-sm text-stone-500">

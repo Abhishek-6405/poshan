@@ -1035,6 +1035,10 @@ async function upsertFood(food: FoodSeed): Promise<void> {
   }
 
   const sourceRef = `placeholder:${food.slug}`;
+  const existing = await prisma.food.findUnique({
+    where: { source_sourceRef: { source: FoodSource.IFCT, sourceRef } },
+  });
+  if (existing && existing.dataStatus !== 'ESTIMATED') return;
 
   const row = await prisma.food.upsert({
     where: {
