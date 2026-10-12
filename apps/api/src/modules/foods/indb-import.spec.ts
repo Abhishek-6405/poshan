@@ -2,6 +2,7 @@ import {
   mapIndbRows,
   mapServing,
   checkIndbEnergyPlausibility,
+  classifyIndbFoodGroup,
   matchIndbFood,
   recipeNames,
   sourceNumber,
@@ -189,6 +190,22 @@ describe('Local INDB mapping', () => {
     expect(recipeNames('Paneer parantha/paratha')).toContain('Paneer paratha');
     expect(recipeNames('Paneer parantha/paratha')).not.toContain('paratha');
   });
+  it('does not add a single-word ingredient fragment as a prepared-recipe alias', () => {
+    const [milkshake] = mapIndbRows(
+      [{ ...nutrientRow, food_name: 'Banana milkshake with ice cream' }],
+      [
+        {
+          recipe_code: 'TEST001',
+          recipe_name: 'Banana milkshake with ice cream',
+          recipe_name_org: '(Banana) MILKSHAKE WITH ICE CREAM',
+        },
+      ],
+      [],
+    );
+    expect(milkshake.aliases.map((alias) => alias.toLowerCase())).not.toContain(
+      'banana',
+    );
+  });
   it('flags large changes and zero baselines without inventing missing percentages', () => {
     const old = { ...records()[0].nutrients, energyKcal: 0, vitaminB12Mcg: 2 };
     const changes = nutritionChanges(old, records()[0].nutrients);
@@ -215,6 +232,34 @@ describe('Local INDB mapping', () => {
       'CHANGE_OVER_40_PERCENT',
     );
     expect(checkIndbEnergyPlausibility('Roti', 100, 140)).toBe('PASS');
+    expect(
+      checkIndbEnergyPlausibility('Moong bean dosa (Pesarattu)', 140, 140),
+    ).toBe('OUTSIDE_GROUP_RANGE');
+  });
+  it('assigns all requested food groups by dish name or available ingredients', () => {
+    const cases = [
+      ['Dal tadka', 'dal/curry'],
+      ['Plain rice', 'rice dish'],
+      ['Roti', 'roti/bread'],
+      ['Onion pakora', 'fried snack'],
+      ['Gulab jamun', 'sweet'],
+      ['Masala chai', 'drink'],
+      ['Curd', 'dairy'],
+      ['Chicken curry', 'egg/meat'],
+      ['Raw cucumber', 'raw veg/fruit'],
+    ] as const;
+    for (const [name, group] of cases)
+      expect(classifyIndbFoodGroup(name)).toBe(group);
+    expect(
+      classifyIndbFoodGroup('Stewed legumes', [{ name: 'chickpeas' }]),
+    ).toBe('dal/curry');
+    expect(classifyIndbFoodGroup('Rava kesari', null, ['Kesari bath'])).toBe(
+      'sweet',
+    );
+    expect(classifyIndbFoodGroup('Unidentified preparation')).toBeNull();
+    expect(
+      checkIndbEnergyPlausibility('Unidentified preparation', null, 100),
+    ).toBe('NO_GROUP');
   });
   it('restores old nutrients and estimated status on plausibility failure, repeatably', async () => {
     const cases = [
@@ -312,12 +357,58 @@ describe('Local INDB mapping', () => {
       ).toBe(true);
       for (let index = 0; index < cases.length; index += 1) {
         expect(current[index].dataStatus).toBe('ESTIMATED');
-        expect(current[index].reviewNote).toBe(
-          'INDB value failed plausibility check',
-        );
+        expect(current[index].reviewNote).toBe('INDB value needs review');
         expect(current[index].nutrients.energyKcal).toBe(cases[index][1]);
       }
     }
+  });
+  it('marks exact matches with no identifiable food group as estimates needing review', async () => {
+    const existing = {
+      ...food('Unidentified preparation'),
+      id: 'no-group',
+      source: 'CUSTOM',
+      dataStatus: 'ESTIMATED',
+      sourceName: null,
+      sourceCode: null,
+      reviewNote: null,
+      nutrients: records()[0].nutrients,
+      ingredients: null,
+      servingUnits: [],
+    };
+    const record = {
+      ...records()[0],
+      name: 'Unidentified preparation',
+      aliases: [],
+    };
+    const database = {
+      food: {
+        findMany: jest.fn(() => Promise.resolve([existing])),
+        update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
+          Object.assign(existing, data);
+          return Promise.resolve(existing);
+        }),
+        upsert: jest.fn(),
+      },
+      foodNutrient: { upsert: jest.fn(), deleteMany: jest.fn() },
+      servingUnit: { upsert: jest.fn() },
+      $transaction: jest.fn(
+        async (work: (tx: unknown) => Promise<void>): Promise<void> =>
+          work(database),
+      ),
+    };
+    const result = await importIndb(database as unknown as PrismaClient, [
+      record,
+    ]);
+    expect(existing.dataStatus).toBe('ESTIMATED');
+    expect(existing.reviewNote).toBe('INDB value needs review');
+    expect(
+      result.report.find((row) => row.food_id === existing.id),
+    ).toMatchObject({
+      decision: 'PLAUSIBILITY_REJECTED',
+      plausibility_status: 'NO_GROUP',
+      food_group: '',
+    });
+    expect(result.failedByGroup['no group']).toBe(1);
   });
   it('keeps the four unsure name candidates unchanged and reports no exact match', async () => {
     const cases = [

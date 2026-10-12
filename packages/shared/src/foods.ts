@@ -15,22 +15,36 @@ export const FoodSourceSchema = z.enum([
   "INDB",
 ]);
 export type FoodSource = z.infer<typeof FoodSourceSchema>;
-export const FoodDataStatusSchema = z.enum(["ESTIMATED", "SOURCED", "EXPERT_VERIFIED"]);
+export const FoodDataStatusSchema = z.enum([
+  "ESTIMATED",
+  "SOURCED",
+  "EXPERT_VERIFIED",
+]);
 export type FoodDataStatus = z.infer<typeof FoodDataStatusSchema>;
-export function hasCompleteFoodMacros<T extends {
-  energyKcal: number | null;
-  proteinG: number | null;
-  carbsG: number | null;
-  fatG: number | null;
-}>(nutrients: T | null | undefined): nutrients is T & {
+export function hasCompleteFoodMacros<
+  T extends {
+    energyKcal: number | null;
+    proteinG: number | null;
+    carbsG: number | null;
+    fatG: number | null;
+  },
+>(
+  nutrients: T | null | undefined,
+): nutrients is T & {
   energyKcal: number;
   proteinG: number;
   carbsG: number;
   fatG: number;
 } {
-  return Boolean(nutrients &&
-    [nutrients.energyKcal, nutrients.proteinG, nutrients.carbsG, nutrients.fatG]
-      .every(value => typeof value === "number" && Number.isFinite(value)));
+  return Boolean(
+    nutrients &&
+    [
+      nutrients.energyKcal,
+      nutrients.proteinG,
+      nutrients.carbsG,
+      nutrients.fatG,
+    ].every((value) => typeof value === "number" && Number.isFinite(value)),
+  );
 }
 
 /** false means "not known to be", so unknown foods never match a strict diet. */
@@ -132,7 +146,11 @@ export const BarcodeSchema = z
   .trim()
   .regex(/^\d{8}$|^\d{12,14}$/, "A barcode is 8, 12, 13 or 14 digits");
 
-export const BarcodeNotFoundReasonSchema = z.enum(["NOT_FOUND", "INCOMPLETE", "UNAVAILABLE"]);
+export const BarcodeNotFoundReasonSchema = z.enum([
+  "NOT_FOUND",
+  "INCOMPLETE",
+  "UNAVAILABLE",
+]);
 export type BarcodeNotFoundReason = z.infer<typeof BarcodeNotFoundReasonSchema>;
 
 export const BarcodeLookupResponseSchema = z.discriminatedUnion("found", [
@@ -150,7 +168,9 @@ export const BarcodeLookupResponseSchema = z.discriminatedUnion("found", [
 ]);
 export type BarcodeLookupResponse = z.infer<typeof BarcodeLookupResponseSchema>;
 
-export const AddFavoriteRequestSchema = z.object({ foodId: z.string().uuid("Invalid food id") });
+export const AddFavoriteRequestSchema = z.object({
+  foodId: z.string().uuid("Invalid food id"),
+});
 export type AddFavoriteRequest = z.infer<typeof AddFavoriteRequestSchema>;
 
 export const AddFavoriteResponseSchema = z.object({
@@ -158,7 +178,9 @@ export const AddFavoriteResponseSchema = z.object({
 });
 export type AddFavoriteResponse = z.infer<typeof AddFavoriteResponseSchema>;
 
-export const FavoritesListResponseSchema = z.object({ items: z.array(FoodSummarySchema) });
+export const FavoritesListResponseSchema = z.object({
+  items: z.array(FoodSummarySchema),
+});
 export type FavoritesListResponse = z.infer<typeof FavoritesListResponseSchema>;
 
 // --- Search ranking ---
@@ -213,7 +235,10 @@ export function scoreText(query: string, text: string): number {
   if (q.length >= 3 && t.includes(q)) return 0.75;
   // A fuzzy hit on the whole name beats the same hit on one word of a longer name.
   const wordBest = Math.max(...words.map((w) => trigramSimilarity(q, w)));
-  return Math.max(trigramSimilarity(q, t), words.length > 1 ? wordBest * 0.95 : wordBest);
+  return Math.max(
+    trigramSimilarity(q, t),
+    words.length > 1 ? wordBest * 0.95 : wordBest,
+  );
 }
 
 export type RankableFood = {
@@ -222,8 +247,65 @@ export type RankableFood = {
   nameMr: string | null;
   aliases: string[];
   isVerified: boolean;
+  dataStatus?: FoodDataStatus;
+  reviewNote?: string | null;
   dietTags: DietTags;
 };
+
+function foodDataCheckOrder(food: RankableFood): number {
+  if (
+    food.reviewNote?.startsWith("INDB value needs review") ||
+    food.reviewNote?.startsWith("INDB value failed plausibility check")
+  )
+    return 0;
+  if (food.dataStatus === "SOURCED" || food.dataStatus === "EXPERT_VERIFIED")
+    return 2;
+  return 1;
+}
+
+function shareFoodName(a: RankableFood, b: RankableFood): boolean {
+  const aName = normalizeSearchText(a.nameEn);
+  const bName = normalizeSearchText(b.nameEn);
+  if (aName === bName) return true;
+  const genericNames = new Set([
+    "masala",
+    "paneer",
+    "rice",
+    "aloo",
+    "potato",
+    "roti",
+    "dosa",
+    "dal",
+    "curd",
+    "chai",
+    "tea",
+    "chicken",
+    "egg",
+    "curry",
+    "plain",
+    "tadka",
+    "baghar",
+    "fry",
+  ]);
+  const isUsefulSingleName = (name: string) =>
+    name.split(" ").length === 1 && !genericNames.has(name);
+  const matchesSingleNameAlias = (name: string, aliases: string[]) =>
+    isUsefulSingleName(name) &&
+    aliases.some((alias) =>
+      normalizeSearchText(alias)
+        .split(" ")
+        .some(
+          (word) =>
+            !genericNames.has(word) && trigramSimilarity(name, word) >= 0.55,
+        ),
+    );
+  return (
+    a.aliases.some((alias) => normalizeSearchText(alias) === bName) ||
+    b.aliases.some((alias) => normalizeSearchText(alias) === aName) ||
+    matchesSingleNameAlias(aName, b.aliases) ||
+    matchesSingleNameAlias(bName, a.aliases)
+  );
+}
 
 /** Best match across the English, Hindi and Marathi names and all aliases. */
 export function scoreFoodMatch(query: string, food: RankableFood): number {
@@ -251,7 +333,7 @@ export function rankFoodSearchResults<T extends RankableFood>(
   const best = Math.max(0, ...scored.map((entry) => entry.score));
   const cutoff = Math.max(MIN_SEARCH_SCORE, best * RELATIVE_SEARCH_CUTOFF);
 
-  return scored
+  const matched = scored
     .filter((entry) => entry.score >= cutoff)
     .sort(
       (a, b) =>
@@ -259,7 +341,35 @@ export function rankFoodSearchResults<T extends RankableFood>(
         b.score - a.score ||
         Number(b.food.isVerified) - Number(a.food.isVerified) ||
         a.food.nameEn.localeCompare(b.food.nameEn),
-    )
-    .slice(0, limit)
-    .map((entry) => entry.food);
+    );
+  const clusters: number[][] = [];
+  for (let index = 0; index < matched.length; index += 1) {
+    const entry = matched[index];
+    if (!entry) continue;
+    const cluster = clusters.find((indexes) =>
+      indexes.some((other) => {
+        const otherEntry = matched[other];
+        return otherEntry ? shareFoodName(entry.food, otherEntry.food) : false;
+      }),
+    );
+    if (cluster) cluster.push(index);
+    else clusters.push([index]);
+  }
+  for (const indexes of clusters.filter((cluster) => cluster.length > 1)) {
+    const ordered = indexes
+      .flatMap((index) => (matched[index] ? [matched[index]] : []))
+      .sort(
+        (a, b) =>
+          foodDataCheckOrder(b.food) - foodDataCheckOrder(a.food) ||
+          Number(b.fits) - Number(a.fits) ||
+          b.score - a.score ||
+          Number(b.food.isVerified) - Number(a.food.isVerified) ||
+          a.food.nameEn.localeCompare(b.food.nameEn),
+      );
+    indexes.forEach((index, order) => {
+      const replacement = ordered[order];
+      if (replacement) matched[index] = replacement;
+    });
+  }
+  return matched.slice(0, limit).map((entry) => entry.food);
 }

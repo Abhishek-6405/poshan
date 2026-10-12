@@ -118,6 +118,59 @@ describe('Search ranking', () => {
     expect(results).toContain('Omelette');
   });
 
+  it('ranks a passed near-duplicate before an exact-name food that failed plausibility', () => {
+    const foods = [
+      food('Kulfi', [], LACTO, {
+        dataStatus: 'ESTIMATED',
+        reviewNote: 'INDB value needs review',
+      }),
+      food('Kulfi (sourced recipe)', ['kulfi'], LACTO, {
+        dataStatus: 'SOURCED',
+        reviewNote: 'INDB primary source: asc_manual.',
+      }),
+    ];
+    expect(
+      rankFoodSearchResults('kulfi', foods, null, 5).map((item) => item.nameEn),
+    ).toEqual(['Kulfi (sourced recipe)', 'Kulfi']);
+  });
+
+  it('does not let status outrank an unrelated, more exact name', () => {
+    const foods = [
+      food('Curd', [], LACTO),
+      food('Curd dip', [], LACTO, { dataStatus: 'SOURCED' }),
+    ];
+    expect(rankFoodSearchResults('curd', foods, null, 5)[0].nameEn).toBe(
+      'Curd',
+    );
+  });
+
+  it('prioritizes a checked food across a close transliteration match', () => {
+    const foods = [
+      food('Rajma', [], LACTO, {
+        dataStatus: 'ESTIMATED',
+        reviewNote: 'INDB value needs review',
+      }),
+      food('Kidney bean curry', ['rajmah curry'], LACTO, {
+        dataStatus: 'SOURCED',
+      }),
+    ];
+    expect(rankFoodSearchResults('rajma', foods, null, 5)[0].nameEn).toBe(
+      'Kidney bean curry',
+    );
+  });
+
+  it('does not cluster two foods only because their aliases overlap', () => {
+    const foods = [
+      food('Dal tadka', ['arhar dal'], LACTO),
+      food('Arhar with spinach', ['arhar dal'], LACTO, {
+        dataStatus: 'SOURCED',
+      }),
+    ];
+    expect(rankFoodSearchResults('dal', foods, null, 5)[0].nameEn).toBe(
+      'Dal tadka',
+    );
+  });
+
   it('drops weak matches when a strong match exists', () => {
     // "chai" shares only the "cha" start with "chapati".
     expect(

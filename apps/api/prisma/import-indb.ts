@@ -6,8 +6,11 @@ import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { findRepoRootEnvPath } from '../src/common/repo-root-env';
 import {
+  INDB_FOOD_GROUPS,
   INDB_NUTRIENT_KEYS,
+  classifyIndbFoodGroup,
   checkIndbEnergyPlausibility,
+  indbFoodGroupRange,
   mapIndbRows,
   matchIndbFood,
   workbookRows,
@@ -43,11 +46,12 @@ export const BaselineFoodSchema = z.object({
 });
 export type BaselineFood = z.infer<typeof BaselineFoodSchema>;
 type ReportRow = Record<string, string | number | null>;
-const PLAUSIBILITY_FAILURE_NOTE = 'INDB value failed plausibility check';
+const PLAUSIBILITY_FAILURE_NOTE = 'INDB value needs review';
 const FAILED_PLAUSIBILITY_STATUSES = new Set([
   'OUTSIDE_GROUP_RANGE',
   'CHANGE_OVER_40_PERCENT',
   'OUTSIDE_RANGE_AND_CHANGE',
+  'NO_GROUP',
 ]);
 
 export function nutritionChanges(
@@ -102,6 +106,10 @@ export async function importIndb(
       .map((food) => food.sourceCode as string),
   );
   const report: ReportRow[] = [];
+  const failedByGroup: Record<string, number> = {
+    ...Object.fromEntries(INDB_FOOD_GROUPS.map((group) => [group, 0])),
+    'no group': 0,
+  };
   const updates: {
     id: string;
     record: IndbRecord;
@@ -118,6 +126,8 @@ export async function importIndb(
       ? {
           ...matchIndbFood(food, [sourced]),
           candidate: sourced,
+          confident: true,
+          reason: 'Existing INDB source-code identity',
           alternatives: sourced.code,
         }
       : matchIndbFood(food, records);
@@ -129,11 +139,23 @@ export async function importIndb(
       : !match.confident || !match.candidate
         ? 'NO_EXACT_MATCH'
         : checkIndbEnergyPlausibility(
-            food.nameEn,
+            match.candidate.name,
             previous.nutrients?.energyKcal ?? null,
             match.candidate.nutrients.energyKcal,
+            food.ingredients,
+            [match.candidate.name, ...match.candidate.aliases],
           );
     const rejected = FAILED_PLAUSIBILITY_STATUSES.has(plausibilityStatus);
+    const foodGroup =
+      match.confident && match.candidate
+        ? classifyIndbFoodGroup(match.candidate.name, food.ingredients, [
+            match.candidate.name,
+            ...match.candidate.aliases,
+          ])
+        : null;
+    const foodGroupRange = foodGroup
+      ? indbFoodGroupRange(foodGroup, match.candidate!.name)
+      : null;
     const update =
       match.confident && match.candidate && !protectedFood && !rejected;
     if (match.confident && match.candidate) {
@@ -171,9 +193,14 @@ export async function importIndb(
       flag_over_20_percent: changes.over20 ? 'YES' : 'NO',
       flag_unsure: !match.confident ? 'YES' : 'NO',
       plausibility_status: plausibilityStatus,
+      food_group: foodGroup ?? '',
+      food_group_range_kcal: foodGroupRange
+        ? `${foodGroupRange[0]}-${foodGroupRange[1]}`
+        : '',
       source_review_note: match.candidate?.notes.join(' ') ?? '',
       ...changes.values,
     });
+    if (rejected) failedByGroup[foodGroup ?? 'no group'] += 1;
   }
   const imports = records.filter((record) => !used.has(record.code));
   const existingImports = new Set(
@@ -225,8 +252,18 @@ export async function importIndb(
           record.name,
           null,
           record.nutrients.energyKcal,
+          existing?.ingredients,
+          record.aliases,
         );
         const rejected = FAILED_PLAUSIBILITY_STATUSES.has(plausibilityStatus);
+        const foodGroup = classifyIndbFoodGroup(
+          record.name,
+          existing?.ingredients,
+          record.aliases,
+        );
+        const foodGroupRange = foodGroup
+          ? indbFoodGroupRange(foodGroup, record.name)
+          : null;
         const food = await tx.food.upsert({
           where: { source_sourceRef: { source: 'INDB', sourceRef } },
           create: {
@@ -243,6 +280,7 @@ export async function importIndb(
               : record.notes.join(' '),
           },
           update: {
+            aliases: record.aliases,
             dataStatus: rejected ? 'ESTIMATED' : 'SOURCED',
             sourceName: 'INDB',
             sourceCode: record.code,
@@ -278,9 +316,14 @@ export async function importIndb(
           flag_over_20_percent: 'NO',
           flag_unsure: 'NO',
           plausibility_status: plausibilityStatus,
+          food_group: foodGroup ?? '',
+          food_group_range_kcal: foodGroupRange
+            ? `${foodGroupRange[0]}-${foodGroupRange[1]}`
+            : '',
           source_review_note: record.notes.join(' '),
           ...nutritionChanges(null, record.nutrients).values,
         });
+        if (rejected) failedByGroup[foodGroup ?? 'no group'] += 1;
       }
     },
     { timeout: 120000 },
@@ -291,6 +334,7 @@ export async function importIndb(
     rejectedExisting: report.filter(
       (row) => row.decision === 'PLAUSIBILITY_REJECTED',
     ).length,
+    failedByGroup,
     created: imports.filter(
       (record) => !existingImports.has(`indb:${record.code}`),
     ).length,
@@ -362,6 +406,7 @@ async function main() {
     console.log(
       `Existing foods sourced: ${result.matchedExisting}; plausibility rejected: ${result.rejectedExisting}; new catalog entries: ${result.created}; unsure existing foods: ${result.unsureExisting}; >20% changes: ${result.largeChanges}.`,
     );
+    console.log(`Failed by group: ${JSON.stringify(result.failedByGroup)}.`);
     console.log(
       'Report: data/indb/review-report.csv. No AI calls or meal snapshot updates.',
     );

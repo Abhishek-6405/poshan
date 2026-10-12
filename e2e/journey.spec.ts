@@ -20,22 +20,37 @@ async function next(page: Page) {
   await page.getByRole("button", { name: "Next" }).click();
 }
 
-test("food status badges and Profile food-data credits", async ({ page, request }, testInfo) => {
+test("food status badges and Profile food-data credits", async ({
+  page,
+  request,
+}, testInfo) => {
   const email = uniqueEmail();
   const registered = await request.post("http://localhost:3000/auth/register", {
     data: { email, password: "e2e-password-123", displayName: "Data Tester" },
   });
   expect(registered.ok()).toBe(true);
-  const session = await registered.json() as { accessToken: string };
-  const onboarded = await request.post("http://localhost:3000/onboarding/complete", {
-    headers: { Authorization: `Bearer ${session.accessToken}` },
-    data: {
-      consentHealth: true, displayName: "Data Tester", dateOfBirth: "1990-02-01",
-      sex: "FEMALE", heightCm: 165, weightKg: 68, activityLevel: "LIGHT",
-      dietType: "VEGETARIAN", goalType: "MAINTENANCE", language: "EN",
-      gentleMode: false, buddyType: "MANGO", buddyName: "Mango ji",
+  const session = (await registered.json()) as { accessToken: string };
+  const onboarded = await request.post(
+    "http://localhost:3000/onboarding/complete",
+    {
+      headers: { Authorization: `Bearer ${session.accessToken}` },
+      data: {
+        consentHealth: true,
+        displayName: "Data Tester",
+        dateOfBirth: "1990-02-01",
+        sex: "FEMALE",
+        heightCm: 165,
+        weightKg: 68,
+        activityLevel: "LIGHT",
+        dietType: "VEGETARIAN",
+        goalType: "MAINTENANCE",
+        language: "EN",
+        gentleMode: false,
+        buddyType: "MANGO",
+        buddyName: "Mango ji",
+      },
     },
-  });
+  );
   expect(onboarded.ok()).toBe(true);
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
@@ -43,35 +58,71 @@ test("food status badges and Profile food-data credits", async ({ page, request 
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page).toHaveURL("/");
   let status: FoodDataStatus = "ESTIMATED";
-  await page.route("**/foods/search?*", async route => {
+  await page.route("**/foods/search?*", async (route) => {
     const response = await route.fetch();
     const data = FoodSearchResponseSchema.parse(await response.json());
-    await route.fulfill({ response, json: {
-      ...data, items: data.items.map(food => ({ ...food, dataStatus: status, sourceName: "INDB", isVerified: true })),
-    } });
+    await route.fulfill({
+      response,
+      json: {
+        ...data,
+        items: data.items.map((food) => ({
+          ...food,
+          dataStatus: status,
+          sourceName: "INDB",
+          isVerified: true,
+        })),
+      },
+    });
   });
   await page.goto("/foods");
   const search = page.getByPlaceholder(/Try roti/);
   await search.fill("roti");
-  await expect(page.getByText("Estimate", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByText("Estimate", { exact: true }).first(),
+  ).toBeVisible();
   status = "SOURCED";
   await search.fill("chapati");
-  await expect(page.getByText("Source: INDB", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByText("Source: INDB", { exact: true }).first(),
+  ).toBeVisible();
   status = "EXPERT_VERIFIED";
   await search.fill("roti");
-  await expect(page.getByText("Verified", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByText("Verified", { exact: true }).first(),
+  ).toBeVisible();
   await page.getByRole("button", { name: /^Roti/ }).first().click();
-  await expect(page.getByRole("dialog").getByText("Source: INDB", { exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("sourced-food-detail.png"), fullPage: true });
-  await page.getByRole("dialog").getByRole("button", { name: "Back", exact: true }).click();
+  await expect(
+    page.getByRole("dialog").getByText("Source: INDB", { exact: true }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("sourced-food-detail.png"),
+    fullPage: true,
+  });
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Back", exact: true })
+    .click();
   await page.goto("/profile");
   await page.getByRole("link", { name: "About our food data" }).click();
-  await expect(page.getByRole("heading", { name: "About our food data" })).toBeVisible();
-  await expect(page.locator("main")).toContainText("Indian Nutrient Databank (INDB)");
+  await expect(
+    page.getByRole("heading", { name: "About our food data" }),
+  ).toBeVisible();
+  await expect(page.locator("main")).toContainText(
+    "Indian Nutrient Databank (INDB)",
+  );
   await expect(page.locator("main")).toContainText("IFCT 2017");
   await expect(page.locator("main")).toContainText("do not supply B12");
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("about-food-data.png"), fullPage: true });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
+    .toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath("about-food-data.png"),
+    fullPage: true,
+  });
 });
 
 test("signup, Parivaar privacy, Food Story, logging and profile preferences", async ({
@@ -630,17 +681,28 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
     foods.find((food) => food.name === "Dal tadka")!,
     foods.find((food) => food.name === "Cucumber (raw)")!,
   ];
-  const dalQuantity = Math.max(1, Math.ceil(
-    ((sixth.mission!.minCalories - selected[0].calories! * 3 - selected[2].calories!) /
-      selected[1].calories!) * 2,
-  ) / 2);
+  const dalQuantity = Math.max(
+    1,
+    Math.ceil(
+      ((sixth.mission!.minCalories -
+        selected[0].calories! * 3 -
+        selected[2].calories!) /
+        selected[1].calories!) *
+        2,
+    ) / 2,
+  );
   expect(dalQuantity).toBeLessThanOrEqual(3);
   const noReward = GameViewSchema.parse(
     await (
       await request(`/world/games/${sixth.id}/answer`, "POST", {
         items: selected.map((food) => ({
           foodId: food.id,
-          quantity: food.name === "Roti" ? 3 : food.name === "Dal tadka" ? dalQuantity : 1,
+          quantity:
+            food.name === "Roti"
+              ? 3
+              : food.name === "Dal tadka"
+                ? dalQuantity
+                : 1,
         })),
       })
     ).json(),
@@ -716,7 +778,14 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
     mimeType: "image/png",
     buffer: Buffer.from(samplePng, "base64"),
   });
-  for (const name of ["Misal", "Pav", "Farsan", "Onion", "Lemon", "Bhel puri"]) {
+  for (const name of [
+    "Misal",
+    "Pav",
+    "Farsan",
+    "Onion",
+    "Lemon",
+    "Bhel puri",
+  ]) {
     await expect(
       page.getByRole("heading", { name, exact: true }),
     ).toBeVisible();
@@ -747,7 +816,9 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
   const caloriesAfterPieceIncrease = Number(
     (await page.getByTestId("scan-total-kcal").innerText()).match(/^\d+/)?.[0],
   );
-  expect(caloriesAfterPieceIncrease).toBeGreaterThan(caloriesBeforePieceIncrease);
+  expect(caloriesAfterPieceIncrease).toBeGreaterThan(
+    caloriesBeforePieceIncrease,
+  );
   await page.getByRole("button", { name: "Decrease Pav by one" }).click();
   await expect(page.getByLabel("Portion of Pav")).toHaveValue("2");
   await expect(page.getByTestId("scan-total-kcal")).toContainText(
@@ -767,15 +838,29 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
     "Each photo scan uses our AI partner. You can scan up to 20 meals a day. Resets at midnight.",
   );
   await page.getByRole("button", { name: "Add a food" }).click();
-  await page.getByRole("textbox", { name: "Search foods to add" }).fill("banana");
+  await page
+    .getByRole("textbox", { name: "Search foods to add" })
+    .fill("banana");
   await page.getByRole("button", { name: "Search foods to add" }).click();
-  await page.getByRole("button", { name: /Banana/i }).first().click();
-  await expect(page.getByLabel("Portion of Banana")).toBeVisible();
-  await page.getByRole("button", { name: "Remove Banana" }).click();
+  await page
+    .getByRole("region", { name: "Add a food search" })
+    .getByRole("button")
+    .filter({ has: page.getByText("Banana", { exact: true }) })
+    .click();
+  await expect(
+    page.getByLabel("Portion of Banana", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Remove Banana", exact: true })
+    .click();
   await expect(page.getByText("Removed Banana.")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByLabel("Portion of Banana")).toBeVisible();
-  await page.getByRole("button", { name: "Remove Banana" }).click();
+  await expect(
+    page.getByLabel("Portion of Banana", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Remove Banana", exact: true })
+    .click();
   await screenshot("photo-scan-results");
   const caloriesBeforeEdit = Number(
     (await page.getByTestId("scan-total-kcal").innerText()).match(/^\d+/)?.[0],
@@ -896,32 +981,44 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
   expect(parivaarId).toBeTruthy();
 
   const friendEmail = uniqueEmail();
-  const registered = await apiRequest.post("http://localhost:3000/auth/register", {
-    data: { email: friendEmail, password: "e2e-password-123", displayName: "E2E Friend" },
-  });
+  const registered = await apiRequest.post(
+    "http://localhost:3000/auth/register",
+    {
+      data: {
+        email: friendEmail,
+        password: "e2e-password-123",
+        displayName: "E2E Friend",
+      },
+    },
+  );
   expect(registered.ok()).toBe(true);
   const friendSession = (await registered.json()) as { accessToken: string };
-  const friendOnboarding = await apiRequest.post("http://localhost:3000/onboarding/complete", {
-    headers: { Authorization: `Bearer ${friendSession.accessToken}` },
-    data: {
-      consentHealth: true,
-      displayName: "E2E Friend",
-      dateOfBirth: "1990-02-01",
-      sex: "FEMALE",
-      heightCm: 165,
-      weightKg: 68,
-      activityLevel: "LIGHT",
-      dietType: "VEGETARIAN",
-      goalType: "MAINTENANCE",
-      language: "EN",
-      gentleMode: false,
-      buddyType: "MANGO",
-      buddyName: "Amrood ji",
+  const friendOnboarding = await apiRequest.post(
+    "http://localhost:3000/onboarding/complete",
+    {
+      headers: { Authorization: `Bearer ${friendSession.accessToken}` },
+      data: {
+        consentHealth: true,
+        displayName: "E2E Friend",
+        dateOfBirth: "1990-02-01",
+        sex: "FEMALE",
+        heightCm: 165,
+        weightKg: 68,
+        activityLevel: "LIGHT",
+        dietType: "VEGETARIAN",
+        goalType: "MAINTENANCE",
+        language: "EN",
+        gentleMode: false,
+        buddyType: "MANGO",
+        buddyName: "Amrood ji",
+      },
     },
-  });
+  );
   expect(friendOnboarding.ok()).toBe(true);
 
-  const friendContext = await browser.newContext({ baseURL: "http://localhost:5173" });
+  const friendContext = await browser.newContext({
+    baseURL: "http://localhost:5173",
+  });
   try {
     const friendPage = await friendContext.newPage();
     await friendPage.goto("/login");
@@ -932,10 +1029,16 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
     await friendPage.getByRole("link", { name: "Parivaar" }).click();
     await friendPage.getByLabel("Invite code").fill(inviteCode);
     await friendPage.getByRole("button", { name: "Join", exact: true }).click();
-    await expect(friendPage.getByRole("heading", { name: "E2E Family" })).toBeVisible();
+    await expect(
+      friendPage.getByRole("heading", { name: "E2E Family" }),
+    ).toBeVisible();
     for (const name of ["E2E Tester", "E2E Friend"]) {
       await expect(friendPage.getByText(name, { exact: true })).toBeVisible();
-      await expect(friendPage.getByLabel(`${name} team quest ticks`).locator("span[aria-label]")).toHaveCount(7);
+      await expect(
+        friendPage
+          .getByLabel(`${name} team quest ticks`)
+          .locator("span[aria-label]"),
+      ).toHaveCount(7);
     }
     const friendGroupResponse = await apiRequest.get(
       `http://localhost:3000/parivaar/${parivaarId}`,
@@ -943,14 +1046,25 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
     );
     expect(friendGroupResponse.ok()).toBe(true);
     const safeGroupJson = JSON.stringify(await friendGroupResponse.json());
-    expect(safeGroupJson).not.toMatch(/weightKg|caloriesKcal|proteinG|carbsG|fatG|targetWeightKg|foodsEaten|macroTarget|mealLog/i);
-    await friendPage.getByRole("button", { name: "Send cheer", exact: true }).first().click();
-    await friendPage.getByLabel("Cheer for E2E Tester").selectOption("PROUD_OF_YOU");
+    expect(safeGroupJson).not.toMatch(
+      /weightKg|caloriesKcal|proteinG|carbsG|fatG|targetWeightKg|foodsEaten|macroTarget|mealLog/i,
+    );
+    await friendPage
+      .getByRole("button", { name: "Send cheer", exact: true })
+      .first()
+      .click();
+    await friendPage
+      .getByLabel("Cheer for E2E Tester")
+      .selectOption("PROUD_OF_YOU");
     await friendPage.getByRole("button", { name: "Send", exact: true }).click();
-    await expect(friendPage.getByText(/E2E Friend cheered E2E Tester/)).toBeVisible();
+    await expect(
+      friendPage.getByText(/E2E Friend cheered E2E Tester/),
+    ).toBeVisible();
 
     await page.goto("/parivaar");
-    await expect(page.getByText("E2E Friend", { exact: true }).first()).toBeVisible();
+    await expect(
+      page.getByText("E2E Friend", { exact: true }).first(),
+    ).toBeVisible();
     await expect(page.getByText(/E2E Friend cheered E2E Tester/)).toBeVisible();
     await screenshot("parivaar");
   } finally {
@@ -959,10 +1073,16 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
 
   // --- Weekly Food Story contains recap habits only, never health targets ---
   await page.goto("/story/week");
-  await expect(page.getByRole("heading", { name: "different foods on your plate" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "different foods on your plate" }),
+  ).toBeVisible();
   await expect(page.getByTestId("food-story-different-foods")).toHaveText("0");
-  await expect(page.getByRole("button", { name: "Share my story" })).toBeVisible();
-  await expect(page.locator("main")).not.toContainText(/weight|body measurement|calories|macros/i);
+  await expect(
+    page.getByRole("button", { name: "Share my story" }),
+  ).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(
+    /weight|body measurement|calories|macros/i,
+  );
   await screenshot("food-story");
 
   await page.goto("/profile");

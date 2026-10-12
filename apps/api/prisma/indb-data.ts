@@ -50,39 +50,152 @@ export type PlausibilityStatus =
   | 'OUTSIDE_GROUP_RANGE'
   | 'CHANGE_OVER_40_PERCENT'
   | 'OUTSIDE_RANGE_AND_CHANGE'
+  | 'NO_GROUP'
   | 'NO_CALORIE_DATA';
+
+export const INDB_FOOD_GROUPS = [
+  'dal/curry',
+  'rice dish',
+  'roti/bread',
+  'fried snack',
+  'sweet',
+  'drink',
+  'dairy',
+  'egg/meat',
+  'raw veg/fruit',
+] as const;
+export type IndbFoodGroup = (typeof INDB_FOOD_GROUPS)[number];
+
+function ingredientWords(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.flatMap(ingredientWords);
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([key, entry]) =>
+    /^(name|ingredient|food|items|ingredients)$/i.test(key)
+      ? ingredientWords(entry)
+      : [],
+  );
+}
+
+export function classifyIndbFoodGroup(
+  name: string,
+  ingredients: unknown = null,
+  aliases: string[] = [],
+): IndbFoodGroup | null {
+  const text = normalizeSearchText(
+    [name, ...aliases, ...ingredientWords(ingredients)].join(' '),
+  );
+  if (
+    /\b(tea|chai|coffee|juice|drink|beverage|punch|lemonade|cooler|water|sherbet|sharbat|milkshake|smoothie|lassi|chaas|buttermilk|cocoa|chocolate|squash|gin|cocktail|soup|stock|consomme|jal jeera|mintade|canjee|gingo|thandai)\b/.test(
+      text,
+    )
+  )
+    return 'drink';
+  if (
+    /\b(sweet|dessert|halwa|halva|kheer|payasam|kulfi|rabri|rasmalai|gulab jamun|lado[ou]|laddu|burfi|barfi|peda|malpua|mal pua|jalebi|shrikhand|sweetened milk|cake|gateau|pastry|cookies?|biscuits?|ice cream|pudding|phirni|custard|souffle|mousse|meringue|eclairs?|choux|tart|chikki|gujiya|ghujia|gunjia|chenna murki|chum chum|rasbhari|rajbogh|rasgulla|pavlova|apricot fool|crunchy butterscotch|jam filling|chocolate glace icing|glace icing|royal icing|frosting|gum icing|shahi tukre|putharekulu|chhena poda|kesari bath|sweet pie|coconut finger|charlotte rousse|melting moments|dil bahar|preserves|marmalade|murabba|ginger candy)\b/.test(
+      text,
+    )
+  )
+    return 'sweet';
+  if (
+    /\b(egg|eggs|omelette|omelet|anda|chicken|murgh|meat|mutton|lamb|beef|pork|fish|machli|meen|prawn|shrimp|seafood|keema|salami|sausage|bacon|ham|kebab|kabob|yakhani|roghan josh|bolognese)\b/.test(
+      text,
+    )
+  )
+    return 'egg/meat';
+  if (
+    /\b(pakora|pakoda|pakodies|bonda|bhaji|bhajia|fritter|samosa|kachori|vada|cutlet|farsan|sev|namkeen|bhujia|fried snack|chips|wafers|crisps|fries|mathri|namak paras?|tikki|muthias?|dhokla|bhel|chaat|puffs?|patties|handvo|gobi 65|veg manchurian|yam fried|papdi|khakhra)\b/.test(
+      text,
+    )
+  )
+    return 'fried snack';
+  if (
+    /\b(dairy|milk|curd|dahi|yogurt|yoghurt|paneer|paaner|cheese|cream|ghee|butter|cottage cheese|raita|chaman)\b/.test(
+      text,
+    )
+  )
+    return 'dairy';
+  if (
+    /\b(roti|chapati|paratha|parantha|bhakri|naan|bread|pav|kulcha|thepla|flatbread|toast|bun|roll|sandwich|burger|pizza|cracker|poori|puri|bhatura|bhature|pancake|chilla|cheela|flour|atta|maida|pie)\b/.test(
+      text,
+    )
+  )
+    return 'roti/bread';
+  if (
+    /\b(rice|bhat|bhaat|pulao|pulav|biryani|khichdi|khichri|poha|aval|flattened rice|dosa|dosai|uttapam|uttappa|idli|idiyappam|pongal|upma|puttu|appam|porridge|cereal|noodles?|chow ?mein|pasta|penne|wheat flakes|puffed wheat|daliya|macaroni|spaghetti|lasagne|vermicelli|tahar|infant food|shishu ahar|pearl millet infant)\b/.test(
+      text,
+    )
+  )
+    return 'rice dish';
+  if (
+    /\b(dal|dhal|lentils?|pulses?|rajma|kidney beans?|chole|channa?|chana|chickpeas?|beans?|urad|matar|sambar|sambhar|rasam|curry|sabzi|sabji|subji|masala|stew|gravy|korma|kofta|saag|sag|avial|chutney|dum aloo|kadhi|dalma|dhansak|jalfrezi|mushroom matar|soya chunks|soy chunks|dry arbi|arbi|jackfruit|karela|bittergourd|roast potatoes|stuffed .*potatoes|stuffed (tomatoes|tomato|vegetables|round gourd|bittergourd|bottle gourd)|baked vegetables|stir fry|stir fried|vegetable mix|vegetables|yakhni|fricassee|sauce|dressing|dip|mayonnaise|mayo|pickle|achaar|achar|tadka|baghar|spice blend|seasoning|sajina)\b/.test(
+      text,
+    )
+  )
+    return 'dal/curry';
+  if (
+    /\b(raw|fresh|uncooked|salad|slaw|coleslaw|fruit|apple|banana|orange|guava|papaya|mango|grape|pear|peach|plum|watermelon|melon|pineapple|starfruit|strawberry|cucumber|tomato|carrot|spinach|lettuce|cabbage|capsicum|bell pepper|broccoli|cauliflower|brinjal|eggplant|okra|onion|potato|preserves|pickles?|pickled|mustard greens|achaar|achar)\b/.test(
+      text,
+    )
+  )
+    return 'raw veg/fruit';
+  return null;
+}
+
+export function indbFoodGroupRange(
+  group: IndbFoodGroup,
+  name: string,
+): readonly [number, number] {
+  const normalized = normalizeSearchText(name);
+  switch (group) {
+    case 'dal/curry':
+      return [60, 250];
+    case 'rice dish':
+      return /\b(dosa|dosai|uttapam|uttappa)\b/.test(normalized)
+        ? [150, 250]
+        : [70, 450];
+    case 'roti/bread':
+      return [100, 450];
+    case 'fried snack':
+      return [200, 500];
+    case 'sweet':
+      return /\b(kulfi|rabri|kheer|payasam|rasmalai|gulab jamun|lado[ou]|laddu|burfi|barfi|peda|shrikhand)\b/.test(
+        normalized,
+      )
+        ? [150, 450]
+        : [120, 550];
+    case 'drink':
+      return [0, 350];
+    case 'dairy':
+      if (/\b(ghee|butter)\b/.test(normalized)) return [600, 900];
+      if (/\b(curd|dahi|yogurt|yoghurt)\b/.test(normalized)) return [30, 200];
+      if (/\b(paneer|cheese|cottage cheese)\b/.test(normalized))
+        return [100, 450];
+      return [30, 250];
+    case 'egg/meat':
+      if (/\b(boiled egg|hard boiled egg|ubla anda)\b/.test(normalized))
+        return [130, 170];
+      if (/\b(egg|anda)\b/.test(normalized)) return [70, 400];
+      return [60, 500];
+    case 'raw veg/fruit':
+      return [5, 250];
+  }
+}
 
 export function checkIndbEnergyPlausibility(
   name: string,
   previousKcal: number | null,
   candidateKcal: number | null,
+  ingredients: unknown = null,
+  aliases: string[] = [],
 ): PlausibilityStatus {
   if (candidateKcal === null || !Number.isFinite(candidateKcal))
     return 'NO_CALORIE_DATA';
 
-  const normalized = normalizeSearchText(name);
-  const range = /\bboiled egg\b/.test(normalized)
-    ? [130, 170]
-    : /\b(kulfi|rabri|kheer|payasam|rasmalai|gulab jamun|lado[ou]|laddu|burfi|barfi|peda|sweetened milk|milk sweet|malpua|shrikhand)\b/.test(
-          normalized,
-        )
-      ? [150, 450]
-      : /\b(pakora|pakoda|bonda|bhaji|bhajia|fritter|samosa|kachori|vada|cutlet)\b/.test(
-            normalized,
-          )
-        ? [250, 450]
-        : /\b(dosa|uttapam|uttappa)\b/.test(normalized)
-          ? [150, 250]
-          : /\b(palak paneer|spinach paneer|paneer curry|paneer in .* sauce)\b/.test(
-                normalized,
-              )
-            ? [100, 350]
-            : /\b(dal|dhal|curry|curries)\b/.test(normalized)
-              ? [60, 200]
-              : null;
-  const outsideRange = Boolean(
-    range && (candidateKcal < range[0] || candidateKcal > range[1]),
-  );
+  const group = classifyIndbFoodGroup(name, ingredients, aliases);
+  if (!group) return 'NO_GROUP';
+  const [minimum, maximum] = indbFoodGroupRange(group, name);
+  const outsideRange = candidateKcal < minimum || candidateKcal > maximum;
   const changedOver40 =
     previousKcal !== null &&
     previousKcal > 0 &&
@@ -325,7 +438,17 @@ export function mapIndbRows(
             .flatMap(recipeNames)
             .filter((alias) => alias && alias !== name),
         ),
-      ],
+      ].filter((alias) => {
+        const normalizedAlias = normalizeSearchText(alias);
+        const normalizedName = normalizeSearchText(name);
+        return (
+          name.includes('/') ||
+          !(
+            !normalizedAlias.includes(' ') &&
+            normalizedName.split(' ').includes(normalizedAlias)
+          )
+        );
+      }),
     };
   });
 }
