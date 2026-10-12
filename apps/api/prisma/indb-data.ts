@@ -45,6 +45,55 @@ export type MatchableFood = {
   aliases: string[];
 };
 
+export type PlausibilityStatus =
+  | 'PASS'
+  | 'OUTSIDE_GROUP_RANGE'
+  | 'CHANGE_OVER_40_PERCENT'
+  | 'OUTSIDE_RANGE_AND_CHANGE'
+  | 'NO_CALORIE_DATA';
+
+export function checkIndbEnergyPlausibility(
+  name: string,
+  previousKcal: number | null,
+  candidateKcal: number | null,
+): PlausibilityStatus {
+  if (candidateKcal === null || !Number.isFinite(candidateKcal))
+    return 'NO_CALORIE_DATA';
+
+  const normalized = normalizeSearchText(name);
+  const range = /\bboiled egg\b/.test(normalized)
+    ? [130, 170]
+    : /\b(kulfi|rabri|kheer|payasam|rasmalai|gulab jamun|lado[ou]|laddu|burfi|barfi|peda|sweetened milk|milk sweet|malpua|shrikhand)\b/.test(
+          normalized,
+        )
+      ? [150, 450]
+      : /\b(pakora|pakoda|bonda|bhaji|bhajia|fritter|samosa|kachori|vada|cutlet)\b/.test(
+            normalized,
+          )
+        ? [250, 450]
+        : /\b(dosa|uttapam|uttappa)\b/.test(normalized)
+          ? [150, 250]
+          : /\b(palak paneer|spinach paneer|paneer curry|paneer in .* sauce)\b/.test(
+                normalized,
+              )
+            ? [100, 350]
+            : /\b(dal|dhal|curry|curries)\b/.test(normalized)
+              ? [60, 200]
+              : null;
+  const outsideRange = Boolean(
+    range && (candidateKcal < range[0] || candidateKcal > range[1]),
+  );
+  const changedOver40 =
+    previousKcal !== null &&
+    previousKcal > 0 &&
+    Math.abs(candidateKcal - previousKcal) / previousKcal > 0.4;
+
+  if (outsideRange && changedOver40) return 'OUTSIDE_RANGE_AND_CHANGE';
+  if (outsideRange) return 'OUTSIDE_GROUP_RANGE';
+  if (changedOver40) return 'CHANGE_OVER_40_PERCENT';
+  return 'PASS';
+}
+
 export function sourceNumber(value: unknown): number | null {
   if (
     value === null ||

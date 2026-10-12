@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { findRepoRootEnvPath } from '../src/common/repo-root-env';
 import {
   INDB_NUTRIENT_KEYS,
+  checkIndbEnergyPlausibility,
   mapIndbRows,
   matchIndbFood,
   workbookRows,
@@ -42,6 +43,12 @@ export const BaselineFoodSchema = z.object({
 });
 export type BaselineFood = z.infer<typeof BaselineFoodSchema>;
 type ReportRow = Record<string, string | number | null>;
+const PLAUSIBILITY_FAILURE_NOTE = 'INDB value failed plausibility check';
+const FAILED_PLAUSIBILITY_STATUSES = new Set([
+  'OUTSIDE_GROUP_RANGE',
+  'CHANGE_OVER_40_PERCENT',
+  'OUTSIDE_RANGE_AND_CHANGE',
+]);
 
 export function nutritionChanges(
   old: IndbNutrients | null,
@@ -95,7 +102,12 @@ export async function importIndb(
       .map((food) => food.sourceCode as string),
   );
   const report: ReportRow[] = [];
-  const updates: { id: string; record: IndbRecord }[] = [];
+  const updates: {
+    id: string;
+    record: IndbRecord;
+    previous: BaselineFood;
+    rejected: boolean;
+  }[] = [];
   for (const food of current.filter((food) => food.source !== 'INDB')) {
     const previous = oldById.get(food.id) ?? BaselineFoodSchema.parse(food);
     const sourced =
@@ -112,10 +124,27 @@ export async function importIndb(
     const protectedFood =
       food.dataStatus === 'EXPERT_VERIFIED' ||
       (food.dataStatus === 'SOURCED' && food.sourceName !== 'INDB');
-    const update = match.confident && match.candidate && !protectedFood;
-    if (update && match.candidate) {
+    const plausibilityStatus = protectedFood
+      ? 'PROTECTED'
+      : !match.confident || !match.candidate
+        ? 'NO_EXACT_MATCH'
+        : checkIndbEnergyPlausibility(
+            food.nameEn,
+            previous.nutrients?.energyKcal ?? null,
+            match.candidate.nutrients.energyKcal,
+          );
+    const rejected = FAILED_PLAUSIBILITY_STATUSES.has(plausibilityStatus);
+    const update =
+      match.confident && match.candidate && !protectedFood && !rejected;
+    if (match.confident && match.candidate) {
       used.add(match.candidate.code);
-      updates.push({ id: food.id, record: match.candidate });
+      if (update || rejected)
+        updates.push({
+          id: food.id,
+          record: match.candidate,
+          previous,
+          rejected,
+        });
     }
     const changes = nutritionChanges(
       previous.nutrients,
@@ -131,14 +160,17 @@ export async function importIndb(
       alternatives: match.alternatives,
       decision: protectedFood
         ? 'PROTECTED'
-        : update
-          ? 'SOURCED'
-          : 'UNCHANGED_UNSURE',
+        : rejected
+          ? 'PLAUSIBILITY_REJECTED'
+          : update
+            ? 'SOURCED'
+            : 'UNCHANGED_UNSURE',
       match_reason: protectedFood
         ? 'Expert verification or another sourced dataset preserved'
         : match.reason,
       flag_over_20_percent: changes.over20 ? 'YES' : 'NO',
       flag_unsure: !match.confident ? 'YES' : 'NO',
+      plausibility_status: plausibilityStatus,
       source_review_note: match.candidate?.notes.join(' ') ?? '',
       ...changes.values,
     });
@@ -151,22 +183,36 @@ export async function importIndb(
   );
   await prisma.$transaction(
     async (tx) => {
-      for (const { id, record } of updates) {
+      for (const { id, record, previous, rejected } of updates) {
         await tx.food.update({
           where: { id },
-          data: {
-            dataStatus: 'SOURCED',
-            sourceName: 'INDB',
-            sourceCode: record.code,
-            isVerified: false,
-            reviewNote: `${record.notes.join(' ')} Existing names, aliases and portion weights retained.`,
-          },
+          data: rejected
+            ? { dataStatus: 'ESTIMATED', reviewNote: PLAUSIBILITY_FAILURE_NOTE }
+            : {
+                dataStatus: 'SOURCED',
+                sourceName: 'INDB',
+                sourceCode: record.code,
+                isVerified: false,
+                reviewNote: `${record.notes.join(' ')} Existing names, aliases and portion weights retained.`,
+              },
         });
-        await tx.foodNutrient.upsert({
-          where: { foodId: id },
-          create: { foodId: id, ...record.nutrients },
-          update: record.nutrients,
-        });
+        if (rejected) {
+          if (previous.nutrients) {
+            await tx.foodNutrient.upsert({
+              where: { foodId: id },
+              create: { foodId: id, ...previous.nutrients },
+              update: previous.nutrients,
+            });
+          } else {
+            await tx.foodNutrient.deleteMany({ where: { foodId: id } });
+          }
+        } else {
+          await tx.foodNutrient.upsert({
+            where: { foodId: id },
+            create: { foodId: id, ...record.nutrients },
+            update: record.nutrients,
+          });
+        }
       }
       for (const record of records) {
         const sourceRef = `indb:${record.code}`;
@@ -175,6 +221,12 @@ export async function importIndb(
           (food) => food.source === 'INDB' && food.sourceRef === sourceRef,
         );
         if (existing?.dataStatus === 'EXPERT_VERIFIED') continue;
+        const plausibilityStatus = checkIndbEnergyPlausibility(
+          record.name,
+          null,
+          record.nutrients.energyKcal,
+        );
+        const rejected = FAILED_PLAUSIBILITY_STATUSES.has(plausibilityStatus);
         const food = await tx.food.upsert({
           where: { source_sourceRef: { source: 'INDB', sourceRef } },
           create: {
@@ -183,29 +235,35 @@ export async function importIndb(
             nameEn: record.name,
             aliases: record.aliases,
             isIndian: true,
-            dataStatus: 'SOURCED',
+            dataStatus: rejected ? 'ESTIMATED' : 'SOURCED',
             sourceName: 'INDB',
             sourceCode: record.code,
-            reviewNote: record.notes.join(' '),
+            reviewNote: rejected
+              ? PLAUSIBILITY_FAILURE_NOTE
+              : record.notes.join(' '),
           },
           update: {
-            dataStatus: 'SOURCED',
+            dataStatus: rejected ? 'ESTIMATED' : 'SOURCED',
             sourceName: 'INDB',
             sourceCode: record.code,
-            reviewNote: record.notes.join(' '),
+            reviewNote: rejected
+              ? PLAUSIBILITY_FAILURE_NOTE
+              : record.notes.join(' '),
           },
         });
-        await tx.foodNutrient.upsert({
-          where: { foodId: food.id },
-          create: { foodId: food.id, ...record.nutrients },
-          update: record.nutrients,
-        });
-        for (const unit of record.units) {
-          await tx.servingUnit.upsert({
-            where: { foodId_name: { foodId: food.id, name: unit.name } },
-            create: { foodId: food.id, ...unit },
-            update: {},
+        if (!existing || !rejected) {
+          await tx.foodNutrient.upsert({
+            where: { foodId: food.id },
+            create: { foodId: food.id, ...record.nutrients },
+            update: record.nutrients,
           });
+          for (const unit of record.units) {
+            await tx.servingUnit.upsert({
+              where: { foodId_name: { foodId: food.id, name: unit.name } },
+              create: { foodId: food.id, ...unit },
+              update: {},
+            });
+          }
         }
         report.push({
           food_id: food.id,
@@ -215,10 +273,11 @@ export async function importIndb(
           candidate_name: record.name,
           candidate_primary_source: record.primarySource,
           alternatives: '',
-          decision: 'INDB_CATALOG',
+          decision: rejected ? 'INDB_CATALOG_REJECTED' : 'INDB_CATALOG',
           match_reason: 'Source-code identity; diet tags unknown',
           flag_over_20_percent: 'NO',
           flag_unsure: 'NO',
+          plausibility_status: plausibilityStatus,
           source_review_note: record.notes.join(' '),
           ...nutritionChanges(null, record.nutrients).values,
         });
@@ -228,7 +287,10 @@ export async function importIndb(
   );
   return {
     report,
-    matchedExisting: updates.length,
+    matchedExisting: report.filter((row) => row.decision === 'SOURCED').length,
+    rejectedExisting: report.filter(
+      (row) => row.decision === 'PLAUSIBILITY_REJECTED',
+    ).length,
     created: imports.filter(
       (record) => !existingImports.has(`indb:${record.code}`),
     ).length,
@@ -298,7 +360,7 @@ async function main() {
       `Local INDB: ${records.length} nutrient records; ${names.length} recipes; ${records.length - names.length} raw foods.`,
     );
     console.log(
-      `Existing foods sourced: ${result.matchedExisting}; new catalog entries: ${result.created}; unsure existing foods: ${result.unsureExisting}; >20% changes: ${result.largeChanges}.`,
+      `Existing foods sourced: ${result.matchedExisting}; plausibility rejected: ${result.rejectedExisting}; new catalog entries: ${result.created}; unsure existing foods: ${result.unsureExisting}; >20% changes: ${result.largeChanges}.`,
     );
     console.log(
       'Report: data/indb/review-report.csv. No AI calls or meal snapshot updates.',

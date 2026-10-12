@@ -1,11 +1,16 @@
 import {
   mapIndbRows,
   mapServing,
+  checkIndbEnergyPlausibility,
   matchIndbFood,
   recipeNames,
   sourceNumber,
 } from '../../../prisma/indb-data';
-import { importIndb, nutritionChanges } from '../../../prisma/import-indb';
+import {
+  importIndb,
+  nutritionChanges,
+  type BaselineFood,
+} from '../../../prisma/import-indb';
 import type { PrismaClient } from '@prisma/client';
 import { seedIndianPlaceholderFoods } from '../../../prisma/seed-indian-foods';
 import { seedPlanning } from '../../../prisma/seed-planning';
@@ -190,6 +195,184 @@ describe('Local INDB mapping', () => {
     expect(changes.over20).toBe(true);
     expect(changes.values.change_pct_energyKcal).toBeNull();
     expect(changes.values.candidate_vitaminB12Mcg).toBeNull();
+  });
+  it('rejects the specified out-of-range per-100 g recipe calories and >40% changes', () => {
+    for (const [name, kcal] of [
+      ['Boiled egg', 45],
+      ['Kulfi', 98],
+      ['Rabri', 103],
+      ['Rice kheer', 75],
+      ['Palak paneer', 78],
+      ['Onion pakora', 675],
+      ['Bonda', 633],
+      ['Plain dosa', 381],
+    ] as const) {
+      expect(checkIndbEnergyPlausibility(name, null, kcal)).toBe(
+        'OUTSIDE_GROUP_RANGE',
+      );
+    }
+    expect(checkIndbEnergyPlausibility('Roti', 100, 141)).toBe(
+      'CHANGE_OVER_40_PERCENT',
+    );
+    expect(checkIndbEnergyPlausibility('Roti', 100, 140)).toBe('PASS');
+  });
+  it('restores old nutrients and estimated status on plausibility failure, repeatably', async () => {
+    const cases = [
+      ['Boiled egg', 155, 45],
+      ['Kulfi', 210, 98],
+      ['Onion pakora', 300, 675],
+      ['Plain dosa', 180, 381],
+    ] as const;
+    const current = cases.map(([name, energyKcal], index) => ({
+      ...food(name),
+      id: `food-${index}`,
+      source: 'CUSTOM',
+      sourceRef: `seed:${index}`,
+      dataStatus: 'ESTIMATED',
+      sourceName: null,
+      sourceCode: null,
+      reviewNote: null,
+      nutrients: { ...records()[0].nutrients, energyKcal },
+      servingUnits: [],
+    }));
+    const baseline: BaselineFood[] = current.map((row) => ({
+      id: row.id,
+      nameEn: row.nameEn,
+      nameHi: null,
+      nameMr: null,
+      aliases: [],
+      dataStatus: 'ESTIMATED',
+      sourceName: null,
+      sourceCode: null,
+      nutrients: row.nutrients,
+    }));
+    const candidates = cases.map(([name, , energyKcal], index) => ({
+      ...records()[0],
+      code: `BAD${index}`,
+      name,
+      aliases: [],
+      nutrients: { ...records()[0].nutrients, energyKcal },
+    }));
+    const database = {
+      food: {
+        findMany: jest.fn(() => Promise.resolve(current)),
+        update: jest.fn(
+          ({
+            where,
+            data,
+          }: {
+            where: { id: string };
+            data: Record<string, unknown>;
+          }) => {
+            const row = current.find((value) => value.id === where.id)!;
+            Object.assign(row, data);
+            return Promise.resolve(row);
+          },
+        ),
+        upsert: jest.fn(({ create }: { create: Record<string, unknown> }) =>
+          Promise.resolve({ id: 'catalog', ...create }),
+        ),
+      },
+      foodNutrient: {
+        upsert: jest.fn(
+          ({
+            where,
+            update,
+          }: {
+            where: { foodId: string };
+            update: Record<string, unknown>;
+          }) => {
+            const row = current.find((value) => value.id === where.foodId)!;
+            Object.assign(row.nutrients, update);
+            return Promise.resolve(row.nutrients);
+          },
+        ),
+        deleteMany: jest.fn(),
+      },
+      servingUnit: { upsert: jest.fn() },
+      $transaction: jest.fn(
+        async (work: (tx: unknown) => Promise<void>): Promise<void> =>
+          work(database),
+      ),
+    };
+    for (let run = 0; run < 2; run += 1) {
+      const result = await importIndb(
+        database as unknown as PrismaClient,
+        candidates,
+        baseline,
+      );
+      expect(result.matchedExisting).toBe(0);
+      expect(result.rejectedExisting).toBe(4);
+      expect(
+        result.report
+          .filter((row) => row.existing_name)
+          .every(
+            (row) => row.plausibility_status === 'OUTSIDE_RANGE_AND_CHANGE',
+          ),
+      ).toBe(true);
+      for (let index = 0; index < cases.length; index += 1) {
+        expect(current[index].dataStatus).toBe('ESTIMATED');
+        expect(current[index].reviewNote).toBe(
+          'INDB value failed plausibility check',
+        );
+        expect(current[index].nutrients.energyKcal).toBe(cases[index][1]);
+      }
+    }
+  });
+  it('keeps the four unsure name candidates unchanged and reports no exact match', async () => {
+    const cases = [
+      ['Kulcha', 'Kulfi', 280],
+      ['Dal tadka', 'Arhar with spinach (Arhar dal aur palak)', 110],
+      ['Farsan', 'Gujarati handvo', 450],
+      ['Jowar bhakri', 'Jowar dosa', 180],
+    ] as const;
+    const current = cases.map(([name, , energyKcal], index) => ({
+      ...food(name),
+      id: `unsure-${index}`,
+      source: 'CUSTOM',
+      sourceRef: `seed:${index}`,
+      dataStatus: 'ESTIMATED',
+      sourceName: null,
+      sourceCode: null,
+      reviewNote: null,
+      nutrients: { ...records()[0].nutrients, energyKcal },
+      servingUnits: [],
+    }));
+    const candidates = cases.map(([, name], index) => ({
+      ...records()[0],
+      code: `UNSURE${index}`,
+      name,
+      aliases: [],
+    }));
+    const database = {
+      food: {
+        findMany: jest.fn(() => Promise.resolve(current)),
+        update: jest.fn(),
+        upsert: jest.fn(({ create }: { create: Record<string, unknown> }) =>
+          Promise.resolve({ id: 'catalog', ...create }),
+        ),
+      },
+      foodNutrient: { upsert: jest.fn(), deleteMany: jest.fn() },
+      servingUnit: { upsert: jest.fn() },
+      $transaction: jest.fn(
+        async (work: (tx: unknown) => Promise<void>): Promise<void> =>
+          work(database),
+      ),
+    };
+    const result = await importIndb(
+      database as unknown as PrismaClient,
+      candidates,
+    );
+    expect(database.food.update).not.toHaveBeenCalled();
+    for (let index = 0; index < cases.length; index += 1) {
+      const row = result.report.find(
+        (value) => value.food_id === current[index].id,
+      )!;
+      expect(row.decision).toBe('UNCHANGED_UNSURE');
+      expect(row.plausibility_status).toBe('NO_EXACT_MATCH');
+      expect(current[index].dataStatus).toBe('ESTIMATED');
+      expect(current[index].nutrients.energyKcal).toBe(cases[index][2]);
+    }
   });
   it('imports twice without duplicate rows, preserves matched identities/units and never touches snapshots', async () => {
     const existing = {
