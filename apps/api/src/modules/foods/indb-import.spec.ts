@@ -15,6 +15,11 @@ import {
   nutritionChanges,
   type BaselineFood,
 } from '../../../prisma/import-indb';
+import {
+  applyDietitianReviewRows,
+  validateDietitianReviewRows,
+  type DietitianReviewInput,
+} from '../../../prisma/dietitian-review';
 import type { PrismaClient } from '@prisma/client';
 import { seedIndianPlaceholderFoods } from '../../../prisma/seed-indian-foods';
 import { seedPlanning } from '../../../prisma/seed-planning';
@@ -47,8 +52,155 @@ const food = (nameEn: string, aliases: string[] = []) => ({
   nameHi: null,
   nameMr: null,
 });
+const REVIEW_FOOD_ID = '6e8e7a4a-c4c5-4d68-8c52-7fef77e2c1d8';
+const validReviewRow = (
+  overrides: Partial<DietitianReviewInput> = {},
+): DietitianReviewInput => ({
+  rowNumber: 2,
+  foodId: REVIEW_FOOD_ID,
+  correctKcal: 250,
+  correctProtein: 10,
+  correctCarbs: 30,
+  correctFat: 10,
+  source: 'IFCT 2017, page 42',
+  reviewerName: 'Dr Dietitian',
+  date: '2026-10-13',
+  ...overrides,
+});
 
 describe('Local INDB mapping', () => {
+  it('accepts a complete, macros-consistent dietitian review row', () => {
+    const result = validateDietitianReviewRows([validReviewRow()]);
+    expect(result.accepted).toHaveLength(1);
+    expect(result.accepted[0]).toMatchObject({
+      foodId: REVIEW_FOOD_ID,
+      energyKcal: 250,
+      proteinG: 10,
+      carbsG: 30,
+      fatG: 10,
+      source: 'IFCT 2017, page 42',
+      reviewerName: 'Dr Dietitian',
+      reviewDate: '2026-10-13',
+    });
+    expect(result.skipped).toHaveLength(0);
+  });
+
+  it('skips rows with missing macros, implausible calorie sums, missing provenance, or duplicate IDs', () => {
+    const rows = [
+      validReviewRow({ rowNumber: 2, correctProtein: '' }),
+      validReviewRow({ rowNumber: 3, correctFat: 40 }),
+      validReviewRow({ rowNumber: 4, source: '' }),
+      validReviewRow({ rowNumber: 5, reviewerName: '' }),
+      validReviewRow({ rowNumber: 6, date: 'not-a-date' }),
+      validReviewRow({ rowNumber: 7 }),
+      validReviewRow({ rowNumber: 8 }),
+    ];
+    const result = validateDietitianReviewRows(rows);
+    expect(result.accepted).toHaveLength(0);
+    expect(result.skipped).toHaveLength(rows.length);
+    expect(result.skipped[0].reason).toContain('correct protein');
+    expect(result.skipped[1].reason).toContain(
+      'macros do not approximately match kcal',
+    );
+    expect(result.skipped[2].reason).toContain('source book/table and page');
+    expect(result.skipped[3].reason).toContain('reviewer name');
+    expect(result.skipped[4].reason).toContain('valid YYYY-MM-DD');
+    expect(result.skipped[5].reason).toContain('duplicate food id');
+  });
+
+  it('applies only eligible INDB rows, records reviewer provenance, and is safe to rerun', async () => {
+    const existing = {
+      id: REVIEW_FOOD_ID,
+      sourceName: 'INDB',
+      sourceCode: 'ASC123',
+      dataStatus: 'ESTIMATED',
+      isVerified: false,
+      reviewNote: 'INDB value needs review',
+      verificationNote: null as string | null,
+      nutrients: { energyKcal: 180, proteinG: 4, carbsG: 25, fatG: 6 },
+    };
+    const database = {
+      food: {
+        findMany: jest.fn(() => Promise.resolve([existing])),
+        update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
+          Object.assign(existing, data);
+          return Promise.resolve(existing);
+        }),
+      },
+      foodNutrient: {
+        upsert: jest.fn(({ update }: { update: Record<string, unknown> }) => {
+          Object.assign(existing.nutrients, update);
+          return Promise.resolve(existing.nutrients);
+        }),
+      },
+      mealLogItem: { update: jest.fn(), updateMany: jest.fn() },
+      mealLog: { update: jest.fn(), updateMany: jest.fn() },
+      $transaction: jest.fn(
+        async (work: (tx: unknown) => Promise<void>): Promise<void> =>
+          work(database),
+      ),
+    };
+    const input = [validReviewRow()];
+    const first = await applyDietitianReviewRows(
+      database as unknown as PrismaClient,
+      input,
+    );
+    const second = await applyDietitianReviewRows(
+      database as unknown as PrismaClient,
+      input,
+    );
+    expect(first).toMatchObject({ applied: 1, skipped: [] });
+    expect(second).toMatchObject({ applied: 1, skipped: [] });
+    expect(existing.dataStatus).toBe('EXPERT_VERIFIED');
+    expect(existing.isVerified).toBe(true);
+    expect(existing.reviewNote).toBeNull();
+    expect(existing.verificationNote).toContain('IFCT 2017, page 42');
+    expect(existing.verificationNote).toContain('Dr Dietitian');
+    expect(existing.nutrients).toMatchObject({
+      energyKcal: 250,
+      proteinG: 10,
+      carbsG: 30,
+      fatG: 10,
+    });
+    expect(database.mealLogItem.update).not.toHaveBeenCalled();
+    expect(database.mealLogItem.updateMany).not.toHaveBeenCalled();
+    expect(database.mealLog.update).not.toHaveBeenCalled();
+    expect(database.mealLog.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('skips non-INDB foods and expert-reviewed foods from other workflows', async () => {
+    const input = [validReviewRow()];
+    const database = {
+      food: {
+        findMany: jest.fn(() =>
+          Promise.resolve([
+            {
+              id: REVIEW_FOOD_ID,
+              sourceName: 'IFCT',
+              sourceCode: 'IFCT001',
+              dataStatus: 'ESTIMATED',
+              reviewNote: 'INDB value needs review',
+              verificationNote: null,
+            },
+          ]),
+        ),
+        update: jest.fn(),
+      },
+      foodNutrient: { upsert: jest.fn() },
+      $transaction: jest.fn(
+        async (work: (tx: unknown) => Promise<void>): Promise<void> =>
+          work(database),
+      ),
+    };
+    const result = await applyDietitianReviewRows(
+      database as unknown as PrismaClient,
+      input,
+    );
+    expect(result.applied).toBe(0);
+    expect(result.skipped[0].reason).toBe('food is not an INDB record');
+    expect(database.food.update).not.toHaveBeenCalled();
+    expect(database.foodNutrient.upsert).not.toHaveBeenCalled();
+  });
   it('does not reseed sourced/expert values or refill missing source B12', async () => {
     const database = {
       food: {
