@@ -1,8 +1,11 @@
 import {
   mapIndbRows,
   mapServing,
+  checkIndbDishAnchor,
   checkIndbEnergyPlausibility,
+  checkIndbMacroPlausibility,
   classifyIndbFoodGroup,
+  evaluateIndbFoodPlausibility,
   matchIndbFood,
   recipeNames,
   sourceNumber,
@@ -235,6 +238,223 @@ describe('Local INDB mapping', () => {
     expect(
       checkIndbEnergyPlausibility('Moong bean dosa (Pesarattu)', 140, 140),
     ).toBe('OUTSIDE_GROUP_RANGE');
+  });
+  it('flags fried snacks with impossible fat energy and too few carbohydrates', () => {
+    const samosa = checkIndbMacroPlausibility('fried snack', {
+      energyKcal: 443,
+      fatG: 42,
+      carbsG: 13,
+    });
+    expect(samosa).toMatchObject({
+      status: 'FAT_AND_CARBS_OUTSIDE_LIMITS',
+      minimumCarbsG: 20,
+    });
+    expect(samosa.fatEnergyPct).toBeCloseTo((42 * 9 * 100) / 443, 2);
+    expect(
+      checkIndbMacroPlausibility('fried snack', {
+        energyKcal: 350,
+        fatG: 15,
+        carbsG: 30,
+      }).status,
+    ).toBe('PASS');
+  });
+  it('flags only values outside the four named dish anchors', () => {
+    const anchors = [
+      ['Chapati/Roti', ['chapati'], 202, [240, 320]],
+      ['Potato parantha/paratha', ['aloo paratha'], 205, [240, 320]],
+      ['Paneer in butter sauce', ['paneer butter masala'], 145.6, [170, 260]],
+      ['Vegetable samosa', ['samosa'], 443, [250, 330]],
+    ] as const;
+    for (const [name, aliases, kcal, range] of anchors) {
+      expect(checkIndbDishAnchor(name, [...aliases], kcal)).toMatchObject({
+        status: 'OUTSIDE_ANCHOR_RANGE',
+        range,
+      });
+      expect(checkIndbDishAnchor(name, [...aliases], range[0])).toMatchObject({
+        status: 'PASS',
+        range,
+      });
+    }
+    expect(
+      checkIndbDishAnchor('Sweet split chickpea roti', [], 366).status,
+    ).toBe('NO_ANCHOR');
+  });
+  it('rejects the source samosa using both macro sanity and its anchor without altering macros', () => {
+    const nutrients = {
+      energyKcal: 443,
+      proteinG: 2.2,
+      carbsG: 13.2,
+      fatG: 42,
+    };
+    const result = evaluateIndbFoodPlausibility(
+      'Vegetable samosa',
+      ['samosa'],
+      { ...records()[0].nutrients, ...nutrients },
+      280,
+    );
+    expect(result).toMatchObject({
+      status: 'CHANGE_OVER_40_PERCENT',
+      failed: true,
+      macroCheck: {
+        status: 'FAT_AND_CARBS_OUTSIDE_LIMITS',
+        minimumCarbsG: 20,
+      },
+      restorePreviousNutrients: false,
+      anchorCheck: {
+        status: 'OUTSIDE_ANCHOR_RANGE',
+        anchor: 'samosa',
+        range: [250, 330],
+      },
+    });
+    expect(nutrients).toEqual({
+      energyKcal: 443,
+      proteinG: 2.2,
+      carbsG: 13.2,
+      fatG: 42,
+    });
+  });
+  it('flags a Roti anchor failure without changing current nutrients on repeat imports', async () => {
+    const rotiRecord = {
+      ...records()[0],
+      name: 'Roti',
+      aliases: [],
+      nutrients: { ...records()[0].nutrients, energyKcal: 202 },
+    };
+    const existing = {
+      ...food('Roti'),
+      id: 'sourced-roti',
+      source: 'CUSTOM',
+      sourceRef: 'placeholder:roti',
+      dataStatus: 'SOURCED',
+      sourceName: 'INDB',
+      sourceCode: rotiRecord.code,
+      reviewNote: 'Prior source note',
+      ingredients: null,
+      servingUnits: [],
+      nutrients: { ...rotiRecord.nutrients },
+    };
+    const originalNutrients = { ...existing.nutrients };
+    const baseline: BaselineFood[] = [
+      {
+        id: existing.id,
+        nameEn: existing.nameEn,
+        nameHi: null,
+        nameMr: null,
+        aliases: [],
+        dataStatus: 'ESTIMATED',
+        sourceName: null,
+        sourceCode: null,
+        nutrients: { ...originalNutrients, energyKcal: 400 },
+      },
+    ];
+    const database = {
+      food: {
+        findMany: jest.fn(() => Promise.resolve([existing])),
+        update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
+          Object.assign(existing, data);
+          return Promise.resolve(existing);
+        }),
+        upsert: jest.fn(),
+      },
+      foodNutrient: { upsert: jest.fn(), deleteMany: jest.fn() },
+      servingUnit: { upsert: jest.fn() },
+      $transaction: jest.fn(
+        async (work: (tx: unknown) => Promise<void>): Promise<void> =>
+          work(database),
+      ),
+    };
+    for (let run = 0; run < 2; run += 1) {
+      const result = await importIndb(
+        database as unknown as PrismaClient,
+        [rotiRecord],
+        baseline,
+      );
+      expect(existing.dataStatus).toBe('ESTIMATED');
+      expect(existing.reviewNote).toBe('INDB value needs review');
+      expect(existing.nutrients).toEqual(originalNutrients);
+      expect(database.foodNutrient.upsert).not.toHaveBeenCalled();
+      expect(
+        result.report.find((row) => row.food_id === existing.id),
+      ).toMatchObject({
+        plausibility_status: 'CHANGE_OVER_40_PERCENT',
+        macro_status: 'PASS',
+        anchor_status: 'OUTSIDE_ANCHOR_RANGE',
+      });
+    }
+  });
+  it('flags a macro-only Onion pakora failure without changing current nutrients on rerun', async () => {
+    const pakoraRecord = {
+      ...records()[0],
+      name: 'Onion pakora',
+      aliases: ['onion pakora'],
+      nutrients: {
+        ...records()[0].nutrients,
+        energyKcal: 300,
+        carbsG: 10,
+        fatG: 30,
+      },
+    };
+    const existing = {
+      ...food('Onion pakora', ['onion pakora']),
+      id: 'sourced-pakora',
+      source: 'CUSTOM',
+      sourceRef: 'placeholder:onion-pakora',
+      dataStatus: 'SOURCED',
+      sourceName: 'INDB',
+      sourceCode: pakoraRecord.code,
+      reviewNote: 'Prior source note',
+      ingredients: null,
+      servingUnits: [],
+      nutrients: { ...pakoraRecord.nutrients },
+    };
+    const originalNutrients = { ...existing.nutrients };
+    const baseline: BaselineFood[] = [
+      {
+        id: existing.id,
+        nameEn: existing.nameEn,
+        nameHi: null,
+        nameMr: null,
+        aliases: existing.aliases,
+        dataStatus: 'ESTIMATED',
+        sourceName: null,
+        sourceCode: null,
+        nutrients: { ...originalNutrients, energyKcal: 260 },
+      },
+    ];
+    const database = {
+      food: {
+        findMany: jest.fn(() => Promise.resolve([existing])),
+        update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
+          Object.assign(existing, data);
+          return Promise.resolve(existing);
+        }),
+        upsert: jest.fn(),
+      },
+      foodNutrient: { upsert: jest.fn(), deleteMany: jest.fn() },
+      servingUnit: { upsert: jest.fn() },
+      $transaction: jest.fn(
+        async (work: (tx: unknown) => Promise<void>): Promise<void> =>
+          work(database),
+      ),
+    };
+    for (let run = 0; run < 2; run += 1) {
+      const result = await importIndb(
+        database as unknown as PrismaClient,
+        [pakoraRecord],
+        baseline,
+      );
+      expect(existing.dataStatus).toBe('ESTIMATED');
+      expect(existing.reviewNote).toBe('INDB value needs review');
+      expect(existing.nutrients).toEqual(originalNutrients);
+      expect(database.foodNutrient.upsert).not.toHaveBeenCalled();
+      expect(
+        result.report.find((row) => row.food_id === existing.id),
+      ).toMatchObject({
+        plausibility_status: 'OUTSIDE_MACRO_LIMITS',
+        macro_status: 'FAT_AND_CARBS_OUTSIDE_LIMITS',
+        anchor_status: 'NO_ANCHOR',
+      });
+    }
   });
   it('assigns all requested food groups by dish name or available ingredients', () => {
     const cases = [

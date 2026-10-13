@@ -7,6 +7,7 @@ import {
   comparisonWinner,
   localDateOf,
   puzzleOrdinal,
+  FoodDetailResponseSchema,
   FoodSearchResponseSchema,
   type FoodDataStatus,
 } from "@poshan/shared";
@@ -57,20 +58,48 @@ test("food status badges and Profile food-data credits", async ({
   await page.getByLabel("Password").fill("e2e-password-123");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page).toHaveURL("/");
-  let status: FoodDataStatus = "ESTIMATED";
-  await page.route("**/foods/search?*", async (route) => {
+  let rotiSearchCount = 0;
+  await page.route("**/foods/**", async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === "/foods/search") {
+      const response = await route.fetch();
+      const data = FoodSearchResponseSchema.parse(await response.json());
+      const query = new URL(route.request().url()).searchParams.get("q") ?? "";
+      const status: FoodDataStatus =
+        query === "chapati" || query === "phulka"
+          ? "SOURCED"
+          : query === "roti" && rotiSearchCount++ > 0
+            ? "EXPERT_VERIFIED"
+            : "ESTIMATED";
+      await route.fulfill({
+        response,
+        json: {
+          ...data,
+          items: data.items.map((food) => ({
+            ...food,
+            dataStatus: status,
+            sourceName: "INDB",
+            isVerified: true,
+          })),
+        },
+      });
+      return;
+    }
+    if (!/^\/foods\/[^/]+$/.test(pathname)) {
+      await route.continue();
+      return;
+    }
     const response = await route.fetch();
-    const data = FoodSearchResponseSchema.parse(await response.json());
+    const detail = FoodDetailResponseSchema.parse(await response.json());
     await route.fulfill({
       response,
       json: {
-        ...data,
-        items: data.items.map((food) => ({
-          ...food,
-          dataStatus: status,
+        food: {
+          ...detail.food,
+          dataStatus: "SOURCED",
           sourceName: "INDB",
           isVerified: true,
-        })),
+        },
       },
     });
   });
@@ -80,15 +109,17 @@ test("food status badges and Profile food-data credits", async ({
   await expect(
     page.getByText("Estimate", { exact: true }).first(),
   ).toBeVisible();
-  status = "SOURCED";
   await search.fill("chapati");
   await expect(
     page.getByText("Source: INDB", { exact: true }).first(),
   ).toBeVisible();
-  status = "EXPERT_VERIFIED";
   await search.fill("roti");
   await expect(
     page.getByText("Verified", { exact: true }).first(),
+  ).toBeVisible();
+  await search.fill("phulka");
+  await expect(
+    page.getByText("Source: INDB", { exact: true }).first(),
   ).toBeVisible();
   await page.getByRole("button", { name: /^Roti/ }).first().click();
   await expect(

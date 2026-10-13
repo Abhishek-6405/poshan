@@ -263,6 +263,13 @@ function foodDataCheckOrder(food: RankableFood): number {
   return 1;
 }
 
+function foodFailedPlausibilityCheck(food: RankableFood): boolean {
+  return Boolean(
+    food.reviewNote?.startsWith("INDB value needs review") ||
+    food.reviewNote?.startsWith("INDB value failed plausibility check"),
+  );
+}
+
 function shareFoodName(a: RankableFood, b: RankableFood): boolean {
   const aName = normalizeSearchText(a.nameEn);
   const bName = normalizeSearchText(b.nameEn);
@@ -325,6 +332,9 @@ export function rankFoodSearchResults<T extends RankableFood>(
   dietType: DietType | null,
   limit: number,
 ): T[] {
+  const normalizedQuery = normalizeSearchText(query);
+  const matchesExactName = (food: RankableFood) =>
+    normalizeSearchText(food.nameEn) === normalizedQuery;
   const scored = candidates.map((food) => ({
     food,
     score: scoreFoodMatch(query, food),
@@ -338,6 +348,7 @@ export function rankFoodSearchResults<T extends RankableFood>(
     .sort(
       (a, b) =>
         Number(b.fits) - Number(a.fits) ||
+        Number(matchesExactName(b.food)) - Number(matchesExactName(a.food)) ||
         b.score - a.score ||
         Number(b.food.isVerified) - Number(a.food.isVerified) ||
         a.food.nameEn.localeCompare(b.food.nameEn),
@@ -360,8 +371,11 @@ export function rankFoodSearchResults<T extends RankableFood>(
       .flatMap((index) => (matched[index] ? [matched[index]] : []))
       .sort(
         (a, b) =>
-          foodDataCheckOrder(b.food) - foodDataCheckOrder(a.food) ||
+          Number(foodFailedPlausibilityCheck(a.food)) -
+            Number(foodFailedPlausibilityCheck(b.food)) ||
+          Number(matchesExactName(b.food)) - Number(matchesExactName(a.food)) ||
           Number(b.fits) - Number(a.fits) ||
+          foodDataCheckOrder(b.food) - foodDataCheckOrder(a.food) ||
           b.score - a.score ||
           Number(b.food.isVerified) - Number(a.food.isVerified) ||
           a.food.nameEn.localeCompare(b.food.nameEn),

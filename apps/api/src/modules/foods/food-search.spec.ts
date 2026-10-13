@@ -171,6 +171,24 @@ describe('Search ranking', () => {
     );
   });
 
+  it.each([
+    ['poha', 'Poha', 'Poha with curd'],
+    ['khichdi', 'Khichdi', 'Cracked wheat khichri'],
+    ['roti', 'Roti', 'Whole wheat roti'],
+    ['dal', 'Dal', 'Dal tadka'],
+  ])(
+    'ranks the plain exact "%s" result above a longer checked variant',
+    (query, plain, longer) => {
+      const foods = [
+        food(plain, [], LACTO, { dataStatus: 'ESTIMATED' }),
+        food(longer, [query], LACTO, { dataStatus: 'SOURCED' }),
+      ];
+      expect(rankFoodSearchResults(query, foods, null, 5)[0].nameEn).toBe(
+        plain,
+      );
+    },
+  );
+
   it('drops weak matches when a strong match exists', () => {
     // "chai" shares only the "cha" start with "chapati".
     expect(

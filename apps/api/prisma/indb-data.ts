@@ -66,6 +66,98 @@ export const INDB_FOOD_GROUPS = [
 ] as const;
 export type IndbFoodGroup = (typeof INDB_FOOD_GROUPS)[number];
 
+export type MacroPlausibilityStatus =
+  | 'PASS'
+  | 'FAT_ENERGY_OVER_LIMIT'
+  | 'CARBS_BELOW_MINIMUM'
+  | 'FAT_AND_CARBS_OUTSIDE_LIMITS'
+  | 'NO_MACRO_DATA';
+
+const GROUP_MACRO_LIMITS: Record<
+  IndbFoodGroup,
+  { maxFatEnergyFraction: number; minimumCarbsG: number }
+> = {
+  'dal/curry': { maxFatEnergyFraction: 0.8, minimumCarbsG: 2 },
+  'rice dish': { maxFatEnergyFraction: 0.8, minimumCarbsG: 10 },
+  'roti/bread': { maxFatEnergyFraction: 0.8, minimumCarbsG: 15 },
+  'fried snack': { maxFatEnergyFraction: 0.8, minimumCarbsG: 20 },
+  sweet: { maxFatEnergyFraction: 0.8, minimumCarbsG: 10 },
+  drink: { maxFatEnergyFraction: 0.75, minimumCarbsG: 0 },
+  dairy: { maxFatEnergyFraction: 0.9, minimumCarbsG: 0 },
+  'egg/meat': { maxFatEnergyFraction: 0.9, minimumCarbsG: 0 },
+  'raw veg/fruit': { maxFatEnergyFraction: 0.7, minimumCarbsG: 0 },
+};
+
+export function checkIndbMacroPlausibility(
+  group: IndbFoodGroup,
+  nutrients: Pick<IndbNutrients, 'energyKcal' | 'fatG' | 'carbsG'>,
+) {
+  const { energyKcal, fatG, carbsG } = nutrients;
+  const limits = GROUP_MACRO_LIMITS[group];
+  if (energyKcal === null || fatG === null || carbsG === null)
+    return {
+      status: 'NO_MACRO_DATA' as const,
+      fatEnergyPct: null,
+      minimumCarbsG: limits.minimumCarbsG,
+    };
+  const fatEnergyPct =
+    energyKcal > 0 ? (fatG * 9 * 100) / energyKcal : fatG > 0 ? Infinity : 0;
+  const highFat = fatEnergyPct > limits.maxFatEnergyFraction * 100;
+  const lowCarbs = carbsG < limits.minimumCarbsG;
+  const status =
+    highFat && lowCarbs
+      ? 'FAT_AND_CARBS_OUTSIDE_LIMITS'
+      : highFat
+        ? 'FAT_ENERGY_OVER_LIMIT'
+        : lowCarbs
+          ? 'CARBS_BELOW_MINIMUM'
+          : 'PASS';
+  return { status, fatEnergyPct, minimumCarbsG: limits.minimumCarbsG };
+}
+
+const COMMON_DISH_ANCHORS = [
+  {
+    name: 'roti',
+    pattern: /^(roti|chapati|phulka|chapati roti|plain roti|whole wheat roti)$/,
+    minimum: 240,
+    maximum: 320,
+  },
+  {
+    name: 'aloo paratha',
+    pattern: /\b(aloo|potato) (paratha|parantha)\b/,
+    minimum: 240,
+    maximum: 320,
+  },
+  {
+    name: 'paneer butter masala',
+    pattern: /\b(paneer butter masala|paneer makhani|paneer in butter sauce)\b/,
+    minimum: 170,
+    maximum: 260,
+  },
+  { name: 'samosa', pattern: /\bsamosa\b/, minimum: 250, maximum: 330 },
+] as const;
+
+export function checkIndbDishAnchor(
+  name: string,
+  aliases: string[],
+  energyKcal: number | null,
+) {
+  const names = [name, ...aliases].map(normalizeSearchText);
+  const anchor = COMMON_DISH_ANCHORS.find(({ pattern }) =>
+    names.some((value) => pattern.test(value)),
+  );
+  if (!anchor || energyKcal === null)
+    return { status: 'NO_ANCHOR' as const, anchor: '', range: null };
+  return {
+    status:
+      energyKcal < anchor.minimum || energyKcal > anchor.maximum
+        ? ('OUTSIDE_ANCHOR_RANGE' as const)
+        : ('PASS' as const),
+    anchor: anchor.name,
+    range: [anchor.minimum, anchor.maximum] as const,
+  };
+}
+
 function ingredientWords(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   if (Array.isArray(value)) return value.flatMap(ingredientWords);
@@ -205,6 +297,59 @@ export function checkIndbEnergyPlausibility(
   if (outsideRange) return 'OUTSIDE_GROUP_RANGE';
   if (changedOver40) return 'CHANGE_OVER_40_PERCENT';
   return 'PASS';
+}
+
+export function evaluateIndbFoodPlausibility(
+  name: string,
+  aliases: string[],
+  nutrients: Pick<IndbNutrients, 'energyKcal' | 'fatG' | 'carbsG'>,
+  previousKcal: number | null,
+  ingredients: unknown = null,
+) {
+  const group = classifyIndbFoodGroup(name, ingredients, aliases);
+  const groupRange = group ? indbFoodGroupRange(group, name) : null;
+  const energyStatus = checkIndbEnergyPlausibility(
+    name,
+    previousKcal,
+    nutrients.energyKcal,
+    ingredients,
+    aliases,
+  );
+  const macroCheck = group
+    ? checkIndbMacroPlausibility(group, nutrients)
+    : {
+        status: 'NO_MACRO_DATA' as const,
+        fatEnergyPct: null,
+        minimumCarbsG: null,
+      };
+  const anchorCheck = checkIndbDishAnchor(name, aliases, nutrients.energyKcal);
+  const energyFailed =
+    !group ||
+    energyStatus === 'NO_GROUP' ||
+    energyStatus === 'OUTSIDE_GROUP_RANGE' ||
+    energyStatus === 'CHANGE_OVER_40_PERCENT' ||
+    energyStatus === 'OUTSIDE_RANGE_AND_CHANGE';
+  const macroFailed =
+    macroCheck.status !== 'PASS' && macroCheck.status !== 'NO_MACRO_DATA';
+  const anchorFailed = anchorCheck.status === 'OUTSIDE_ANCHOR_RANGE';
+  return {
+    group,
+    groupRange,
+    energyStatus,
+    macroCheck,
+    anchorCheck,
+    restorePreviousNutrients: energyFailed && !macroFailed && !anchorFailed,
+    failed: energyFailed || macroFailed || anchorFailed,
+    status: !group
+      ? 'NO_GROUP'
+      : energyFailed
+        ? energyStatus
+        : anchorFailed
+          ? 'OUTSIDE_ANCHOR_RANGE'
+          : macroFailed
+            ? 'OUTSIDE_MACRO_LIMITS'
+            : energyStatus,
+  };
 }
 
 export function sourceNumber(value: unknown): number | null {
