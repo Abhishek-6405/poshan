@@ -20,11 +20,9 @@ import type {
   OtpVerifyRequest,
   RegisterRequest,
 } from '@poshan/shared';
+import { LEGAL_DOCUMENT_VERSION } from '@poshan/shared';
 import { PrismaService } from '../../prisma/prisma.service';
-import {
-  OTP_PROVIDER,
-  type OtpProvider,
-} from './otp/otp-provider.interface';
+import { OTP_PROVIDER, type OtpProvider } from './otp/otp-provider.interface';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -49,6 +47,15 @@ export class AuthService {
   }
 
   async register(input: RegisterRequest): Promise<AuthTokensResponse> {
+    if (
+      input.legalDocumentVersion !== LEGAL_DOCUMENT_VERSION ||
+      input.legalAccepted !== true ||
+      input.ageGuardianConsent !== true
+    ) {
+      throw new BadRequestException(
+        'Legal and age/guardian consent is required',
+      );
+    }
     const existing = await this.prisma.user.findUnique({
       where: { email: input.email },
     });
@@ -57,15 +64,20 @@ export class AuthService {
     }
 
     const passwordHash = await argon2.hash(input.password);
+    const acceptedAt = new Date();
     const user = await this.prisma.user.create({
       data: {
         email: input.email,
         passwordHash,
         authProvider: AuthProvider.EMAIL,
         emailVerifiedAt: new Date(),
+        legalDocumentVersion: input.legalDocumentVersion,
+        legalAcceptedAt: acceptedAt,
+        ageGuardianConsentAt: acceptedAt,
         profile: {
           create: {
-            displayName: input.displayName ?? input.email.split('@')[0] ?? 'Friend',
+            displayName:
+              input.displayName ?? input.email.split('@')[0] ?? 'Friend',
           },
         },
       },
@@ -93,7 +105,9 @@ export class AuthService {
     return this.issueSession(user);
   }
 
-  async loginWithGoogle(input: GoogleLoginRequest): Promise<AuthTokensResponse> {
+  async loginWithGoogle(
+    input: GoogleLoginRequest,
+  ): Promise<AuthTokensResponse> {
     const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
     if (!clientId) {
       throw new BadRequestException(
@@ -302,7 +316,9 @@ export class AuthService {
     return { user: this.toAuthUser(user) };
   }
 
-  private async issueSession(user: UserWithProfile): Promise<AuthTokensResponse> {
+  private async issueSession(
+    user: UserWithProfile,
+  ): Promise<AuthTokensResponse> {
     const expiresIn = process.env.JWT_ACCESS_EXPIRES_IN ?? '15m';
     const accessToken = await this.jwtService.signAsync(
       { sub: user.id },

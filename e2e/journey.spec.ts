@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { uniqueEmail } from "./test-users";
+import { REQUIRED_SIGNUP_CONSENT, uniqueEmail } from "./test-users";
 import {
   GameViewSchema,
   WorldStateSchema,
@@ -27,7 +27,12 @@ test("food status badges and Profile food-data credits", async ({
 }, testInfo) => {
   const email = uniqueEmail();
   const registered = await request.post("http://localhost:3000/auth/register", {
-    data: { email, password: "e2e-password-123", displayName: "Data Tester" },
+    data: {
+      email,
+      password: "e2e-password-123",
+      displayName: "Data Tester",
+      ...REQUIRED_SIGNUP_CONSENT,
+    },
   });
   expect(registered.ok()).toBe(true);
   const session = (await registered.json()) as { accessToken: string };
@@ -184,6 +189,8 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
   await page.getByLabel("Name").fill("E2E Tester");
   await page.getByLabel("Email").fill(testEmail);
   await page.getByLabel("Password").fill("e2e-password-123");
+  await page.getByRole("checkbox").nth(0).check();
+  await page.getByRole("checkbox").nth(1).check();
   await page.getByRole("button", { name: "Sign up" }).click();
   await expect(page).toHaveURL(/\/onboarding$/);
 
@@ -1019,6 +1026,7 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
         email: friendEmail,
         password: "e2e-password-123",
         displayName: "E2E Friend",
+        ...REQUIRED_SIGNUP_CONSENT,
       },
     },
   );
@@ -1165,6 +1173,8 @@ test("signup never visits Home while its profile request is pending", async ({
     await page.goto("/signup");
     await page.getByLabel("Email").fill(uniqueEmail());
     await page.getByLabel("Password").fill("e2e-password-123");
+    await page.getByRole("checkbox").nth(0).check();
+    await page.getByRole("checkbox").nth(1).check();
     await page.getByRole("button", { name: "Sign up" }).click();
     await started;
     await expect(page).toHaveURL(/\/onboarding$/);

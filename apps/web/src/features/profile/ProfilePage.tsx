@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ChevronRight, Download, LogOut, Trash2 } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ChevronRight, Download, LogOut, Trash2 } from "lucide-react";
 import {
   UpdateProfileRequestSchema,
   ageFromDateOfBirth,
@@ -16,11 +16,11 @@ import {
   type KatoriSize,
   KATORI_GRAMS,
   KatoriSizeSchema,
-} from '@poshan/shared';
-import { BuddyAvatar } from '../../components/BuddyAvatar.tsx';
-import { BuddyPicker } from '../../components/BuddyPicker.tsx';
-import { Button, Card as Panel, Chip } from '../../components/ui.tsx';
-import { api, loadMe, useAuthStore } from '../../lib/api.ts';
+} from "@poshan/shared";
+import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
+import { BuddyPicker } from "../../components/BuddyPicker.tsx";
+import { Button, Card as Panel, Chip } from "../../components/ui.tsx";
+import { api, loadMe, useAuthStore } from "../../lib/api.ts";
 import {
   ACTIVITY_OPTIONS,
   DIET_OPTIONS,
@@ -29,8 +29,8 @@ import {
   MEDICAL_DISCLAIMER,
   SEX_OPTIONS,
   labelFor,
-} from '../../lib/labels.ts';
-import { TargetGrid } from '../onboarding/OnboardingPage.tsx';
+} from "../../lib/labels.ts";
+import { TargetGrid } from "../onboarding/OnboardingPage.tsx";
 
 export function ProfilePage() {
   const me = useAuthStore((s) => s.me);
@@ -39,10 +39,10 @@ export function ProfilePage() {
   const [stats, setStats] = useState({ daysLogged: 0, badges: 0 });
   const [picking, setPicking] = useState(false);
   const [buddy, setBuddy] = useState<BuddySettings>({
-    buddyType: me?.companion?.buddyType ?? 'MANGO',
-    buddyName: me?.companion?.buddyName ?? 'Mango ji',
+    buddyType: me?.companion?.buddyType ?? "MANGO",
+    buddyName: me?.companion?.buddyName ?? "Mango ji",
   });
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     api
@@ -62,7 +62,7 @@ export function ProfilePage() {
       setPicking(false);
       setDash(await api.getDashboard());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save buddy');
+      setError(err instanceof Error ? err.message : "Could not save buddy");
     } finally {
       setBusy(false);
     }
@@ -71,30 +71,30 @@ export function ProfilePage() {
     try {
       const data = await api.exportData();
       const url = URL.createObjectURL(
-        new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+        new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
       );
-      const link = document.createElement('a');
+      const link = document.createElement("a");
       link.href = url;
-      link.download = 'poshan-data.json';
+      link.download = "poshan-data.json";
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not download data');
+      setError(err instanceof Error ? err.message : "Could not download data");
     }
   }
   async function deleteAccount() {
     if (
       !window.confirm(
-        'Delete your account and all your health data? This cannot be undone.',
+        "Delete your account and all your health data? This cannot be undone.",
       )
     )
       return;
     try {
       await api.deleteAccount();
       useAuthStore.getState().clearSession();
-      navigate('/signup', { replace: true });
+      navigate("/signup", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete account');
+      setError(err instanceof Error ? err.message : "Could not delete account");
     }
   }
   async function logout() {
@@ -102,7 +102,7 @@ export function ProfilePage() {
       await api.logout();
     } finally {
       useAuthStore.getState().clearSession();
-      navigate('/login', { replace: true });
+      navigate("/login", { replace: true });
     }
   }
   if (!me) return null;
@@ -131,8 +131,8 @@ export function ProfilePage() {
       <section className="rounded-[28px] bg-mango-wash p-5 text-center">
         <Link
           to="/buddy"
-          aria-label={`Visit ${companion?.buddyName ?? 'your buddy'}'s home`}
-          title={`Visit ${companion?.buddyName ?? 'your buddy'}'s home`}
+          aria-label={`Visit ${companion?.buddyName ?? "your buddy"}'s home`}
+          title={`Visit ${companion?.buddyName ?? "your buddy"}'s home`}
           className="relative mx-auto flex size-28 cursor-pointer items-center justify-center rounded-full bg-white"
         >
           <BuddyAvatar
@@ -152,9 +152,9 @@ export function ProfilePage() {
         </p>
         <div className="mt-3 grid grid-cols-3 gap-2">
           {[
-            { label: 'days logged', value: stats.daysLogged },
-            { label: 'day streak', value: dash?.streak.current ?? 0 },
-            { label: 'badges', value: stats.badges },
+            { label: "days logged", value: stats.daysLogged },
+            { label: "day streak", value: dash?.streak.current ?? 0 },
+            { label: "badges", value: stats.badges },
           ].map((stat) => (
             <div key={stat.label} className="rounded-2xl bg-white p-2">
               <strong className="block font-heading text-xl">
@@ -170,23 +170,23 @@ export function ProfilePage() {
         <dl>
           {[
             {
-              label: 'Age',
+              label: "Age",
               value: me.profile?.dateOfBirth
                 ? ageFromDateOfBirth(me.profile.dateOfBirth)
-                : '—',
+                : "—",
             },
-            { label: 'Height', value: `${me.profile?.heightCm ?? '—'} cm` },
+            { label: "Height", value: `${me.profile?.heightCm ?? "—"} cm` },
             {
-              label: 'Diet',
+              label: "Diet",
               value: labelFor(DIET_OPTIONS, me.profile?.dietType),
             },
             {
-              label: 'Activity',
+              label: "Activity",
               value: labelFor(ACTIVITY_OPTIONS, me.profile?.activityLevel),
             },
             {
-              label: 'My usual katori size',
-              value: `${me.profile?.katoriSize.toLowerCase() ?? 'medium'}, ${KATORI_GRAMS[me.profile?.katoriSize ?? 'MEDIUM']} g`,
+              label: "My usual katori size",
+              value: `${me.profile?.katoriSize.toLowerCase() ?? "medium"}, ${KATORI_GRAMS[me.profile?.katoriSize ?? "MEDIUM"]} g`,
             },
           ].map((row) => (
             <div key={row.label} className="settings-row">
@@ -203,40 +203,15 @@ export function ProfilePage() {
         </details>
       </Card>
       <SettingsCard me={me} />
-      <Card title="Settings">
-        <button
-          className="settings-row"
-          onClick={() => {
-            setBuddy({
-              buddyType: me.companion?.buddyType ?? 'MANGO',
-              buddyName: me.companion?.buddyName ?? 'Mango ji',
-            });
-            setPicking(true);
-          }}
-        >
-          <span>Change my buddy</span>
-          <span className="flex items-center gap-1 text-muted">
-            {companion?.buddyName}
-            <ChevronRight size={18} />
-          </span>
-        </button>
-        <Link to="/meal-plan" className="settings-row">Weekly meal plan <ChevronRight size={18} /></Link>
-        <Link to="/insights" className="settings-row">Vitamins, steps and water <ChevronRight size={18} /></Link>
-        <Link to="/festival" className="settings-row">Festival and fasting modes <ChevronRight size={18} /></Link>
-        <Link to="/stories" className="settings-row">My stories <ChevronRight size={18} /></Link>
-        <Link to="/about-food-data" className="settings-row">About our food data <ChevronRight size={18} /></Link>
-        <div className="settings-row"><span>Connected apps: coming in the mobile app</span></div>
-        {[
-          'Reminders',
-          'Parivaar and privacy',
-        ].map((label) => (
-          <div className="settings-row" key={label}>
-            <span>{label}</span>
-            <span className="rounded-full bg-stone-100 px-2 text-sm text-muted">
-              Soon
-            </span>
-          </div>
-        ))}
+      <Card title="Privacy">
+        <Link to="/privacy" className="settings-row">
+          <span>Privacy Policy</span>
+          <ChevronRight size={18} />
+        </Link>
+        <Link to="/terms" className="settings-row">
+          <span>Terms</span>
+          <ChevronRight size={18} />
+        </Link>
         <button className="settings-row" onClick={() => void download()}>
           <span>Download my data</span>
           <Download size={18} />
@@ -248,6 +223,50 @@ export function ProfilePage() {
           <span>Delete account</span>
           <Trash2 size={18} />
         </button>
+      </Card>
+      <Card title="Settings">
+        <button
+          className="settings-row"
+          onClick={() => {
+            setBuddy({
+              buddyType: me.companion?.buddyType ?? "MANGO",
+              buddyName: me.companion?.buddyName ?? "Mango ji",
+            });
+            setPicking(true);
+          }}
+        >
+          <span>Change my buddy</span>
+          <span className="flex items-center gap-1 text-muted">
+            {companion?.buddyName}
+            <ChevronRight size={18} />
+          </span>
+        </button>
+        <Link to="/meal-plan" className="settings-row">
+          Weekly meal plan <ChevronRight size={18} />
+        </Link>
+        <Link to="/insights" className="settings-row">
+          Vitamins, steps and water <ChevronRight size={18} />
+        </Link>
+        <Link to="/festival" className="settings-row">
+          Festival and fasting modes <ChevronRight size={18} />
+        </Link>
+        <Link to="/stories" className="settings-row">
+          My stories <ChevronRight size={18} />
+        </Link>
+        <Link to="/about-food-data" className="settings-row">
+          About our food data <ChevronRight size={18} />
+        </Link>
+        <div className="settings-row">
+          <span>Connected apps: coming in the mobile app</span>
+        </div>
+        {["Reminders", "Parivaar and privacy"].map((label) => (
+          <div className="settings-row" key={label}>
+            <span>{label}</span>
+            <span className="rounded-full bg-stone-100 px-2 text-sm text-muted">
+              Soon
+            </span>
+          </div>
+        ))}
       </Card>
       <p className="rounded-[20px] bg-stone-100 p-4 text-sm text-muted">
         {MEDICAL_DISCLAIMER}
@@ -278,7 +297,7 @@ function SettingsCard({ me }: { me: MeResponse }) {
       await api.updateSettings(body);
       await loadMe();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save settings');
+      setError(err instanceof Error ? err.message : "Could not save settings");
     } finally {
       setSaving(false);
     }
@@ -294,11 +313,11 @@ function SettingsCard({ me }: { me: MeResponse }) {
             selected={me.settings.language === option.value}
             onClick={() => void save({ language: option.value })}
           >
-            {option.value === 'HI'
-              ? 'हिन्दी'
-              : option.value === 'MR'
-                ? 'मराठी'
-                : 'English'}
+            {option.value === "HI"
+              ? "हिन्दी"
+              : option.value === "MR"
+                ? "मराठी"
+                : "English"}
           </Chip>
         ))}
       </div>
@@ -309,7 +328,7 @@ function SettingsCard({ me }: { me: MeResponse }) {
 
 function GoalCard({ me }: { me: MeResponse }) {
   const [goalType, setGoalType] = useState<GoalType>(
-    me.activeGoal?.type ?? 'MAINTENANCE',
+    me.activeGoal?.type ?? "MAINTENANCE",
   );
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -319,7 +338,7 @@ function GoalCard({ me }: { me: MeResponse }) {
   const age = dob && parseDateOfBirth(dob) ? ageFromDateOfBirth(dob) : null;
   const options = GOAL_OPTIONS.map((o) => ({
     ...o,
-    disabled: o.value === 'FAT_LOSS' && (age === null || age < 18),
+    disabled: o.value === "FAT_LOSS" && (age === null || age < 18),
   }));
 
   async function onSave() {
@@ -331,7 +350,7 @@ function GoalCard({ me }: { me: MeResponse }) {
       setMessage(result.plan.explanation);
       await loadMe();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update goal');
+      setError(err instanceof Error ? err.message : "Could not update goal");
     } finally {
       setSaving(false);
     }
@@ -341,11 +360,11 @@ function GoalCard({ me }: { me: MeResponse }) {
   return (
     <Card title="My goal">
       <p className="text-stone-700">
-        Current goal:{' '}
+        Current goal:{" "}
         <strong>
           {me.activeGoal
             ? labelFor(GOAL_OPTIONS, me.activeGoal.type)
-            : 'Not set'}
+            : "Not set"}
         </strong>
       </p>
       {target ? (
@@ -381,7 +400,7 @@ function GoalCard({ me }: { me: MeResponse }) {
           disabled={saving || goalType === me.activeGoal?.type}
           className="min-h-12 rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
         >
-          {saving ? 'Updating…' : 'Update goal'}
+          {saving ? "Updating…" : "Update goal"}
         </button>
         {message ? <p className="text-sm text-emerald-800">{message}</p> : null}
         {error ? <ErrorText>{error}</ErrorText> : null}
@@ -392,16 +411,16 @@ function GoalCard({ me }: { me: MeResponse }) {
 
 function ProfileForm({ me }: { me: MeResponse }) {
   const p = me.profile;
-  const [displayName, setDisplayName] = useState(p?.displayName ?? '');
-  const [dateOfBirth, setDateOfBirth] = useState(p?.dateOfBirth ?? '');
-  const [sex, setSex] = useState<Sex | ''>(p?.sex ?? '');
-  const [heightCm, setHeightCm] = useState(p?.heightCm?.toString() ?? '');
-  const [activityLevel, setActivityLevel] = useState<ActivityLevel | ''>(
-    p?.activityLevel ?? '',
+  const [displayName, setDisplayName] = useState(p?.displayName ?? "");
+  const [dateOfBirth, setDateOfBirth] = useState(p?.dateOfBirth ?? "");
+  const [sex, setSex] = useState<Sex | "">(p?.sex ?? "");
+  const [heightCm, setHeightCm] = useState(p?.heightCm?.toString() ?? "");
+  const [activityLevel, setActivityLevel] = useState<ActivityLevel | "">(
+    p?.activityLevel ?? "",
   );
-  const [dietType, setDietType] = useState<DietType | ''>(p?.dietType ?? '');
+  const [dietType, setDietType] = useState<DietType | "">(p?.dietType ?? "");
   const [katoriSize, setKatoriSize] = useState<KatoriSize>(
-    p?.katoriSize ?? 'MEDIUM',
+    p?.katoriSize ?? "MEDIUM",
   );
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -420,7 +439,7 @@ function ProfileForm({ me }: { me: MeResponse }) {
       katoriSize,
     });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Please check your details');
+      setError(parsed.error.issues[0]?.message ?? "Please check your details");
       return;
     }
     setSaving(true);
@@ -428,9 +447,9 @@ function ProfileForm({ me }: { me: MeResponse }) {
     try {
       await api.updateProfile(parsed.data);
       await loadMe();
-      setStatus('Saved');
+      setStatus("Saved");
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save profile');
+      setError(err instanceof Error ? err.message : "Could not save profile");
     } finally {
       setSaving(false);
     }
@@ -495,7 +514,7 @@ function ProfileForm({ me }: { me: MeResponse }) {
           disabled={saving}
           className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800 transition hover:bg-stone-50 disabled:opacity-50"
         >
-          {saving ? 'Saving…' : 'Save details'}
+          {saving ? "Saving…" : "Save details"}
         </button>
         {status ? <p className="text-sm text-emerald-800">{status}</p> : null}
         {error ? <ErrorText>{error}</ErrorText> : null}
@@ -525,7 +544,7 @@ function InputField({
   label,
   value,
   onChange,
-  type = 'text',
+  type = "text",
 }: {
   label: string;
   value: string;
@@ -555,7 +574,7 @@ function SelectField<T extends string>({
   placeholder,
 }: {
   label: string;
-  value: T | '';
+  value: T | "";
   options: { value: T; label: string; disabled?: boolean }[];
   onChange: (value: T) => void;
   disabled?: boolean;

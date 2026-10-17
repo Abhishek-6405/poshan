@@ -5,7 +5,7 @@ import {
   localDateOf,
   addDays,
 } from "@poshan/shared";
-import { uniqueEmail } from "./test-users";
+import { REQUIRED_SIGNUP_CONSENT, uniqueEmail } from "./test-users";
 
 test("budget plan, safe swaps, groceries, Navratri, water, steps and permanent stories", async ({
   page,
@@ -14,7 +14,12 @@ test("budget plan, safe swaps, groceries, Navratri, water, steps and permanent s
   test.setTimeout(180000);
   const email = uniqueEmail();
   const registered = await request.post("http://localhost:3000/auth/register", {
-    data: { email, password: "e2e-password-123", displayName: "Plan Tester" },
+    data: {
+      email,
+      password: "e2e-password-123",
+      displayName: "Plan Tester",
+      ...REQUIRED_SIGNUP_CONSENT,
+    },
   });
   expect(registered.ok()).toBe(true);
   const session = (await registered.json()) as { accessToken: string };

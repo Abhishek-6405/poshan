@@ -12,10 +12,14 @@ import {
 } from "./profile";
 
 export const PASSWORD_MIN_LENGTH = 8 as const;
+export const LEGAL_DOCUMENT_VERSION = "draft-2026-10-14-v1" as const;
 
 export const PasswordSchema = z
   .string()
-  .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`);
+  .min(
+    PASSWORD_MIN_LENGTH,
+    `Password must be at least ${PASSWORD_MIN_LENGTH} characters`,
+  );
 
 export const EmailSchema = z
   .string()
@@ -33,6 +37,17 @@ export const RegisterRequestSchema = z.object({
   email: EmailSchema,
   password: PasswordSchema,
   displayName: z.string().trim().min(1).max(80).optional(),
+  legalAccepted: z.literal(true, {
+    errorMap: () => ({
+      message: "Please agree to the Terms and Privacy Policy.",
+    }),
+  }),
+  legalDocumentVersion: z.literal(LEGAL_DOCUMENT_VERSION),
+  ageGuardianConsent: z.literal(true, {
+    errorMap: () => ({
+      message: "Please confirm the age and parent/guardian agreement.",
+    }),
+  }),
 });
 export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
 

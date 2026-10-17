@@ -1,10 +1,12 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import {
   localDateOf,
+  ageFromDateOfBirth,
   parseDateOfBirth,
   type OnboardingCompleteRequest,
   type OnboardingCompleteResponse,
@@ -49,6 +51,14 @@ export class OnboardingService {
 
     // Already validated by the zod schema.
     const dateOfBirth = parseDateOfBirth(input.dateOfBirth)!;
+    if (
+      ageFromDateOfBirth(input.dateOfBirth) < 18 &&
+      !existing.ageGuardianConsentAt
+    ) {
+      throw new BadRequestException(
+        'A parent or guardian must agree before an under-18 user can continue.',
+      );
+    }
     const now = new Date();
 
     return this.prisma.$transaction(async (tx) => {

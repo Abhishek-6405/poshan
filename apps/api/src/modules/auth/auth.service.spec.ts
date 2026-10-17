@@ -2,16 +2,40 @@ import { JwtService } from '@nestjs/jwt';
 import { AuthProvider } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { createHash } from 'node:crypto';
+import { LEGAL_DOCUMENT_VERSION, RegisterRequestSchema } from '@poshan/shared';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StubOtpProvider } from './otp/stub-otp.provider';
 
 jest.mock('argon2', () => ({
   hash: jest.fn(async (value: string) => `hashed:${value}`),
-  verify: jest.fn(async (hash: string, value: string) => hash === `hashed:${value}`),
+  verify: jest.fn(
+    async (hash: string, value: string) => hash === `hashed:${value}`,
+  ),
 }));
 
 describe('AuthService', () => {
+  it('requires the current Terms/Privacy version and age/guardian attestation', () => {
+    const account = { email: 'person@example.com', password: 'secret123' };
+    expect(RegisterRequestSchema.safeParse(account).success).toBe(false);
+    expect(
+      RegisterRequestSchema.safeParse({
+        ...account,
+        legalAccepted: true,
+        legalDocumentVersion: 'old-version',
+        ageGuardianConsent: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      RegisterRequestSchema.safeParse({
+        ...account,
+        legalAccepted: true,
+        legalDocumentVersion: LEGAL_DOCUMENT_VERSION,
+        ageGuardianConsent: false,
+      }).success,
+    ).toBe(false);
+  });
+
   const prisma = {
     user: {
       findUnique: jest.fn(),
@@ -50,6 +74,9 @@ describe('AuthService', () => {
     gentleMode: false,
     doctorSupervised: false,
     consentHealthAt: null,
+    legalDocumentVersion: 'draft-2026-10-14-v1',
+    legalAcceptedAt: new Date(),
+    ageGuardianConsentAt: new Date(),
     deletedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -92,6 +119,9 @@ describe('AuthService', () => {
       email: 'test@example.com',
       password: 'secret123',
       displayName: 'Test User',
+      legalAccepted: true,
+      legalDocumentVersion: 'draft-2026-10-14-v1',
+      ageGuardianConsent: true,
     });
 
     expect(argon2.hash).toHaveBeenCalledWith('secret123');
@@ -99,6 +129,15 @@ describe('AuthService', () => {
     expect(result.accessToken).toBe('access.jwt.token');
     expect(result.refreshToken).toBeTruthy();
     expect(prisma.refreshToken.create).toHaveBeenCalled();
+    expect(prisma.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          legalDocumentVersion: 'draft-2026-10-14-v1',
+          legalAcceptedAt: expect.any(Date),
+          ageGuardianConsentAt: expect.any(Date),
+        }),
+      }),
+    );
   });
 
   it('logs in with valid credentials', async () => {

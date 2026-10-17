@@ -142,6 +142,9 @@ model User {
   gentleMode       Boolean   @default(false)
   doctorSupervised Boolean   @default(false)
   consentHealthAt  DateTime?
+  legalDocumentVersion String?
+  legalAcceptedAt DateTime?
+  ageGuardianConsentAt DateTime?
   onboardingCompletedAt DateTime?
   deletedAt        DateTime?
   createdAt        DateTime  @default(now())

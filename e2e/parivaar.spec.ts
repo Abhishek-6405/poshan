@@ -5,7 +5,7 @@ import {
   type Browser,
 } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { uniqueEmail } from "./test-users";
+import { REQUIRED_SIGNUP_CONSENT, uniqueEmail } from "./test-users";
 import {
   getParivaarQuestRewardSummary,
   prepareParivaarQuestForTest,
@@ -50,7 +50,12 @@ async function createUser(
 ): Promise<TestUser> {
   const email = uniqueEmail();
   const register = await request.post("http://localhost:3000/auth/register", {
-    data: { email, password: "e2e-password-123", displayName },
+    data: {
+      email,
+      password: "e2e-password-123",
+      displayName,
+      ...REQUIRED_SIGNUP_CONSENT,
+    },
   });
   expect(register.ok()).toBe(true);
   const session = (await register.json()) as {
