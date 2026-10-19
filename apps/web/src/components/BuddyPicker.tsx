@@ -1,3 +1,4 @@
+import { t, useLocale } from "../i18n/index.ts";
 import {
   BUDDIES,
   BuddyTypeSchema,
@@ -15,6 +16,7 @@ export function BuddyPicker({
   value: BuddySettings;
   onChange: (value: BuddySettings) => void;
 }) {
+  useLocale();
   const reduceMotion = useReducedMotion();
   function pick(type: BuddyType) {
     onChange({ buddyType: type, buddyName: defaultBuddyName(type) });
@@ -22,8 +24,10 @@ export function BuddyPicker({
   return (
     <div className="flex flex-col gap-4">
       <header>
-        <h1 className="text-3xl font-extrabold">Pick your food buddy</h1>
-        <p className="text-muted">They grow with every healthy check-in.</p>
+        <h1 className="text-3xl font-extrabold">{t("Pick your food buddy")}</h1>
+        <p className="text-muted">
+          {t("They grow with every healthy check-in.")}
+        </p>
       </header>
       <Card className="flex items-center gap-4">
         <motion.div
@@ -46,17 +50,17 @@ export function BuddyPicker({
         </motion.div>
         <div>
           <h2 className="text-2xl font-bold">
-            {BUDDIES[value.buddyType].label}
+            {t(BUDDIES[value.buddyType].label)}
           </h2>
           <p className="text-muted leading-snug">
-            {BUDDIES[value.buddyType].description}
+            {t(BUDDIES[value.buddyType].description)}
           </p>
         </div>
       </Card>
       <div
         className="grid grid-cols-4 gap-2"
         role="radiogroup"
-        aria-label="Food buddy"
+        aria-label={t("Food buddy")}
       >
         {BuddyTypeSchema.options.map((type) => (
           <button
@@ -68,12 +72,12 @@ export function BuddyPicker({
             onClick={() => pick(type)}
           >
             <BuddyAvatar type={type} size={52} />
-            {BUDDIES[type].label}
+            {t(BUDDIES[type].label)}
           </button>
         ))}
       </div>
       <label className="flex flex-col gap-1 font-semibold">
-        Give your buddy a name
+        {t("Give your buddy a name")}
         <input
           value={value.buddyName}
           maxLength={40}
@@ -84,8 +88,9 @@ export function BuddyPicker({
         />
       </label>
       <p className="text-sm text-muted">
-        You can switch buddies later from your profile. Your buddy's level stays
-        with you.
+        {t(
+          "You can switch buddies later from your profile. Your buddy's level stays with you.",
+        )}
       </p>
     </div>
   );

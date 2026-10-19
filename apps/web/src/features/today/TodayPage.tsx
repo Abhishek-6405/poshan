@@ -1,25 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { errorMessage, foodName } from "../../i18n/index.ts";
+import { t, useLocale } from "../../i18n/index.ts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   MEAL_TYPES,
   addDays,
   type DaySummary,
   type MealItem,
   type MealLog,
-} from '@poshan/shared';
-import { DayProgress } from '../../components/DayProgress.tsx';
-import { api } from '../../lib/api.ts';
+} from "@poshan/shared";
+import { DayProgress } from "../../components/DayProgress.tsx";
+import { api } from "../../lib/api.ts";
 import {
   MEAL_TYPE_LABELS,
   currentMealType,
   formatDayLabel,
   todayIn,
   useTimezone,
-} from '../../lib/day.ts';
-import { unitLabel } from '../../lib/labels.ts';
-import { cheer, useToastStore } from '../../lib/toast.ts';
-import { announceRewards } from '../../lib/rewards.ts';
-import { TextLogBox } from './TextLogBox.tsx';
+} from "../../lib/day.ts";
+import { unitLabel } from "../../lib/labels.ts";
+import { cheer, useToastStore } from "../../lib/toast.ts";
+import { announceRewards } from "../../lib/rewards.ts";
+import { TextLogBox } from "./TextLogBox.tsx";
 
 const UNDO_MS = 5000;
 
@@ -28,22 +30,23 @@ function errorText(err: unknown, fallback: string): string {
 }
 
 export function TodayPage() {
+  useLocale();
   const timezone = useTimezone();
   const today = todayIn(timezone);
-  const [tab, setTab] = useState<'day' | 'recent'>('day');
+  const [tab, setTab] = useState<"day" | "recent">("day");
   const [date, setDate] = useState(today);
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
-          Food log
+          {t("Food log")}
         </h1>
         <Link
           to="/"
           className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
         >
-          ← Home
+          {t("← Home")}
         </Link>
       </div>
       <div
@@ -52,8 +55,8 @@ export function TodayPage() {
       >
         {(
           [
-            ['day', 'Day'],
-            ['recent', 'Recent'],
+            ["day", "Day"],
+            ["recent", "Recent"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -64,15 +67,15 @@ export function TodayPage() {
             onClick={() => setTab(id)}
             className={`min-h-11 rounded-xl text-sm font-semibold transition ${
               tab === id
-                ? 'bg-amber-500 text-white'
-                : 'text-stone-700 hover:bg-amber-50'
+                ? "bg-amber-500 text-white"
+                : "text-stone-700 hover:bg-amber-50"
             }`}
           >
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
-      {tab === 'day' ? (
+      {tab === "day" ? (
         <DayView date={date} setDate={setDate} today={today} />
       ) : (
         <RecentView today={today} />
@@ -90,6 +93,7 @@ function DayView({
   setDate: (d: string) => void;
   today: string;
 }) {
+  useLocale();
   const showToast = useToastStore((s) => s.show);
   const [day, setDay] = useState<DaySummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +108,7 @@ function DayView({
         setError(null);
       })
       .catch((err: unknown) =>
-        setError(errorText(err, 'Could not load this day')),
+        setError(errorText(err, t("Could not load this day"))),
       );
   }, []);
 
@@ -134,7 +138,7 @@ function DayView({
         const res = await api.updateMeal(meal.id, { removeItemIds: [item.id] });
         setDay(res.day);
       } catch (err) {
-        setError(errorText(err, 'Could not remove that item'));
+        setError(errorText(err, t("Could not remove that item")));
       } finally {
         unhide(item.id);
       }
@@ -145,8 +149,8 @@ function DayView({
     );
     showToast(
       {
-        message: `Removed ${item.name}`,
-        actionLabel: 'Undo',
+        message: t("Removed {{value1}}", { value1: item.name }),
+        actionLabel: "Undo",
         onAction: () => {
           window.clearTimeout(pending.current.get(item.id));
           pending.current.delete(item.id);
@@ -161,7 +165,7 @@ function DayView({
     try {
       setDay(await api.setDayIncomplete(date, incomplete));
     } catch (err) {
-      setError(errorText(err, 'Could not update this day'));
+      setError(errorText(err, t("Could not update this day")));
     }
   }
 
@@ -176,7 +180,7 @@ function DayView({
       });
       setDay(res.day);
     } catch (err) {
-      setError(errorText(err, 'Could not update that item'));
+      setError(errorText(err, t("Could not update that item")));
     }
   }
 
@@ -186,7 +190,7 @@ function DayView({
         <button
           type="button"
           onClick={() => setDate(addDays(date, -1))}
-          aria-label="Previous day"
+          aria-label={t("Previous day")}
           className="size-11 rounded-xl text-lg text-stone-700 hover:bg-amber-50"
         >
           ‹
@@ -198,7 +202,7 @@ function DayView({
           type="button"
           onClick={() => setDate(addDays(date, 1))}
           disabled={date >= today}
-          aria-label="Next day"
+          aria-label={t("Next day")}
           className="size-11 rounded-xl text-lg text-stone-700 hover:bg-amber-50 disabled:opacity-30"
         >
           ›
@@ -207,13 +211,13 @@ function DayView({
 
       {error ? (
         <p className="text-sm text-red-700" role="alert">
-          {error}
+          {errorMessage(error)}
         </p>
       ) : null}
 
       <section className="rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
         {!day ? (
-          <p className="text-stone-600">Loading…</p>
+          <p className="text-stone-600">{t("Loading…")}</p>
         ) : (
           <DayProgress
             totals={day.totals}
@@ -230,9 +234,9 @@ function DayView({
               onChange={(e) => void toggleIncomplete(e.target.checked)}
             />
             <span>
-              I forgot to log something this day
+              {t("I forgot to log something this day")}
               <span className="block text-xs text-stone-500">
-                We'll leave this day out when learning your energy needs.
+                {t("We'll leave this day out when learning your energy needs.")}
               </span>
             </span>
           </label>
@@ -260,16 +264,18 @@ function DayView({
               >
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-semibold text-stone-900">
-                    {MEAL_TYPE_LABELS[type]}
+                    {t(MEAL_TYPE_LABELS[type])}
                   </h2>
                   {rows.length > 0 ? (
                     <span className="text-sm font-medium text-stone-600">
-                      {kcal} kcal
+                      {kcal} {t(" kcal")}
                     </span>
                   ) : null}
                 </div>
                 {rows.length === 0 ? (
-                  <p className="mt-2 text-sm text-stone-500">Nothing yet.</p>
+                  <p className="mt-2 text-sm text-stone-500">
+                    {t("Nothing yet.")}
+                  </p>
                 ) : (
                   <ul className="mt-3 flex flex-col gap-2">
                     {rows.map(({ meal, item }) => (
@@ -291,13 +297,13 @@ function DayView({
         to="/foods"
         className="flex min-h-12 items-center justify-center rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700"
       >
-        + Add food
+        {t("+ Add food")}
       </Link>
       <Link
         to="/recipes"
         className="flex min-h-12 items-center justify-center rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800"
       >
-        My recipes
+        {t("My recipes")}
       </Link>
     </>
   );
@@ -312,6 +318,7 @@ function ItemRow({
   onRemove: () => void;
   onChangeQuantity: (quantity: number) => Promise<void>;
 }) {
+  useLocale();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(String(item.quantity));
   const [saving, setSaving] = useState(false);
@@ -329,10 +336,15 @@ function ItemRow({
     <li className="rounded-2xl bg-stone-50 px-3 py-2 ring-1 ring-stone-200">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate font-medium text-stone-900">{item.name}</p>
+          <p className="truncate font-medium text-stone-900">
+            {foodName(item)}
+          </p>
           <p className="text-sm text-stone-500">
             {item.quantity} {unitLabel(item.unitName)}
-            {` · ${item.nutrition.energyKcal} kcal · P ${item.nutrition.proteinG} g`}
+            {t(" · {{value1}} kcal · P {{value2}} g", {
+              value1: item.nutrition.energyKcal,
+              value2: item.nutrition.proteinG,
+            })}
           </p>
         </div>
         <div className="flex shrink-0 gap-1">
@@ -344,22 +356,24 @@ function ItemRow({
             }}
             className="min-h-10 rounded-xl px-3 text-sm font-semibold text-amber-800 hover:bg-amber-50"
           >
-            Edit
+            {t("Edit")}
           </button>
           <button
             type="button"
             onClick={onRemove}
-            aria-label={`Remove ${item.name}`}
+            aria-label={t("Remove {{value1}}", { value1: foodName(item) })}
             className="min-h-10 rounded-xl px-3 text-sm font-semibold text-rose-700 hover:bg-rose-50"
           >
-            Remove
+            {t("Remove")}
           </button>
         </div>
       </div>
       {editing ? (
         <div className="mt-2 flex gap-2">
           <input
-            aria-label={`New quantity of ${item.name}`}
+            aria-label={t("New quantity of {{value1}}", {
+              value1: foodName(item),
+            })}
             className="min-h-10 w-24 rounded-xl border border-stone-200 bg-white px-3 text-center"
             type="number"
             inputMode="decimal"
@@ -377,7 +391,7 @@ function ItemRow({
             disabled={saving || !(value > 0)}
             className="ml-auto min-h-10 rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white disabled:opacity-50"
           >
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? t("Saving…") : t("Save")}
           </button>
         </div>
       ) : null}
@@ -386,6 +400,7 @@ function ItemRow({
 }
 
 function RecentView({ today }: { today: string }) {
+  useLocale();
   const timezone = useTimezone();
   const [meals, setMeals] = useState<MealLog[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -396,7 +411,7 @@ function RecentView({ today }: { today: string }) {
       .listMeals(addDays(today, -13), today)
       .then((res) => setMeals(res.meals))
       .catch((err: unknown) =>
-        setError(errorText(err, 'Could not load recent meals')),
+        setError(errorText(err, t("Could not load recent meals"))),
       );
   }, [today]);
 
@@ -410,10 +425,13 @@ function RecentView({ today }: { today: string }) {
       if (res.meal) setMeals((prev) => (prev ? [res.meal!, ...prev] : prev));
       announceRewards(
         res.rewards,
-        `${cheer()} Logged ${meal.items.map((i) => i.name).join(', ')} again.`,
+        t("{{value1}} Logged {{value2}} again.", {
+          value1: cheer(),
+          value2: meal.items.map((i) => i.name).join(", "),
+        }),
       );
     } catch (err) {
-      setError(errorText(err, 'Could not log that again'));
+      setError(errorText(err, t("Could not log that again")));
     } finally {
       setBusyId(null);
     }
@@ -422,15 +440,17 @@ function RecentView({ today }: { today: string }) {
   if (error) {
     return (
       <p className="text-sm text-red-700" role="alert">
-        {error}
+        {errorMessage(error)}
       </p>
     );
   }
-  if (!meals) return <p className="text-stone-600">Loading…</p>;
+  if (!meals) return <p className="text-stone-600">{t("Loading…")}</p>;
   if (meals.length === 0) {
     return (
       <p className="rounded-3xl bg-white/80 p-6 text-stone-600 ring-1 ring-amber-100">
-        Meals you log will show here so you can log them again in one tap.
+        {t(
+          "Meals you log will show here so you can log them again in one tap.",
+        )}
       </p>
     );
   }
@@ -444,18 +464,18 @@ function RecentView({ today }: { today: string }) {
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-semibold tracking-wide text-amber-700 uppercase">
-                {formatDayLabel(meal.localDate, today)} ·{' '}
-                {MEAL_TYPE_LABELS[meal.mealType]}
+                {formatDayLabel(meal.localDate, today)} ·{" "}
+                {t(MEAL_TYPE_LABELS[meal.mealType])}
               </p>
               <p className="truncate font-medium text-stone-900">
                 {meal.items
                   .map(
                     (i) => `${i.quantity} ${unitLabel(i.unitName)} ${i.name}`,
                   )
-                  .join(', ')}
+                  .join(", ")}
               </p>
               <p className="text-sm text-stone-500">
-                {meal.totals.energyKcal} kcal
+                {meal.totals.energyKcal} {t(" kcal")}
               </p>
             </div>
             <button
@@ -464,7 +484,7 @@ function RecentView({ today }: { today: string }) {
               disabled={busyId === meal.id}
               className="min-h-11 shrink-0 rounded-2xl bg-amber-600 px-3 text-sm font-semibold text-white disabled:opacity-50"
             >
-              {busyId === meal.id ? '…' : 'Log again'}
+              {busyId === meal.id ? "…" : t("Log again")}
             </button>
           </div>
         </li>

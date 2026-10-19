@@ -1,7 +1,9 @@
-import { useId } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
-import type { DaySummary } from '@poshan/shared';
+import { t, useLocale, locale } from "../i18n/index.ts";
+import { useId } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import type { DaySummary } from "@poshan/shared";
 export function Thali({ day }: { day: DaySummary }) {
+  useLocale();
   const id = useId();
   const reduce = useReducedMotion();
   const target = day.targets;
@@ -10,9 +12,9 @@ export function Thali({ day }: { day: DaySummary }) {
     ? Math.min(1, day.totals.energyKcal / target.caloriesKcal)
     : 0;
   const macros = [
-    { key: 'proteinG', label: 'Protein', color: '#1F7A6B', cx: 80 },
-    { key: 'carbsG', label: 'Carbs', color: '#E3B230', cx: 130 },
-    { key: 'fatG', label: 'Fat', color: '#8C4A6E', cx: 180 },
+    { key: "proteinG", label: t("Protein"), color: "#1F7A6B", cx: 80 },
+    { key: "carbsG", label: t("Carbs"), color: "#E3B230", cx: 130 },
+    { key: "fatG", label: t("Fat"), color: "#8C4A6E", cx: 180 },
   ] as const;
   return (
     <div>
@@ -20,7 +22,19 @@ export function Thali({ day }: { day: DaySummary }) {
         viewBox="0 0 260 260"
         className="mx-auto my-2 w-full max-w-65"
         role="img"
-        aria-label={`${day.totals.energyKcal} of ${target?.caloriesKcal ?? 0} kcal eaten. ${macros.map((macro) => `${macro.label} ${day.totals[macro.key]} of ${target?.[macro.key] ?? 0} grams`).join(', ')}`}
+        aria-label={t("{{value1}} of {{value2}} kcal eaten. {{value3}}", {
+          value1: day.totals.energyKcal,
+          value2: target?.caloriesKcal ?? 0,
+          value3: macros
+            .map((macro) =>
+              t("{{value1}} {{value2}} of {{value3}} grams", {
+                value1: macro.label,
+                value2: day.totals[macro.key],
+                value3: target?.[macro.key] ?? 0,
+              }),
+            )
+            .join(", "),
+        })}
       >
         <defs>
           {macros.map((macro) => (
@@ -73,7 +87,7 @@ export function Thali({ day }: { day: DaySummary }) {
           fontWeight="800"
           fill="#2A1B0D"
         >
-          {Math.abs(day.remaining?.caloriesKcal ?? 0).toLocaleString('en-IN')}
+          {Math.abs(day.remaining?.caloriesKcal ?? 0).toLocaleString(locale())}
         </text>
         <text
           x="130"
@@ -83,8 +97,14 @@ export function Thali({ day }: { day: DaySummary }) {
           fontSize="14"
           fill="#6B5A48"
         >
-          kcal {(day.remaining?.caloriesKcal ?? 0) < 0 ? 'over' : 'left'} of{' '}
-          {target?.caloriesKcal.toLocaleString('en-IN') ?? '—'}
+          {t(
+            (day.remaining?.caloriesKcal ?? 0) < 0
+              ? "kcal over of {{value1}}"
+              : "kcal left of {{value1}}",
+            {
+              value1: target?.caloriesKcal.toLocaleString(locale()) ?? "—",
+            },
+          )}
         </text>
         {macros.map((macro) => {
           const fill = target?.[macro.key]
@@ -125,11 +145,11 @@ export function Thali({ day }: { day: DaySummary }) {
                 className="size-2 rounded-full"
                 style={{ background: macro.color }}
               />
-              {macro.label}
+              {t(macro.label)}
             </dt>
             <dd className="font-heading text-lg font-bold">
-              {Math.round(day.totals[macro.key])} / {target?.[macro.key] ?? '—'}{' '}
-              g
+              {Math.round(day.totals[macro.key])} / {target?.[macro.key] ?? "—"}{" "}
+              {t("g")}
             </dd>
           </div>
         ))}

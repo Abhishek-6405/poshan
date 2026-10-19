@@ -142,6 +142,8 @@ export class PlanningService {
             foodId: food.id,
             recipeId: null,
             name: food.nameEn,
+            nameHi: food.nameHi,
+            nameMr: food.nameMr,
             caloriesKcal: nutrients.energyKcal,
             proteinG: nutrients.proteinG,
             carbsG: nutrients.carbsG,

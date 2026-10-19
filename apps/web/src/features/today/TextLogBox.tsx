@@ -1,3 +1,6 @@
+import { errorMessage } from "../../i18n/index.ts";
+import { foodName } from "../../i18n/index.ts";
+import { t, useLocale } from "../../i18n/index.ts";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Camera, Mic, MicOff } from "lucide-react";
@@ -71,6 +74,7 @@ export function TextLogBox({
 }: {
   onLogged: (day: DaySummary) => void;
 }) {
+  useLocale();
   const timezone = useTimezone();
   const [text, setText] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -109,7 +113,7 @@ export function TextLogBox({
         })),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not read that");
+      setError(err instanceof Error ? err.message : t("Could not read that"));
     } finally {
       setBusy(false);
     }
@@ -134,7 +138,7 @@ export function TextLogBox({
       setText(transcript);
     };
     recognition.onerror = () => {
-      setVoiceError("Voice input stopped. You can type your meal instead.");
+      setVoiceError(t("Voice input stopped. You can type your meal instead."));
     };
     recognition.onend = () => {
       setListening(false);
@@ -181,7 +185,7 @@ export function TextLogBox({
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not log these items",
+        err instanceof Error ? err.message : t("Could not log these items"),
       );
     } finally {
       setBusy(false);
@@ -195,13 +199,13 @@ export function TextLogBox({
           htmlFor="meal-text-input"
           className="font-semibold text-stone-900"
         >
-          Log by typing
+          {t("Log by typing")}
         </label>
         <div className="flex items-center gap-1">
           <Link
             to="/photo"
-            aria-label="Log with a photo"
-            title="Log with a photo"
+            aria-label={t("Log with a photo")}
+            title={t("Log with a photo")}
             className="icon-button"
           >
             <Camera size={20} />
@@ -209,22 +213,22 @@ export function TextLogBox({
           {speechConstructor && (
             <>
               <select
-                aria-label="Speech language"
+                aria-label={t("Speech language")}
                 className="min-h-11 rounded-xl border border-stone-200 bg-white px-2 text-sm"
                 value={voiceLanguage}
                 onChange={(event) => setVoiceLanguage(event.target.value)}
                 disabled={listening}
               >
                 <option value="hi-IN">हिन्दी</option>
-                <option value="en-IN">English</option>
+                <option value="en-IN">{t("English")}</option>
                 <option value="mr-IN">मराठी</option>
               </select>
               <button
                 type="button"
                 aria-label={
-                  listening ? "Stop voice logging" : "Start voice logging"
+                  listening ? t("Stop voice logging") : t("Start voice logging")
                 }
-                title={listening ? "Stop listening" : "Speak your meal"}
+                title={listening ? t("Stop listening") : t("Speak your meal")}
                 onClick={() => {
                   if (listening) recognitionRef.current?.stop();
                   else startVoice();
@@ -238,7 +242,7 @@ export function TextLogBox({
         </div>
       </div>
       <p id="meal-text-example" className="text-sm text-stone-500">
-        e.g. “2 roti, 1 katori dal” or “do roti aur ek katori dal”
+        {t("e.g. “2 roti, 1 katori dal” or “do roti aur ek katori dal”")}
       </p>
       {speechConstructor ? (
         voiceTranscript && (
@@ -252,8 +256,9 @@ export function TextLogBox({
         )
       ) : (
         <p className="text-xs text-stone-500">
-          Voice input isn’t supported in this browser. You can type your meal
-          instead.
+          {t(
+            "Voice input isn’t supported in this browser. You can type your meal instead.",
+          )}
         </p>
       )}
       {voiceError && (
@@ -276,16 +281,16 @@ export function TextLogBox({
           disabled={busy || !text.trim()}
           className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800 transition hover:bg-stone-50 disabled:opacity-50"
         >
-          {busy ? "Reading…" : "Find foods"}
+          {busy ? t("Reading…") : t("Find foods")}
         </button>
       ) : (
         <>
           <p className="text-sm font-medium text-stone-700">
-            Check these before logging:
+            {t("Check these before logging:")}
           </p>
           {rows.length === 0 ? (
             <p className="text-sm text-stone-600">
-              We couldn’t find any foods in that. Try simpler words.
+              {t("We couldn’t find any foods in that. Try simpler words.")}
             </p>
           ) : null}
           <ul className="flex flex-col gap-2">
@@ -320,18 +325,20 @@ export function TextLogBox({
                           }
                         />
                         <span className="font-semibold text-stone-900">
-                          {food.nameEn}
+                          {foodName(food)}
                         </span>
                         <FoodDataBadge food={food} />
                         {kcal !== null ? (
                           <span className="ml-auto text-sm text-stone-700">
-                            {kcal} kcal
+                            {kcal} {t(" kcal")}
                           </span>
                         ) : null}
                       </label>
                       <div className="flex gap-2">
                         <input
-                          aria-label={`Quantity of ${food.nameEn}`}
+                          aria-label={t("Quantity of {{value1}}", {
+                            value1: foodName(food),
+                          })}
                           className="min-h-11 w-24 rounded-xl border border-stone-200 bg-white px-3 text-center"
                           type="number"
                           inputMode="decimal"
@@ -343,7 +350,9 @@ export function TextLogBox({
                           }
                         />
                         <select
-                          aria-label={`Unit for ${food.nameEn}`}
+                          aria-label={t("Unit for {{value1}}", {
+                            value1: foodName(food),
+                          })}
                           className="min-h-11 flex-1 rounded-xl border border-stone-200 bg-white px-3"
                           value={row.unitName}
                           onChange={(e) =>
@@ -360,9 +369,9 @@ export function TextLogBox({
                       {row.unitName === "glass" &&
                         row.glassSizeMl !== undefined && (
                           <label className="flex items-center gap-2 text-sm">
-                            <span>Glass size</span>
+                            <span>{t("Glass size")}</span>
                             <select
-                              aria-label="Glass size"
+                              aria-label={t("Glass size")}
                               className="min-h-11 flex-1 rounded-xl border border-stone-200 bg-white px-3"
                               value={row.glassSizeMl}
                               onChange={(event) =>
@@ -372,21 +381,23 @@ export function TextLogBox({
                                 })
                               }
                             >
-                              <option value={150}>Small · 150 ml</option>
-                              <option value={250}>Regular · 250 ml</option>
-                              <option value={350}>Tall · 350 ml</option>
+                              <option value={150}>{t("Small · 150 ml")}</option>
+                              <option value={250}>
+                                {t("Regular · 250 ml")}
+                              </option>
+                              <option value={350}>{t("Tall · 350 ml")}</option>
                             </select>
                           </label>
                         )}
                       {row.addedFatGrams !== undefined && (
                         <fieldset className="rounded-xl bg-mango-wash p-3">
                           <legend className="px-1 text-sm font-semibold">
-                            Butter or ghee on it?
+                            {t("Butter or ghee on it?")}
                           </legend>
                           <div className="grid grid-cols-3 gap-2">
                             {(
                               [
-                                { label: "None", grams: 0 },
+                                { label: t("None"), grams: 0 },
                                 { label: "A little", grams: 5 },
                                 { label: "A lot", grams: 10 },
                               ] as const
@@ -404,7 +415,7 @@ export function TextLogBox({
                                 }
                                 className={`min-h-11 rounded-xl px-2 text-sm font-semibold ${row.addedFatGrams === choice.grams ? "bg-ink text-cream" : "bg-white"}`}
                               >
-                                {choice.label}
+                                {t(choice.label)}
                               </button>
                             ))}
                           </div>
@@ -412,14 +423,16 @@ export function TextLogBox({
                       )}
                       {!row.suggestion.unitMatched ? (
                         <p className="text-xs text-amber-800">
-                          Please check the amount for “{row.suggestion.text}”.
+                          {t("Please check the amount for “")}
+                          {t(row.suggestion.text)}”.
                         </p>
                       ) : null}
                     </div>
                   ) : (
                     <p className="text-sm text-stone-600">
-                      No match for “{row.suggestion.query}”. Try the food search
-                      instead.
+                      {t("No match for “")}
+                      {row.suggestion.query}
+                      {t("”. Try the food search instead.")}
                     </p>
                   )}
                 </li>
@@ -433,7 +446,7 @@ export function TextLogBox({
               onClick={() => setRows(null)}
               className="min-h-12 flex-1 rounded-2xl border border-stone-200 bg-white px-4 font-semibold text-stone-700"
             >
-              Edit text
+              {t("Edit text")}
             </button>
             <button
               type="button"
@@ -442,15 +455,18 @@ export function TextLogBox({
               className="min-h-12 flex-[2] rounded-2xl bg-amber-600 px-4 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
             >
               {busy
-                ? "Logging…"
-                : `Log ${chosen.length} item${chosen.length === 1 ? "" : "s"}`}
+                ? t("Logging…")
+                : t("Log {{value1}} item{{value2}}", {
+                    value1: chosen.length,
+                    value2: chosen.length === 1 ? "" : "s",
+                  })}
             </button>
           </div>
         </>
       )}
       {error ? (
         <p className="text-sm text-red-700" role="alert">
-          {error}
+          {errorMessage(error)}
         </p>
       ) : null}
     </section>

@@ -1,12 +1,14 @@
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { useCelebrationStore } from '../lib/rewards.ts';
-import { BuddyAvatar } from './BuddyAvatar.tsx';
-import { Button, Card, ProgressBar } from './ui.tsx';
-import { StreakWeek } from './StreakWeek.tsx';
-import { BadgeRow } from './BadgeRow.tsx';
+import { t, useLocale } from "../i18n/index.ts";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useCelebrationStore } from "../lib/rewards.ts";
+import { BuddyAvatar } from "./BuddyAvatar.tsx";
+import { Button, Card, ProgressBar } from "./ui.tsx";
+import { StreakWeek } from "./StreakWeek.tsx";
+import { BadgeRow } from "./BadgeRow.tsx";
 
 /** Celebration for the user's current buddy and saved consistency rewards. */
 export function LevelUpCelebration() {
+  useLocale();
   const levelUp = useCelebrationStore((s) => s.levelUp);
   const dismiss = useCelebrationStore((s) => s.dismiss);
   const reduceMotion = useReducedMotion();
@@ -29,7 +31,7 @@ export function LevelUpCelebration() {
             className="relative flex max-h-[94svh] w-full max-w-[390px] flex-col items-center gap-4 overflow-y-auto rounded-[28px] bg-[#FFE9C7] p-5 text-center shadow-xl"
             initial={reduceMotion ? false : { scale: 0.8, y: 20 }}
             animate={reduceMotion ? {} : { scale: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 18 }}
+            transition={{ type: "spring", stiffness: 260, damping: 18 }}
             onClick={(e) => e.stopPropagation()}
           >
             <motion.div
@@ -48,19 +50,24 @@ export function LevelUpCelebration() {
               id="level-up-title"
               className="text-2xl font-semibold text-stone-900"
             >
-              {levelUp.companion.buddyName} is now{' '}
-              {levelUp.companion.stageName
-                .replace(levelUp.companion.buddyName, '')
-                .trim()}
+              {levelUp.companion.buddyName} {t(" is now")}{" "}
+              {t(
+                levelUp.companion.stageName
+                  .replace(levelUp.companion.buddyName, "")
+                  .trim(),
+              )}
               !
             </h2>
             <p className="text-stone-700">
-              {levelUp.companion.buddyName} is now{' '}
-              <strong>Stage {levelUp.companion.stage}</strong>! Consistency
-              beats perfection.
+              {levelUp.companion.buddyName} {t(" is now")}{" "}
+              <strong>
+                {t("Stage ")}
+                {levelUp.companion.stage}
+              </strong>
+              {t("! Consistency beats perfection.")}
             </p>
             <span className="rounded-full bg-ink px-4 py-1 font-heading font-bold text-mango-wash">
-              LEVEL UP
+              {t("LEVEL UP")}
             </span>
             {!reduceMotion && (
               <div
@@ -73,7 +80,7 @@ export function LevelUpCelebration() {
                     className="absolute h-2 w-3 rounded-sm"
                     style={{
                       left: `${5 + index * 8}%`,
-                      background: ['#2F8F6F', '#C4476F', '#E8841F', '#E3B230'][
+                      background: ["#2F8F6F", "#C4476F", "#E8841F", "#E3B230"][
                         index % 4
                       ],
                     }}
@@ -90,10 +97,14 @@ export function LevelUpCelebration() {
             )}
             <Card className="w-full text-left">
               <div className="mb-2 flex justify-between">
-                <strong>Stage {levelUp.companion.stage}</strong>
+                <strong>
+                  {t("Stage ")}
+                  {levelUp.companion.stage}
+                </strong>
                 <span>
-                  {levelUp.companion.xp} /{' '}
-                  {levelUp.companion.nextStageXp ?? levelUp.companion.xp} XP
+                  {levelUp.companion.xp} /{" "}
+                  {levelUp.companion.nextStageXp ?? levelUp.companion.xp}{" "}
+                  {t(" XP")}
                 </span>
               </div>
               <ProgressBar
@@ -102,15 +113,15 @@ export function LevelUpCelebration() {
                   (levelUp.companion.nextStageXp ?? levelUp.companion.xp) -
                   levelUp.companion.stageMinXp
                 }
-                label="Buddy XP"
+                label={t("Buddy XP")}
               />
             </Card>
             <Card className="w-full text-left">
               <StreakWeek streak={levelUp.streak} />
             </Card>
             <BadgeRow
-              proteinHit={levelUp.kinds.includes('PROTEIN_TARGET')}
-              breakfast={levelUp.kinds.includes('ALL_MAIN_MEALS')}
+              proteinHit={levelUp.kinds.includes("PROTEIN_TARGET")}
+              breakfast={levelUp.kinds.includes("ALL_MAIN_MEALS")}
             />
             <Button
               variant="dark"
@@ -118,7 +129,7 @@ export function LevelUpCelebration() {
               onClick={dismiss}
               autoFocus
             >
-              Keep going
+              {t("Keep going")}
             </Button>
           </motion.div>
         </motion.div>

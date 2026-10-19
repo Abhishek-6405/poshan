@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { AuthUser, MeResponse } from "@poshan/shared";
 import { createApiClient } from "@poshan/api-client";
+import { setLanguage } from "../i18n/index.ts";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 
@@ -29,7 +30,10 @@ export const useAuthStore = create<AuthState>((set) => ({
     })),
   clearSession: () => set({ user: null, accessToken: null, me: null }),
   setReady: (ready) => set({ ready }),
-  setMe: (me) => set(me ? { me, user: me.user } : { me }),
+  setMe: (me) => {
+    if (me?.onboardingCompleted) setLanguage(me.settings.language);
+    set(me ? { me, user: me.user } : { me });
+  },
 }));
 
 export const api = createApiClient({

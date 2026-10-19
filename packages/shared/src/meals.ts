@@ -114,6 +114,8 @@ export const MealItemSchema = z.object({
   foodId: z.string().nullable(),
   recipeId: z.string().nullable(),
   name: z.string(),
+  nameHi: z.string().nullable().optional(),
+  nameMr: z.string().nullable().optional(),
   quantity: z.number(),
   unitName: z.string(),
   nutrition: NutritionSnapshotSchema,

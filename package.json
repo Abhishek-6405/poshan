@@ -7,7 +7,7 @@
     "dev": "turbo run dev --filter=@poshan/web --filter=@poshan/api",
     "build": "turbo run build --filter=@poshan/shared --filter=@poshan/api-client --filter=@poshan/web --filter=@poshan/api",
     "lint": "turbo run lint --filter=@poshan/web --filter=@poshan/api",
-    "test": "turbo run test --filter=@poshan/api",
+    "test": "turbo run test --filter=@poshan/api --filter=@poshan/web",
     "dev:web": "pnpm --filter @poshan/web dev",
     "dev:api": "pnpm --filter @poshan/api dev",
     "typecheck": "turbo run typecheck --filter=@poshan/shared --filter=@poshan/api-client --filter=@poshan/web --filter=@poshan/api",

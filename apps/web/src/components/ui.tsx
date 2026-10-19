@@ -1,21 +1,24 @@
-import type { ButtonHTMLAttributes, HTMLAttributes } from 'react';
+import { useLocale } from "../i18n/index.ts";
+import type { ButtonHTMLAttributes, HTMLAttributes } from "react";
 export function Card({
-  className = '',
+  className = "",
   ...props
 }: HTMLAttributes<HTMLElement>) {
+  useLocale();
   return <section className={`card ${className}`} {...props} />;
 }
 export function Button({
-  variant = 'primary',
-  className = '',
+  variant = "primary",
+  className = "",
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'dark' | 'outline';
+  variant?: "primary" | "dark" | "outline";
 }) {
+  useLocale();
   const tones = {
-    primary: 'bg-mango-deep text-white hover:bg-amber-700',
-    dark: 'bg-ink text-mango-wash',
-    outline: 'border-2 border-border bg-white text-ink',
+    primary: "bg-mango-deep text-white hover:bg-amber-700",
+    dark: "bg-ink text-mango-wash",
+    outline: "border-2 border-border bg-white text-ink",
   };
   return (
     <button
@@ -26,13 +29,14 @@ export function Button({
 }
 export function Chip({
   selected,
-  className = '',
+  className = "",
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { selected?: boolean }) {
+  useLocale();
   return (
     <button
       aria-pressed={selected}
-      className={`min-h-11 rounded-full border-2 px-4 font-semibold ${selected ? 'border-ink bg-ink text-cream' : 'border-border bg-white text-ink'} ${className}`}
+      className={`min-h-11 rounded-full border-2 px-4 font-semibold ${selected ? "border-ink bg-ink text-cream" : "border-border bg-white text-ink"} ${className}`}
       {...props}
     />
   );
@@ -40,7 +44,7 @@ export function Chip({
 export function ProgressBar({
   value,
   max,
-  color = 'var(--color-mango)',
+  color = "var(--color-mango)",
   label,
 }: {
   value: number;
@@ -48,6 +52,7 @@ export function ProgressBar({
   color?: string;
   label: string;
 }) {
+  useLocale();
   const percent = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
   return (
     <div

@@ -1,9 +1,12 @@
+import { errorMessage } from "../../i18n/index.ts";
+import { t, useLocale } from "../../i18n/index.ts";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, useAuthStore } from "../../lib/api.ts";
 import { LEGAL_DOCUMENT_VERSION } from "@poshan/shared";
 
 export function SignupPage() {
+  useLocale();
   const navigate = useNavigate();
   const setSession = useAuthStore((s) => s.setSession);
   const [displayName, setDisplayName] = useState("");
@@ -30,7 +33,7 @@ export function SignupPage() {
       setSession(result.user, result.accessToken);
       navigate("/onboarding", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Signup failed");
+      setError(err instanceof Error ? err.message : t("Signup failed"));
     } finally {
       setLoading(false);
     }
@@ -38,20 +41,20 @@ export function SignupPage() {
 
   return (
     <AuthShell
-      title="Create your account"
-      subtitle="Join Poshan in under a minute."
+      title={t("Create your account")}
+      subtitle={t("Join Poshan in under a minute.")}
     >
       <form className="flex w-full flex-col gap-4" onSubmit={onSubmit}>
         <Field
-          label="Name"
+          label={t("Name")}
           type="text"
           value={displayName}
           onChange={setDisplayName}
           autoComplete="name"
-          placeholder="What should we call you?"
+          placeholder={t("What should we call you?")}
         />
         <Field
-          label="Email"
+          label={t("Email")}
           type="email"
           value={email}
           onChange={setEmail}
@@ -59,13 +62,13 @@ export function SignupPage() {
           required
         />
         <Field
-          label="Password"
+          label={t("Password")}
           type="password"
           value={password}
           onChange={setPassword}
           autoComplete="new-password"
           required
-          hint="At least 8 characters"
+          hint={t("At least 8 characters")}
         />
         <label className="flex items-start gap-3 text-sm text-stone-700">
           <input
@@ -76,13 +79,13 @@ export function SignupPage() {
             onChange={(event) => setLegalAccepted(event.target.checked)}
           />
           <span>
-            I agree to the{" "}
+            {t("I agree to the")}{" "}
             <Link className="underline" to="/terms">
-              Terms
+              {t("Terms")}
             </Link>{" "}
-            and{" "}
+            {t("and")}{" "}
             <Link className="underline" to="/privacy">
-              Privacy Policy
+              {t("Privacy Policy")}
             </Link>
             .
           </span>
@@ -96,23 +99,26 @@ export function SignupPage() {
             onChange={(event) => setAgeGuardianConsent(event.target.checked)}
           />
           <span>
-            I confirm I am 18 or older, or my parent or guardian agrees to my
-            use of Poshan if I am under 18.
+            {t(
+              "I confirm I am 18 or older, or my parent or guardian agrees to my use of Poshan if I am under 18.",
+            )}
           </span>
         </label>
-        {error ? <p className="text-sm text-red-700">{error}</p> : null}
+        {error ? (
+          <p className="text-sm text-red-700">{errorMessage(error)}</p>
+        ) : null}
         <button
           type="submit"
           disabled={loading}
           className="mt-2 rounded-2xl bg-amber-600 px-4 py-3 text-base font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
         >
-          {loading ? "Creating…" : "Sign up"}
+          {loading ? t("Creating…") : t("Sign up")}
         </button>
       </form>
       <p className="mt-6 text-center text-sm text-stone-600">
-        Already have an account?{" "}
+        {t("Already have an account?")}{" "}
         <Link className="font-medium text-amber-800 underline" to="/login">
-          Log in
+          {t("Log in")}
         </Link>
       </p>
       <LegalLinks />
@@ -121,6 +127,7 @@ export function SignupPage() {
 }
 
 export function LoginPage() {
+  useLocale();
   const navigate = useNavigate();
   const setSession = useAuthStore((s) => s.setSession);
   const [email, setEmail] = useState("");
@@ -137,17 +144,20 @@ export function LoginPage() {
       setSession(result.user, result.accessToken);
       navigate("/", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(err instanceof Error ? err.message : t("Login failed"));
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <AuthShell title="Welcome back" subtitle="Log in to keep eating smarter.">
+    <AuthShell
+      title={t("Welcome back")}
+      subtitle={t("Log in to keep eating smarter.")}
+    >
       <form className="flex w-full flex-col gap-4" onSubmit={onSubmit}>
         <Field
-          label="Email"
+          label={t("Email")}
           type="email"
           value={email}
           onChange={setEmail}
@@ -155,26 +165,28 @@ export function LoginPage() {
           required
         />
         <Field
-          label="Password"
+          label={t("Password")}
           type="password"
           value={password}
           onChange={setPassword}
           autoComplete="current-password"
           required
         />
-        {error ? <p className="text-sm text-red-700">{error}</p> : null}
+        {error ? (
+          <p className="text-sm text-red-700">{errorMessage(error)}</p>
+        ) : null}
         <button
           type="submit"
           disabled={loading}
           className="mt-2 rounded-2xl bg-amber-600 px-4 py-3 text-base font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
         >
-          {loading ? "Logging in…" : "Log in"}
+          {loading ? t("Logging in…") : t("Log in")}
         </button>
       </form>
       <p className="mt-6 text-center text-sm text-stone-600">
-        New here?{" "}
+        {t("New here?")}{" "}
         <Link className="font-medium text-amber-800 underline" to="/signup">
-          Create an account
+          {t("Create an account")}
         </Link>
       </p>
       <LegalLinks />
@@ -183,14 +195,15 @@ export function LoginPage() {
 }
 
 function LegalLinks() {
+  useLocale();
   return (
     <p className="mt-4 text-center text-xs text-stone-500">
       <Link className="underline" to="/privacy">
-        Privacy Policy
+        {t("Privacy Policy")}
       </Link>
       {" · "}
       <Link className="underline" to="/terms">
-        Terms
+        {t("Terms")}
       </Link>
     </p>
   );
@@ -205,11 +218,12 @@ function AuthShell({
   subtitle: string;
   children: ReactNode;
 }) {
+  useLocale();
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center px-4 py-10">
       <div className="rounded-3xl bg-white/80 p-8 shadow-sm ring-1 ring-amber-100 backdrop-blur">
         <p className="text-sm font-semibold tracking-wide text-amber-700 uppercase">
-          Poshan
+          {t("Poshan")}
         </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-900">
           {title}
@@ -240,6 +254,7 @@ function Field({
   placeholder?: string;
   hint?: string;
 }) {
+  useLocale();
   return (
     <label className="flex flex-col gap-1.5 text-left">
       <span className="text-sm font-medium text-stone-700">{label}</span>

@@ -146,6 +146,8 @@ export class KhelService {
             {
               id: food.id,
               name: food.nameEn,
+              nameHi: food.nameHi,
+              nameMr: food.nameMr,
               unit:
                 unit.name === 'g' || unit.name === 'ml'
                   ? `100 ${unit.name}`
@@ -221,6 +223,8 @@ export class KhelService {
         id: food.id,
         name: food.name,
         unit: food.unit,
+        nameHi: food.nameHi,
+        nameMr: food.nameMr,
         grams: food.grams,
         vegetable: food.vegetable,
         unverified: food.unverified,

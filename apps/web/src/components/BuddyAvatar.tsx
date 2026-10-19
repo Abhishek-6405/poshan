@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
-import { BUDDIES, type BuddyType } from '@poshan/shared';
-export type BuddyMood = 'happy' | 'proud' | 'sleepy' | 'celebrating';
+import { t, useLocale } from "../i18n/index.ts";
+import type { ReactNode } from "react";
+import { BUDDIES, type BuddyType } from "@poshan/shared";
+export type BuddyMood = "happy" | "proud" | "sleepy" | "celebrating";
 function Mango() {
+  useLocale();
   return (
     <>
       <path
@@ -27,6 +29,7 @@ function Mango() {
   );
 }
 function Kela() {
+  useLocale();
   return (
     <>
       <path
@@ -44,6 +47,7 @@ function Kela() {
   );
 }
 function Chikoo() {
+  useLocale();
   return (
     <>
       <path d="M60 30Q60 22 67 17" stroke="#4A2C17" strokeWidth="5" />
@@ -59,6 +63,7 @@ function Chikoo() {
   );
 }
 function Amrood() {
+  useLocale();
   return (
     <>
       <path
@@ -71,6 +76,7 @@ function Amrood() {
   );
 }
 function Jamun() {
+  useLocale();
   return (
     <>
       <path d="M60 28Q60 16 70 12" stroke="#3E9B5F" strokeWidth="5" />
@@ -80,6 +86,7 @@ function Jamun() {
   );
 }
 function Nariyal() {
+  useLocale();
   return (
     <>
       <circle cx="60" cy="78" r="48" fill="#7A4B2A" />
@@ -102,6 +109,7 @@ function Nariyal() {
   );
 }
 function Santra() {
+  useLocale();
   return (
     <>
       <path d="M62 32C70 18 86 16 92 22C84 30 72 32 62 32Z" fill="#3E9B5F" />
@@ -117,6 +125,7 @@ function Santra() {
   );
 }
 function Anaar() {
+  useLocale();
   return (
     <>
       <path d="M46 42L50 28L55 36L60 26L65 36L70 28L74 42Z" fill="#A52A3B" />
@@ -136,9 +145,9 @@ const FRUITS: Record<BuddyType, () => ReactNode> = {
   ANAAR: Anaar,
 };
 export function BuddyAvatar({
-  type = 'MANGO',
+  type = "MANGO",
   name,
-  mood = 'happy',
+  mood = "happy",
   size = 84,
   crown = false,
 }: {
@@ -148,28 +157,29 @@ export function BuddyAvatar({
   size?: number;
   crown?: boolean;
 }) {
+  useLocale();
   const Fruit = FRUITS[type];
-  const face = ['CHIKOO', 'JAMUN', 'NARIYAL', 'ANAAR'].includes(type)
-    ? '#FFF7E8'
-    : '#2A1B0D';
+  const face = ["CHIKOO", "JAMUN", "NARIYAL", "ANAAR"].includes(type)
+    ? "#FFF7E8"
+    : "#2A1B0D";
   return (
     <svg
       width={size}
       height={(size * 130) / 120}
       viewBox="0 0 120 130"
       role="img"
-      aria-label={`${name ?? BUDDIES[type].label}, ${mood}`}
+      aria-label={`${name ?? t(BUDDIES[type].label)}, ${t(mood)}`}
       className="shrink-0"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
       <Fruit />
-      <g transform={type === 'KELA' ? 'translate(-9 5)' : undefined}>
-        {mood === 'sleepy' ? (
+      <g transform={type === "KELA" ? "translate(-9 5)" : undefined}>
+        {mood === "sleepy" ? (
           <g fill="none" stroke={face} strokeWidth="3">
             <path d="M43 74Q48 79 53 74M69 74Q74 79 79 74" />
           </g>
-        ) : mood === 'celebrating' || mood === 'proud' ? (
+        ) : mood === "celebrating" || mood === "proud" ? (
           <g fill="none" stroke={face} strokeWidth="3">
             <path d="M42 74Q48 66 54 74M68 74Q74 66 80 74" />
           </g>
@@ -183,13 +193,13 @@ export function BuddyAvatar({
         <circle cx="84" cy="86" r="6" fill="#F07B6A" opacity=".65" />
         <path
           d={
-            mood === 'celebrating'
-              ? 'M50 86Q62 105 74 86Z'
-              : mood === 'sleepy'
-                ? 'M55 90Q61 93 67 90'
-                : 'M52 86Q61 97 70 86'
+            mood === "celebrating"
+              ? "M50 86Q62 105 74 86Z"
+              : mood === "sleepy"
+                ? "M55 90Q61 93 67 90"
+                : "M52 86Q61 97 70 86"
           }
-          fill={mood === 'celebrating' ? face : 'none'}
+          fill={mood === "celebrating" ? face : "none"}
           stroke={face}
           strokeWidth="3"
         />

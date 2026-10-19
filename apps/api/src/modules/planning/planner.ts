@@ -13,6 +13,8 @@ export type PlanCandidate = {
   foodId: string | null;
   recipeId: string | null;
   name: string;
+  nameHi?: string | null;
+  nameMr?: string | null;
   caloriesKcal: number;
   proteinG: number;
   carbsG: number;
@@ -121,6 +123,8 @@ export function mealOptions(
       ...totals,
       mainId: main.id,
       name: main.name,
+      nameHi: main.nameHi,
+      nameMr: main.nameMr,
       mealType: TYPES[mealIndex],
       label:
         mode === 'RAMADAN'
@@ -134,6 +138,8 @@ export function mealOptions(
         foodId: food.foodId,
         recipeId: food.recipeId,
         name: food.name,
+        nameHi: food.nameHi,
+        nameMr: food.nameMr,
         grams: factor * 100,
         priceInr: food.pricePer100g * factor,
         standardPriceInr:

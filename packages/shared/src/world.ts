@@ -205,6 +205,8 @@ export type WorldState = z.infer<typeof WorldStateSchema>;
 export const GameFoodSchema = z.object({
   id: z.string(),
   name: z.string(),
+  nameHi: z.string().nullable().optional(),
+  nameMr: z.string().nullable().optional(),
   unit: z.string(),
   grams: z.number(),
   calories: z.number().optional(),

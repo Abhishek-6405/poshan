@@ -1,3 +1,4 @@
+import { foodName, t } from "../../i18n/index.ts";
 import type { FoodStory } from "@poshan/shared";
 export async function drawStoryCard(story: FoodStory): Promise<Blob> {
   await document.fonts.ready;
@@ -5,22 +6,36 @@ export async function drawStoryCard(story: FoodStory): Promise<Blob> {
   canvas.width = 1080;
   canvas.height = 1350;
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("Could not prepare the story image.");
+  if (!context) throw new Error(t("Could not prepare the story image."));
   context.fillStyle = "#B8480B";
   context.fillRect(0, 0, 1080, 1350);
   context.fillStyle = "#FFF7E8";
   context.font = "700 42px Mukta";
-  context.fillText("POSHAN · FOOD STORY", 72, 100);
+  context.fillText(t("POSHAN · FOOD STORY"), 72, 100);
   context.font = "700 34px Mukta";
-  context.fillText(story.periodLabel.toUpperCase(), 72, 178);
+  context.fillText(t(story.periodLabel).toUpperCase(), 72, 178);
   context.font = "800 160px 'Baloo 2'";
   context.fillText(String(story.differentFoods), 72, 365);
   context.font = "700 52px 'Baloo 2'";
-  context.fillText("different foods on your plate", 72, 430);
+  context.fillText(t("different foods on your plate"), 72, 430);
   const tiles = [
-    ["Top protein", story.topProteinFood ?? "A varied plate"],
+    [
+      "Top protein",
+      foodName({
+        name: story.topProteinFood ?? t("A varied plate"),
+        nameHi: story.topProteinFoodHi,
+        nameMr: story.topProteinFoodMr,
+      }),
+    ],
     ["Longest streak", `${story.longestStreakDays} days`],
-    ["Favourite meal", story.favouriteMeal ?? "A new favourite awaits"],
+    [
+      "Favourite meal",
+      foodName({
+        name: story.favouriteMeal ?? t("A new favourite awaits"),
+        nameHi: story.favouriteMealHi,
+        nameMr: story.favouriteMealMr,
+      }),
+    ],
     ["Khel wins", String(story.khelWins)],
   ];
   tiles.forEach(([label, value], index) => {
@@ -32,7 +47,7 @@ export async function drawStoryCard(story: FoodStory): Promise<Blob> {
     context.fill();
     context.fillStyle = "#6B5A48";
     context.font = "600 30px Mukta";
-    context.fillText(label, left + 28, top + 54);
+    context.fillText(t(label), left + 28, top + 54);
     context.fillStyle = "#2A1B0D";
     let fontSize = 46;
     context.font = `800 ${fontSize}px 'Baloo 2'`;
@@ -40,7 +55,7 @@ export async function drawStoryCard(story: FoodStory): Promise<Blob> {
       fontSize -= 2;
       context.font = `800 ${fontSize}px 'Baloo 2'`;
     }
-    context.fillText(value, left + 28, top + 116);
+    context.fillText(t(value), left + 28, top + 116);
   });
   context.fillStyle = "#2A1B0D";
   context.beginPath();
@@ -48,18 +63,23 @@ export async function drawStoryCard(story: FoodStory): Promise<Blob> {
   context.fill();
   context.fillStyle = "#FFF7E8";
   context.font = "700 40px 'Baloo 2'";
-  context.fillText(`${story.buddyName} grew with you`, 112, 1035, 850);
+  context.fillText(
+    t("{{value1}} grew with you", { value1: story.buddyName }),
+    112,
+    1035,
+    850,
+  );
   context.font = "500 34px Mukta";
-  context.fillText(story.buddyStageName, 112, 1092, 850);
+  context.fillText(t(story.buddyStageName), 112, 1092, 850);
   context.fillStyle = "#FFE4BC";
   context.font = "500 28px Mukta";
-  context.fillText("A little consistency adds up.", 72, 1250);
+  context.fillText(t("A little consistency adds up."), 72, 1250);
   return new Promise((resolve, reject) =>
     canvas.toBlob(
       (blob) =>
         blob
           ? resolve(blob)
-          : reject(new Error("Could not create the story image.")),
+          : reject(new Error(t("Could not create the story image."))),
       "image/png",
     ),
   );

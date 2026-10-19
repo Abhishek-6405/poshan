@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview",
-    "test": "echo \"No tests yet\""
+    "test": "node --test src/i18n/*.test.mjs"
   },
   "dependencies": {
     "@fontsource/baloo-2": "^5.3.0",
@@ -19,9 +19,11 @@
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "framer-motion": "^13.4.4",
+    "i18next": "^26.4.7",
     "lucide-react": "^1.49.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "react-i18next": "^17.0.19",
     "react-router-dom": "^7.18.4",
     "recharts": "^3.10.1",
     "zustand": "^5.0.15"

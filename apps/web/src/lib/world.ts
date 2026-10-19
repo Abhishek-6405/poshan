@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.ts";
 import { useEffect, useState } from "react";
 import type { WorldState } from "@poshan/shared";
 import { api } from "./api.ts";
@@ -13,7 +14,7 @@ export function useWorld() {
       setError("");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not load buddy world",
+        err instanceof Error ? err.message : t("Could not load buddy world"),
       );
     }
   };
@@ -30,7 +31,9 @@ export function useWorld() {
       .catch((err: unknown) => {
         if (active)
           setError(
-            err instanceof Error ? err.message : "Could not load buddy world",
+            err instanceof Error
+              ? err.message
+              : t("Could not load buddy world"),
           );
       });
     return () => {
@@ -45,7 +48,9 @@ export function useWorld() {
       if (message) useToastStore.getState().show({ message });
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not complete that action",
+        err instanceof Error
+          ? err.message
+          : t("Could not complete that action"),
       );
     } finally {
       setBusy(false);

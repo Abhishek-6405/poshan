@@ -1,3 +1,6 @@
+import { errorMessage } from "../../i18n/index.ts";
+import { foodName } from "../../i18n/index.ts";
+import { t, useLocale } from "../../i18n/index.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -35,9 +38,27 @@ import { unitLabel } from "../../lib/labels.ts";
 import { FoodDataBadge } from "../foods/FoodBits.tsx";
 
 const OIL_OPTIONS = [
-  { label: "Less", grams: OIL_CHOICES.LESS, detail: "½ spoon · 2.5 g" },
-  { label: "Normal", grams: OIL_CHOICES.NORMAL, detail: "1 spoon · 5 g" },
-  { label: "Extra", grams: OIL_CHOICES.EXTRA, detail: "2 spoons · 10 g" },
+  {
+    get label() {
+      return t("Less");
+    },
+    grams: OIL_CHOICES.LESS,
+    detail: "½ spoon · 2.5 g",
+  },
+  {
+    get label() {
+      return t("Normal");
+    },
+    grams: OIL_CHOICES.NORMAL,
+    detail: "1 spoon · 5 g",
+  },
+  {
+    get label() {
+      return t("Extra");
+    },
+    grams: OIL_CHOICES.EXTRA,
+    detail: "2 spoons · 10 g",
+  },
 ] as const;
 
 type ScanRow = {
@@ -70,7 +91,7 @@ function unitsFor(food: FoodDetail) {
 
 async function compressPhoto(file: File): Promise<Blob> {
   if (file.size > 20 * 1024 * 1024) {
-    throw new Error("Choose a photo smaller than 20 MB.");
+    throw new Error(t("Choose a photo smaller than 20 MB."));
   }
   const bitmap = await createImageBitmap(file);
   try {
@@ -79,12 +100,12 @@ async function compressPhoto(file: File): Promise<Blob> {
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext("2d");
-    if (!context) throw new Error("This browser cannot prepare the photo.");
+    if (!context) throw new Error(t("This browser cannot prepare the photo."));
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const jpeg = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, "image/jpeg", 0.82),
     );
-    if (!jpeg) throw new Error("This photo could not be prepared.");
+    if (!jpeg) throw new Error(t("This photo could not be prepared."));
     return jpeg;
   } finally {
     bitmap.close();
@@ -114,7 +135,9 @@ function initialRow(item: PhotoScanItem): ScanRow {
 
 function initialRows(items: PhotoScanItem[]): ScanRow[] {
   const hasMainDish = items.some((item) =>
-    /\b(misal|usal|poha)\b/i.test(`${item.seenName} ${item.food?.nameEn ?? ""}`),
+    /\b(misal|usal|poha)\b/i.test(
+      `${item.seenName} ${item.food?.nameEn ?? ""}`,
+    ),
   );
   return items.map((item) => {
     const row = initialRow(item);
@@ -129,6 +152,7 @@ function initialRows(items: PhotoScanItem[]): ScanRow[] {
 }
 
 export function PhotoLogPage() {
+  useLocale();
   const timezone = useTimezone();
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -171,7 +195,7 @@ export function PhotoLogPage() {
           setError(
             err instanceof Error
               ? err.message
-              : "Photo scan is unavailable right now.",
+              : t("Photo scan is unavailable right now."),
           );
       });
     return () => {
@@ -200,7 +224,7 @@ export function PhotoLogPage() {
       setStatus(await api.acceptPhotoPrivacyNotice());
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not save this setting.",
+        err instanceof Error ? err.message : t("Could not save this setting."),
       );
     } finally {
       setBusy(false);
@@ -231,7 +255,7 @@ export function PhotoLogPage() {
       setError(
         err instanceof Error
           ? err.message
-          : "Photo scan is unavailable right now.",
+          : t("Photo scan is unavailable right now."),
       );
     } finally {
       setBusy(false);
@@ -248,7 +272,7 @@ export function PhotoLogPage() {
     } catch (err) {
       update(row.id, { searching: false });
       setError(
-        err instanceof Error ? err.message : "Food search is unavailable.",
+        err instanceof Error ? err.message : t("Food search is unavailable."),
       );
     }
   }
@@ -264,7 +288,7 @@ export function PhotoLogPage() {
       });
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not load this food.",
+        err instanceof Error ? err.message : t("Could not load this food."),
       );
     }
   }
@@ -280,7 +304,11 @@ export function PhotoLogPage() {
     if (!removedRow) return;
     setRows((previous) => {
       const restored = [...(previous ?? [])];
-      restored.splice(Math.min(removedRow.index, restored.length), 0, removedRow.row);
+      restored.splice(
+        Math.min(removedRow.index, restored.length),
+        0,
+        removedRow.row,
+      );
       return restored;
     });
     setRemovedRow(null);
@@ -294,7 +322,9 @@ export function PhotoLogPage() {
       const result = await api.searchFoods(addFoodQuery, 10);
       setAddFoodResults(result.items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Food search is unavailable.");
+      setError(
+        err instanceof Error ? err.message : t("Food search is unavailable."),
+      );
     } finally {
       setAddFoodSearching(false);
     }
@@ -335,7 +365,9 @@ export function PhotoLogPage() {
       setAddFoodQuery("");
       setAddFoodResults([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load this food.");
+      setError(
+        err instanceof Error ? err.message : t("Could not load this food."),
+      );
     }
   }
 
@@ -418,7 +450,9 @@ export function PhotoLogPage() {
       announceRewards(result.rewards, cheer());
       navigate("/today");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not log this meal.");
+      setError(
+        err instanceof Error ? err.message : t("Could not log this meal."),
+      );
     } finally {
       setBusy(false);
     }
@@ -427,10 +461,10 @@ export function PhotoLogPage() {
   if (!status) {
     return (
       <main className="app-page">
-        <Link className="icon-button" to="/" aria-label="Back to Home">
+        <Link className="icon-button" to="/" aria-label={t("Back to Home")}>
           <ArrowLeft size={22} />
         </Link>
-        <p role="status">{error || "Preparing photo scan…"}</p>
+        <p role="status">{error || t("Preparing photo scan…")}</p>
       </main>
     );
   }
@@ -438,37 +472,43 @@ export function PhotoLogPage() {
   return (
     <main className="app-page">
       <header className="flex items-center gap-3">
-        <Link className="icon-button" to="/" aria-label="Back to Home">
+        <Link className="icon-button" to="/" aria-label={t("Back to Home")}>
           <ArrowLeft size={22} />
         </Link>
-        <h1 className="flex-1 text-xl font-bold">SnapLog</h1>
+        <h1 className="flex-1 text-xl font-bold">{t("SnapLog")}</h1>
         <span className="flex items-center gap-1 text-sm text-muted">
-          {status.scansRemaining} scans left today
+          {status.scansRemaining} {t(" scans left today")}
           <button
             type="button"
-            aria-label="Photo scan limit information"
+            aria-label={t("Photo scan limit information")}
             aria-describedby="photo-scan-limit-info"
-            title="Each photo scan uses our AI partner. You can scan up to 20 meals a day. Resets at midnight."
+            title={t(
+              "Each photo scan uses our AI partner. You can scan up to 20 meals a day. Resets at midnight.",
+            )}
             className="inline-flex size-7 items-center justify-center rounded-full"
           >
             <Info size={16} />
           </button>
           <span id="photo-scan-limit-info" className="sr-only">
-            Each photo scan uses our AI partner. You can scan up to 20 meals a day. Resets at midnight.
+            {t(
+              "Each photo scan uses our AI partner. You can scan up to 20 meals a day. Resets at midnight.",
+            )}
           </span>
         </span>
       </header>
       {!status.available ? (
         <Card role="status">
-          <p className="font-semibold">Photo scan is unavailable right now.</p>
+          <p className="font-semibold">
+            {t("Photo scan is unavailable right now.")}
+          </p>
           <p className="text-sm text-muted">
-            Search for foods or type your meal instead.
+            {t("Search for foods or type your meal instead.")}
           </p>
           <Link
             to="/foods"
             className="mt-3 inline-flex min-h-11 items-center font-semibold text-mango-deep"
           >
-            Search foods
+            {t("Search foods")}
           </Link>
         </Card>
       ) : !status.noticeAccepted ? (
@@ -479,33 +519,38 @@ export function PhotoLogPage() {
           className="rounded-2xl bg-white p-5 shadow-ledge"
         >
           <h2 id="photo-privacy-title" className="text-xl font-bold">
-            Before your first scan
+            {t("Before your first scan")}
           </h2>
           <p className="my-3">
-            Your photo is sent to our AI partner to recognise the food, then
-            deleted.
+            {t(
+              "Your photo is sent to our AI partner to recognise the food, then deleted.",
+            )}
           </p>
           <Button disabled={busy} onClick={() => void acceptNotice()}>
-            OK
+            {t("OK")}
           </Button>
           {error && (
             <p role="alert" className="mt-2 text-red-700">
-              {error}
+              {errorMessage(error)}
             </p>
           )}
         </section>
       ) : status.scansRemaining <= 0 ? (
         <Card role="status">
-          <p className="font-semibold">You’ve used today’s photo scans.</p>
+          <p className="font-semibold">
+            {t("You’ve used today’s photo scans.")}
+          </p>
           <p className="text-sm text-muted">
-            Your scans reset tomorrow. You can still search or type your meal.
+            {t(
+              "Your scans reset tomorrow. You can still search or type your meal.",
+            )}
           </p>
         </Card>
       ) : (
         <>
           <label className="flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-[20px] bg-mango-deep px-4 py-3 font-heading text-lg font-bold text-white">
             <Camera size={22} />
-            {busy ? "Recognising foods…" : "Take or choose a meal photo"}
+            {busy ? t("Recognising foods…") : t("Take or choose a meal photo")}
             <input
               ref={inputRef}
               className="sr-only"
@@ -517,11 +562,11 @@ export function PhotoLogPage() {
             />
           </label>
           <p className="text-sm text-muted">
-            Photos are resized for recognition and are not saved.
+            {t("Photos are resized for recognition and are not saved.")}
           </p>
           {error && (
             <p role="alert" className="text-red-700">
-              {error}
+              {errorMessage(error)}
             </p>
           )}
           {rows && (
@@ -529,7 +574,7 @@ export function PhotoLogPage() {
               {previewUrl && (
                 <img
                   src={previewUrl}
-                  alt="Your meal photo"
+                  alt={t("Your meal photo")}
                   className="w-full rounded-2xl object-cover"
                 />
               )}
@@ -538,13 +583,16 @@ export function PhotoLogPage() {
                 aria-expanded={addFoodOpen}
                 onClick={() => setAddFoodOpen((open) => !open)}
               >
-                <Plus size={18} /> Add a food
+                <Plus size={18} /> {t(" Add a food")}
               </Button>
               {addFoodOpen && (
-                <section aria-label="Add a food search" className="space-y-2">
+                <section
+                  aria-label={t("Add a food search")}
+                  className="space-y-2"
+                >
                   <div className="flex gap-2">
                     <input
-                      aria-label="Search foods to add"
+                      aria-label={t("Search foods to add")}
                       className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-white px-3"
                       value={addFoodQuery}
                       onChange={(event) => setAddFoodQuery(event.target.value)}
@@ -557,7 +605,7 @@ export function PhotoLogPage() {
                     />
                     <Button
                       variant="outline"
-                      aria-label="Search foods to add"
+                      aria-label={t("Search foods to add")}
                       disabled={addFoodSearching}
                       onClick={() => void searchFoodsToAdd()}
                     >
@@ -571,15 +619,19 @@ export function PhotoLogPage() {
                       className="flex min-h-11 w-full items-center justify-between border-b border-border py-2 text-left"
                       onClick={() => void addFood(food)}
                     >
-                      <span>{food.nameEn}</span>
+                      <span>{foodName(food)}</span>
                       <span className="text-xs text-muted">
                         {food.nameHi ?? food.nameMr ?? food.aliases[0]}
                       </span>
                     </button>
                   ))}
-                  {!addFoodSearching && addFoodQuery && addFoodResults.length === 0 && (
-                    <p className="text-sm text-muted">No foods found.</p>
-                  )}
+                  {!addFoodSearching &&
+                    addFoodQuery &&
+                    addFoodResults.length === 0 && (
+                      <p className="text-sm text-muted">
+                        {t("No foods found.")}
+                      </p>
+                    )}
                 </section>
               )}
               {rows.map((row) => {
@@ -598,7 +650,9 @@ export function PhotoLogPage() {
                   <Card key={row.id}>
                     <div className="flex items-start gap-3">
                       <input
-                        aria-label={`Include ${row.query}`}
+                        aria-label={t("Include {{value1}}", {
+                          value1: row.query,
+                        })}
                         type="checkbox"
                         checked={row.include}
                         onChange={(event) =>
@@ -608,8 +662,10 @@ export function PhotoLogPage() {
                       />
                       <button
                         type="button"
-                        aria-label={`Remove ${row.food?.nameEn ?? row.seenName}`}
-                        title="Remove item"
+                        aria-label={t("Remove {{value1}}", {
+                          value1: foodName(row.food) ?? row.seenName,
+                        })}
+                        title={t("Remove item")}
                         className="inline-flex size-8 shrink-0 items-center justify-center rounded-full"
                         onClick={() => removeRow(row.id)}
                       >
@@ -619,21 +675,35 @@ export function PhotoLogPage() {
                         {row.plateCheck && (
                           <div
                             role="group"
-                            aria-label={`Is ${row.seenName} on your plate?`}
+                            aria-label={t("Is {{value1}} on your plate?", {
+                              value1: row.seenName,
+                            })}
                             className="mb-3 rounded-xl bg-mango-wash p-3"
                           >
-                            <p className="font-semibold">Is this on your plate?</p>
+                            <p className="font-semibold">
+                              {t("Is this on your plate?")}
+                            </p>
                             <div className="mt-2 flex gap-2">
                               <Button
-                                onClick={() => update(row.id, { include: true, plateCheck: false })}
+                                onClick={() =>
+                                  update(row.id, {
+                                    include: true,
+                                    plateCheck: false,
+                                  })
+                                }
                               >
-                                Yes
+                                {t("Yes")}
                               </Button>
                               <Button
                                 variant="outline"
-                                onClick={() => update(row.id, { include: false, plateCheck: false })}
+                                onClick={() =>
+                                  update(row.id, {
+                                    include: false,
+                                    plateCheck: false,
+                                  })
+                                }
                               >
-                                Remove
+                                {t("Remove")}
                               </Button>
                             </div>
                           </div>
@@ -641,22 +711,26 @@ export function PhotoLogPage() {
                         {row.food ? (
                           <>
                             <div className="flex justify-between gap-2">
-                              <h2 className="font-bold">{row.food.nameEn}</h2>
+                              <h2 className="font-bold">
+                                {foodName(row.food)}
+                              </h2>
                               <span className="shrink-0 font-bold">
-                                {nutrition?.energyKcal ?? 0} kcal
+                                {nutrition?.energyKcal ?? 0} {t(" kcal")}
                               </span>
                             </div>
                             <FoodDataBadge food={row.food} />
                             <p className="text-sm text-muted">
-                              Seen: {row.seenName} → Matched: {row.food.nameEn}
+                              {t("Seen: ")}
+                              {row.seenName} {t(" → Matched: ")}
+                              {foodName(row.food)}
                             </p>
                             <div className="flex flex-wrap gap-x-3 text-xs text-muted">
                               <span>
-                                AI is sure it saw this:{" "}
+                                {t("AI is sure it saw this:")}{" "}
                                 {Math.round(row.confidence * 100)}%
                               </span>
                               <span>
-                                Match quality:{" "}
+                                {t("Match quality:")}{" "}
                                 {Math.round((row.matchQuality ?? 0) * 100)}%
                               </span>
                             </div>
@@ -664,32 +738,53 @@ export function PhotoLogPage() {
                               {row.unitName === "piece" && (
                                 <>
                                   <span className="min-w-20 text-sm font-semibold">
-                                    {quantity} {row.food.nameEn.toLowerCase()}
+                                    {quantity}{" "}
+                                    {foodName(row.food).toLowerCase()}
                                   </span>
                                   <button
                                     type="button"
-                                    aria-label={`Decrease ${row.food.nameEn} by one`}
-                                    title="Remove one piece"
+                                    aria-label={t(
+                                      "Decrease {{value1}} by one",
+                                      { value1: foodName(row.food) },
+                                    )}
+                                    title={t("Remove one piece")}
                                     disabled={quantity <= 1}
                                     className="inline-flex size-11 items-center justify-center rounded-full border border-border bg-white disabled:opacity-50"
-                                    onClick={() => update(row.id, { quantityText: String(adjustPieceCount(quantity, -1)) })}
+                                    onClick={() =>
+                                      update(row.id, {
+                                        quantityText: String(
+                                          adjustPieceCount(quantity, -1),
+                                        ),
+                                      })
+                                    }
                                   >
                                     <Minus size={18} />
                                   </button>
                                   <button
                                     type="button"
-                                    aria-label={`Increase ${row.food.nameEn} by one`}
-                                    title="Add one piece"
+                                    aria-label={t(
+                                      "Increase {{value1}} by one",
+                                      { value1: foodName(row.food) },
+                                    )}
+                                    title={t("Add one piece")}
                                     disabled={quantity >= 20}
                                     className="inline-flex size-11 items-center justify-center rounded-full border border-border bg-white disabled:opacity-50"
-                                    onClick={() => update(row.id, { quantityText: String(adjustPieceCount(quantity, 1)) })}
+                                    onClick={() =>
+                                      update(row.id, {
+                                        quantityText: String(
+                                          adjustPieceCount(quantity, 1),
+                                        ),
+                                      })
+                                    }
                                   >
                                     <Plus size={18} />
                                   </button>
                                 </>
                               )}
                               <input
-                                aria-label={`Portion of ${row.food.nameEn}`}
+                                aria-label={t("Portion of {{value1}}", {
+                                  value1: foodName(row.food),
+                                })}
                                 className="min-h-11 w-24 rounded-xl border border-border bg-white px-3 text-center"
                                 type="number"
                                 min="0.25"
@@ -703,7 +798,9 @@ export function PhotoLogPage() {
                                 }
                               />
                               <select
-                                aria-label={`Unit for ${row.food.nameEn}`}
+                                aria-label={t("Unit for {{value1}}", {
+                                  value1: foodName(row.food),
+                                })}
                                 className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-white px-2"
                                 value={row.unitName}
                                 onChange={(event) =>
@@ -721,31 +818,40 @@ export function PhotoLogPage() {
                             </div>
                             {!row.unitMatched && (
                               <p className="mt-1 text-sm text-amber-800">
-                                Check the portion unit.
+                                {t("Check the portion unit.")}
                               </p>
                             )}
                           </>
                         ) : (
                           <>
-                            <h2 className="font-bold">Pick the right food</h2>
+                            <h2 className="font-bold">
+                              {t("Pick the right food")}
+                            </h2>
                             <p className="text-sm text-muted">
-                              Seen: {row.seenName} → Pick the right food.
+                              {t("Seen: ")}
+                              {row.seenName} {t(" → Pick the right food.")}
                             </p>
                             <div className="flex flex-wrap gap-x-3 text-xs text-muted">
                               <span>
-                                AI is sure it saw this:{" "}
+                                {t("AI is sure it saw this:")}{" "}
                                 {Math.round(row.confidence * 100)}%
                               </span>
                               <span>
-                                Match quality:{" "}
+                                {t("Match quality:")}{" "}
                                 {row.matchQuality === null
-                                  ? "no close match"
-                                  : `${Math.round(row.matchQuality * 100)}% (too low)`}
+                                  ? t("no close match")
+                                  : t("{{value1}}% (too low)", {
+                                      value1: Math.round(
+                                        row.matchQuality * 100,
+                                      ),
+                                    })}
                               </span>
                             </div>
                             <div className="mt-2 flex gap-2">
                               <input
-                                aria-label={`Search for ${row.query}`}
+                                aria-label={t("Search for {{value1}}", {
+                                  value1: row.query,
+                                })}
                                 className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-white px-3"
                                 value={row.searchText}
                                 onChange={(event) =>
@@ -771,7 +877,7 @@ export function PhotoLogPage() {
                             {row.alternatives.length > 0 && (
                               <div className="mt-2">
                                 <p className="text-xs font-semibold text-muted">
-                                  Closest foods
+                                  {t("Closest foods")}
                                 </p>
                                 {row.alternatives.map((food) => (
                                   <button
@@ -782,7 +888,7 @@ export function PhotoLogPage() {
                                       void selectFood(row.id, food)
                                     }
                                   >
-                                    <span>{food.nameEn}</span>
+                                    <span>{foodName(food)}</span>
                                     <span className="text-xs text-muted">
                                       {food.nameHi ??
                                         food.nameMr ??
@@ -799,7 +905,7 @@ export function PhotoLogPage() {
                                 className="mt-2 flex min-h-11 w-full items-center justify-between border-b border-border py-2 text-left"
                                 onClick={() => void selectFood(row.id, food)}
                               >
-                                <span>{food.nameEn}</span>
+                                <span>{foodName(food)}</span>
                                 <span className="text-xs text-muted">
                                   {food.nameHi ??
                                     food.nameMr ??
@@ -815,39 +921,46 @@ export function PhotoLogPage() {
                 );
               })}
               {removedRow && (
-                <p role="status" className="flex items-center justify-between gap-2 text-sm">
-                  Removed {removedRow.row.food?.nameEn ?? removedRow.row.seenName}.
+                <p
+                  role="status"
+                  className="flex items-center justify-between gap-2 text-sm"
+                >
+                  {t("Removed ")}
+                  {foodName(removedRow.row.food) ?? removedRow.row.seenName}.
                   <Button variant="outline" onClick={undoRemove}>
-                    <Undo2 size={16} /> Undo
+                    <Undo2 size={16} /> {t(" Undo")}
                   </Button>
                 </p>
               )}
               {(oversizedPlates.length > 0 || totalNeedsReview) && (
                 <Card role="status">
-                  <h2 className="font-bold">Does this look right?</h2>
+                  <h2 className="font-bold">{t("Does this look right?")}</h2>
                   {oversizedPlates.map((row) => (
                     <div
                       key={row.id}
                       className="mt-2 flex items-center justify-between gap-2"
                     >
                       <p className="text-sm">
-                        {row.seenName}: more than 2 plates.
+                        {row.seenName}
+                        {t(": more than 2 plates.")}
                       </p>
                       <Button
                         variant="outline"
                         onClick={() => update(row.id, { quantityText: "2" })}
                       >
-                        Set to 2 plates
+                        {t("Set to 2 plates")}
                       </Button>
                     </div>
                   ))}
                   {totalNeedsReview && (
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <p className="text-sm">
-                        This meal is over about 1,200 kcal. Check the portions.
+                        {t(
+                          "This meal is over about 1,200 kcal. Check the portions.",
+                        )}
                       </p>
                       <Button variant="outline" onClick={reducePortions}>
-                        Reduce portions 25%
+                        {t("Reduce portions 25%")}
                       </Button>
                     </div>
                   )}
@@ -857,11 +970,14 @@ export function PhotoLogPage() {
                 <section className="rounded-2xl bg-mango-wash p-4">
                   <div className="flex items-center gap-2">
                     <Sparkles size={20} />
-                    <h2 className="text-lg font-bold">How much oil or ghee?</h2>
+                    <h2 className="text-lg font-bold">
+                      {t("How much oil or ghee?")}
+                    </h2>
                   </div>
                   <p className="my-2 text-sm text-muted">
-                    Cooking oil is hard to see in a photo, and changes the
-                    total.
+                    {t(
+                      "Cooking oil is hard to see in a photo, and changes the total.",
+                    )}
                   </p>
                   <div className="grid grid-cols-3 gap-2">
                     {OIL_OPTIONS.map((option) => (
@@ -872,7 +988,7 @@ export function PhotoLogPage() {
                         onClick={() => setOilGrams(option.grams)}
                         className={`min-h-12 rounded-xl border-2 px-1 text-sm font-bold ${oilGrams === option.grams ? "border-ink bg-ink text-cream" : "border-border bg-white"}`}
                       >
-                        {option.label}
+                        {t(option.label)}
                         <span className="block text-xs font-normal">
                           {option.detail}
                         </span>
@@ -884,12 +1000,12 @@ export function PhotoLogPage() {
               <section className="rounded-[26px] bg-ink p-4 text-cream">
                 <div className="flex items-baseline justify-between gap-2">
                   <h2 className="font-heading text-xl font-bold">
-                    This meal gives you
+                    {t("This meal gives you")}
                   </h2>
                   <span className="text-sm text-mango-wash">
                     {hasCookedItems
-                      ? `incl. ${oilGrams} g oil`
-                      : "database nutrition"}
+                      ? t("incl. {{value1}} g oil", { value1: oilGrams })
+                      : t("database nutrition")}
                   </span>
                 </div>
                 <p
@@ -898,12 +1014,12 @@ export function PhotoLogPage() {
                 >
                   {Math.round(totals.energyKcal)}{" "}
                   <span className="text-base font-semibold text-mango-wash">
-                    kcal ·{" "}
+                    {t("kcal ·")}{" "}
                     {percentOfTarget(
                       totals.energyKcal,
                       scanMeta?.targets?.caloriesKcal,
                     ) ?? "—"}
-                    % of today
+                    {t("% of today")}
                   </span>
                 </p>
                 <div className="grid grid-cols-3 gap-2">
@@ -917,17 +1033,19 @@ export function PhotoLogPage() {
                     <div key={label} className="rounded-2xl bg-white/10 p-3">
                       <p className="text-xs text-mango-wash">{label}</p>
                       <p className="font-heading text-xl font-bold">
-                        {Math.round(value * 10) / 10} g
+                        {Math.round(value * 10) / 10} {t(" g")}
                       </p>
                       <p className="text-xs text-mango-wash">
-                        {percentOfTarget(value, target) ?? "—"}% of today
+                        {percentOfTarget(value, target) ?? "—"}
+                        {t("% of today")}
                       </p>
                     </div>
                   ))}
                 </div>
                 {totals.fiberG !== null && (
                   <p className="mt-3 text-sm text-mango-wash">
-                    Fibre {Math.round(totals.fiberG * 10) / 10} g
+                    {t("Fibre ")}
+                    {Math.round(totals.fiberG * 10) / 10} {t(" g")}
                   </p>
                 )}
               </section>
@@ -938,7 +1056,7 @@ export function PhotoLogPage() {
                       size={18}
                       className="mt-1 shrink-0 text-mango-deep"
                     />
-                    <p>{scanMeta.tip}</p>
+                    <p>{t(scanMeta.tip)}</p>
                   </div>
                 </Card>
               )}
@@ -950,13 +1068,16 @@ export function PhotoLogPage() {
                 <span className="flex items-center justify-center gap-2">
                   <Check size={19} />
                   {busy
-                    ? "Logging…"
-                    : `Log ${mealType.toLowerCase()} · ${Math.round(totals.energyKcal)} kcal`}
+                    ? t("Logging…")
+                    : t("Log {{value1}} · {{value2}} kcal", {
+                        value1: t(mealType),
+                        value2: Math.round(totals.energyKcal),
+                      })}
                 </span>
               </Button>
               {error && (
                 <p role="alert" className="text-red-700">
-                  {error}
+                  {errorMessage(error)}
                 </p>
               )}
             </>

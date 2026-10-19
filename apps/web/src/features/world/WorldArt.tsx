@@ -1,3 +1,4 @@
+import { t } from "../../i18n/index.ts";
 import type { ShopItem, GameFood } from "@poshan/shared";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { useAuthStore } from "../../lib/api.ts";
@@ -71,10 +72,13 @@ export function BuddyRoom({ items }: { items: ShopItem[] }) {
       viewBox="0 0 350 270"
       className="w-full"
       role="img"
-      aria-label={`${buddy?.buddyName}'s room${items
-        .filter((item) => item.equipped)
-        .map((item) => `, ${item.name}`)
-        .join("")}`}
+      aria-label={t("{{value1}}'s room{{value2}}", {
+        value1: buddy?.buddyName,
+        value2: items
+          .filter((item) => item.equipped)
+          .map((item) => `, ${item.name}`)
+          .join(""),
+      })}
     >
       <rect width="350" height="190" fill={wall?.color ?? "#FCE3C4"} />
       <rect y="190" width="350" height="80" fill={floor?.color ?? "#E9C9A0"} />
@@ -150,7 +154,7 @@ export function FoodArt({ food }: { food: Pick<GameFood, "name"> }) {
       height="96"
       viewBox="0 0 120 96"
       role="img"
-      aria-label={`${food.name} illustration`}
+      aria-label={t("{{value1}} illustration", { value1: food.name })}
     >
       <ellipse cx="60" cy="84" rx="46" ry="8" fill="#EDE6DA" />
       {samosa ? (

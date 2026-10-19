@@ -1,7 +1,10 @@
-import { useToastStore } from '../lib/toast.ts';
-import { CheckCircle2 } from 'lucide-react';
+import { t } from "../i18n/index.ts";
+import { useLocale } from "../i18n/index.ts";
+import { useToastStore } from "../lib/toast.ts";
+import { CheckCircle2 } from "lucide-react";
 
 export function Toaster() {
+  useLocale();
   const toast = useToastStore((s) => s.toast);
   const dismiss = useToastStore((s) => s.dismiss);
   if (!toast) return null;
@@ -15,7 +18,7 @@ export function Toaster() {
         <span className="text-lg" aria-hidden>
           <CheckCircle2 size={22} />
         </span>
-        <span className="text-sm font-medium">{toast.message}</span>
+        <span className="text-sm font-medium">{t(toast.message)}</span>
         {toast.actionLabel && toast.onAction ? (
           <button
             type="button"
@@ -25,7 +28,7 @@ export function Toaster() {
             }}
             className="min-h-9 rounded-xl bg-amber-500 px-3 text-sm font-semibold text-stone-900"
           >
-            {toast.actionLabel}
+            {t(toast.actionLabel)}
           </button>
         ) : null}
       </div>

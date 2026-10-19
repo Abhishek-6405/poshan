@@ -49,93 +49,134 @@ export const ParivaarCheerKindSchema = z.enum([
 ]);
 export type ParivaarCheerKind = z.infer<typeof ParivaarCheerKindSchema>;
 
-export const CreateParivaarSchema = z.object({
-  name: z.string().trim().min(1).max(40),
-}).strict();
-export const JoinParivaarSchema = z.object({
-  code: z.string().trim().regex(/^[A-Z0-9-]{6,20}$/i),
-}).strict();
-export const SendParivaarCheerSchema = z.object({
-  toUserId: z.string().uuid(),
-  kind: ParivaarCheerKindSchema,
-}).strict();
-export const VoteParivaarQuestSchema = z.object({
-  questCode: z.string().min(1).max(60),
-}).strict();
+export const CreateParivaarSchema = z
+  .object({
+    name: z.string().trim().min(1).max(40),
+  })
+  .strict();
+export const JoinParivaarSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .regex(/^[A-Z0-9-]{6,20}$/i),
+  })
+  .strict();
+export const SendParivaarCheerSchema = z
+  .object({
+    toUserId: z.string().uuid(),
+    kind: ParivaarCheerKindSchema,
+  })
+  .strict();
+export const VoteParivaarQuestSchema = z
+  .object({
+    questCode: z.string().min(1).max(60),
+  })
+  .strict();
 
-export const ParivaarMemberSchema = z.object({
-  userId: z.string().uuid(),
-  displayName: z.string(),
-  buddyName: z.string(),
-  buddyType: z.string(),
-  currentStreak: z.number().int().nonnegative(),
-  checkInDays: z.number().int().min(0).max(7),
-  checkInTicks: z.array(z.boolean()).length(7),
-  questTicks: z.array(z.boolean()).length(7),
-}).strict();
+export const ParivaarMemberSchema = z
+  .object({
+    userId: z.string().uuid(),
+    displayName: z.string(),
+    buddyName: z.string(),
+    buddyType: z.string(),
+    currentStreak: z.number().int().nonnegative(),
+    checkInDays: z.number().int().min(0).max(7),
+    checkInTicks: z.array(z.boolean()).length(7),
+    questTicks: z.array(z.boolean()).length(7),
+  })
+  .strict();
 export type ParivaarMember = z.infer<typeof ParivaarMemberSchema>;
 
-export const ParivaarQuestVoteSchema = z.object({
-  code: z.string(),
-  title: z.string(),
-  votes: z.number().int().nonnegative(),
-}).strict();
-
-export const ParivaarGroupSchema = z.object({
-  id: z.string().uuid(),
-  name: z.string(),
-  inviteCode: z.string(),
-  ownerId: z.string().uuid(),
-  isOwner: z.boolean(),
-  members: z.array(ParivaarMemberSchema).max(MAX_PARIVAAR_MEMBERS),
-  quest: z.object({
+export const ParivaarQuestVoteSchema = z
+  .object({
     code: z.string(),
     title: z.string(),
-    targetDays: z.number().int().positive(),
-    completed: z.boolean(),
-    rewardCoins: z.number().int().nonnegative(),
-    rewardXp: z.number().int().nonnegative(),
-  }).strict(),
-  nextQuests: z.array(ParivaarQuestVoteSchema),
-  myNextQuestVote: z.string().nullable(),
-  recentCheers: z.array(z.object({
-    fromName: z.string(),
-    toName: z.string(),
-    kind: ParivaarCheerKindSchema,
-    createdAt: z.string(),
-  }).strict()),
-}).strict();
+    votes: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export const ParivaarGroupSchema = z
+  .object({
+    id: z.string().uuid(),
+    name: z.string(),
+    inviteCode: z.string(),
+    ownerId: z.string().uuid(),
+    isOwner: z.boolean(),
+    members: z.array(ParivaarMemberSchema).max(MAX_PARIVAAR_MEMBERS),
+    quest: z
+      .object({
+        code: z.string(),
+        title: z.string(),
+        targetDays: z.number().int().positive(),
+        completed: z.boolean(),
+        rewardCoins: z.number().int().nonnegative(),
+        rewardXp: z.number().int().nonnegative(),
+      })
+      .strict(),
+    nextQuests: z.array(ParivaarQuestVoteSchema),
+    myNextQuestVote: z.string().nullable(),
+    recentCheers: z.array(
+      z
+        .object({
+          fromName: z.string(),
+          toName: z.string(),
+          kind: ParivaarCheerKindSchema,
+          createdAt: z.string(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
 export type ParivaarGroup = z.infer<typeof ParivaarGroupSchema>;
-export const ParivaarListSchema = z.object({
-  groups: z.array(ParivaarGroupSchema).max(MAX_PARIVAARS_PER_USER),
-}).strict();
+export const ParivaarListSchema = z
+  .object({
+    groups: z.array(ParivaarGroupSchema).max(MAX_PARIVAARS_PER_USER),
+  })
+  .strict();
 export type ParivaarList = z.infer<typeof ParivaarListSchema>;
 
-export const FamilyHighScoreSchema = z.object({
-  groupName: z.string(),
-  memberName: z.string(),
-  gameName: z.string(),
-  score: z.number().int().nonnegative(),
-}).strict();
-export const FamilyHighScoresSchema = z.object({
-  scores: z.array(FamilyHighScoreSchema).max(24),
-}).strict();
+export const FamilyHighScoreSchema = z
+  .object({
+    groupName: z.string(),
+    memberName: z.string(),
+    gameName: z.string(),
+    score: z.number().int().nonnegative(),
+  })
+  .strict();
+export const FamilyHighScoresSchema = z
+  .object({
+    scores: z.array(FamilyHighScoreSchema).max(24),
+  })
+  .strict();
 export type FamilyHighScores = z.infer<typeof FamilyHighScoresSchema>;
 
 export const FoodStoryPeriodSchema = z.enum(["week", "month"]);
 export type FoodStoryPeriod = z.infer<typeof FoodStoryPeriodSchema>;
-export const StoryHistorySchema = z.array(z.object({ period: FoodStoryPeriodSchema, start: z.string(), label: z.string() }));
-export const FoodStorySchema = z.object({
-  period: FoodStoryPeriodSchema,
-  periodLabel: z.string(),
-  differentFoods: z.number().int().nonnegative(),
-  topProteinFood: z.string().nullable(),
-  favouriteMeal: z.string().nullable(),
-  longestStreakDays: z.number().int().nonnegative(),
-  khelWins: z.number().int().nonnegative(),
-  buddyName: z.string(),
-  buddyStageName: z.string(),
-}).strict();
+export const StoryHistorySchema = z.array(
+  z.object({
+    period: FoodStoryPeriodSchema,
+    start: z.string(),
+    label: z.string(),
+  }),
+);
+export const FoodStorySchema = z
+  .object({
+    period: FoodStoryPeriodSchema,
+    periodLabel: z.string(),
+    differentFoods: z.number().int().nonnegative(),
+    topProteinFood: z.string().nullable(),
+    topProteinFoodHi: z.string().nullable().optional(),
+    topProteinFoodMr: z.string().nullable().optional(),
+    favouriteMeal: z.string().nullable(),
+    favouriteMealHi: z.string().nullable().optional(),
+    favouriteMealMr: z.string().nullable().optional(),
+    longestStreakDays: z.number().int().nonnegative(),
+    khelWins: z.number().int().nonnegative(),
+    buddyName: z.string(),
+    buddyStageName: z.string(),
+  })
+  .strict();
 export type FoodStory = z.infer<typeof FoodStorySchema>;
 
 export function canCreateParivaar(memberGroupCount: number): boolean {
@@ -158,8 +199,9 @@ export function isTeamQuestComplete(
   memberTicks: boolean[][],
   targetDays: number,
 ): boolean {
-  return memberTicks.length > 0 && memberTicks.every(
-    (ticks) => ticks.filter(Boolean).length >= targetDays,
+  return (
+    memberTicks.length > 0 &&
+    memberTicks.every((ticks) => ticks.filter(Boolean).length >= targetDays)
   );
 }
 
@@ -174,11 +216,18 @@ export function calculateFoodStory(input: {
   buddyName: string;
   buddyStageName: string;
 }): FoodStory {
-  const foodsByName = new Map<string, { name: string; count: number; protein: number }>();
+  const foodsByName = new Map<
+    string,
+    { name: string; count: number; protein: number }
+  >();
   for (const food of input.foods) {
     const key = food.name.trim().toLocaleLowerCase();
     if (!key) continue;
-    const current = foodsByName.get(key) ?? { name: food.name, count: 0, protein: 0 };
+    const current = foodsByName.get(key) ?? {
+      name: food.name,
+      count: 0,
+      protein: 0,
+    };
     current.count += 1;
     current.protein += food.proteinG;
     foodsByName.set(key, current);

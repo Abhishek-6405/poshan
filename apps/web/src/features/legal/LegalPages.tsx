@@ -1,5 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { Link } from "react-router-dom";
+import { t, useLocale } from "../../i18n/index.ts";
 
 function LegalLayout({
   title,
@@ -8,8 +9,12 @@ function LegalLayout({
   title: string;
   children: React.ReactNode;
 }) {
+  useLocale();
   return (
-    <main className="app-page">
+    <main className="app-page" lang="en">
+      <p lang={document.documentElement.lang} className="text-sm text-muted">
+        {t("The legal text on this page is in English.")}
+      </p>
       <Link
         to="/signup"
         className="inline-flex min-h-11 items-center gap-2 self-start text-sm font-semibold"

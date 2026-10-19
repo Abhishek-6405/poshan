@@ -1,14 +1,31 @@
-import type { MacroAmounts, NutritionSnapshot } from '@poshan/shared';
+import { t, useLocale, locale } from "../i18n/index.ts";
+import type { MacroAmounts, NutritionSnapshot } from "@poshan/shared";
 
 const BARS = [
   {
-    key: 'proteinG',
-    label: 'Protein',
-    eaten: 'proteinG',
-    color: 'bg-emerald-500',
+    key: "proteinG",
+    get label() {
+      return t("Protein");
+    },
+    eaten: "proteinG",
+    color: "bg-emerald-500",
   },
-  { key: 'carbsG', label: 'Carbs', eaten: 'carbsG', color: 'bg-yellow-400' },
-  { key: 'fatG', label: 'Fat', eaten: 'fatG', color: 'bg-orange-400' },
+  {
+    key: "carbsG",
+    get label() {
+      return t("Carbs");
+    },
+    eaten: "carbsG",
+    color: "bg-yellow-400",
+  },
+  {
+    key: "fatG",
+    get label() {
+      return t("Fat");
+    },
+    eaten: "fatG",
+    color: "bg-orange-400",
+  },
 ] as const;
 
 /** Calories eaten vs target plus simple protein/carbs/fat bars. */
@@ -21,6 +38,7 @@ export function DayProgress({
   targets: MacroAmounts | null;
   remaining: MacroAmounts | null;
 }) {
+  useLocale();
   const kcalPct = targets
     ? Math.min(100, (totals.energyKcal / targets.caloriesKcal) * 100)
     : 0;
@@ -28,18 +46,19 @@ export function DayProgress({
     <div className="flex flex-col gap-3">
       <div className="flex items-end justify-between">
         <div>
-          <p className="text-sm text-stone-500">Eaten</p>
+          <p className="text-sm text-stone-500">{t("Eaten")}</p>
           <p className="text-3xl font-semibold text-stone-900">
-            {totals.energyKcal.toLocaleString('en-IN')} kcal
+            {totals.energyKcal.toLocaleString(locale())} {t(" kcal")}
           </p>
         </div>
         {remaining ? (
           <div className="text-right">
             <p className="text-sm text-stone-500">
-              {remaining.caloriesKcal >= 0 ? 'Remaining' : 'Over by'}
+              {remaining.caloriesKcal >= 0 ? t("Remaining") : t("Over by")}
             </p>
             <p className="text-2xl font-semibold text-amber-700">
-              {Math.abs(remaining.caloriesKcal).toLocaleString('en-IN')} kcal
+              {Math.abs(remaining.caloriesKcal).toLocaleString(locale())}{" "}
+              {t(" kcal")}
             </p>
           </div>
         ) : null}
@@ -63,10 +82,10 @@ export function DayProgress({
           return (
             <div key={bar.key}>
               <div className="flex justify-between text-xs text-stone-600">
-                <span className="font-medium">{bar.label}</span>
+                <span className="font-medium">{t(bar.label)}</span>
                 <span>
                   {Math.round(eaten)}
-                  {target ? `/${target}` : ''} g
+                  {target ? `/${target}` : ""} {t(" g")}
                 </span>
               </div>
               <div

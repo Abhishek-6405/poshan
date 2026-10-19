@@ -1,3 +1,6 @@
+import { errorMessage } from "../../i18n/index.ts";
+import { t, useLocale } from "../../i18n/index.ts";
+import { setLanguage } from "../../i18n/index.ts";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ChevronRight, Download, LogOut, Trash2 } from "lucide-react";
@@ -33,6 +36,7 @@ import {
 import { TargetGrid } from "../onboarding/OnboardingPage.tsx";
 
 export function ProfilePage() {
+  useLocale();
   const me = useAuthStore((s) => s.me);
   const navigate = useNavigate();
   const [dash, setDash] = useState<DashboardToday | null>(null);
@@ -40,7 +44,7 @@ export function ProfilePage() {
   const [picking, setPicking] = useState(false);
   const [buddy, setBuddy] = useState<BuddySettings>({
     buddyType: me?.companion?.buddyType ?? "MANGO",
-    buddyName: me?.companion?.buddyName ?? "Mango ji",
+    buddyName: me?.companion?.buddyName ?? t("Mango ji"),
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -62,7 +66,7 @@ export function ProfilePage() {
       setPicking(false);
       setDash(await api.getDashboard());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save buddy");
+      setError(err instanceof Error ? err.message : t("Could not save buddy"));
     } finally {
       setBusy(false);
     }
@@ -79,13 +83,17 @@ export function ProfilePage() {
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not download data");
+      setError(
+        err instanceof Error ? err.message : t("Could not download data"),
+      );
     }
   }
   async function deleteAccount() {
     if (
       !window.confirm(
-        "Delete your account and all your health data? This cannot be undone.",
+        t(
+          "Delete your account and all your health data? This cannot be undone.",
+        ),
       )
     )
       return;
@@ -94,7 +102,9 @@ export function ProfilePage() {
       useAuthStore.getState().clearSession();
       navigate("/signup", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete account");
+      setError(
+        err instanceof Error ? err.message : t("Could not delete account"),
+      );
     }
   }
   async function logout() {
@@ -114,16 +124,17 @@ export function ProfilePage() {
           className="text-left min-h-11"
           onClick={() => setPicking(false)}
         >
-          Back
+          {t("Back")}
         </button>
         <BuddyPicker value={buddy} onChange={setBuddy} />
         <Button
           disabled={busy || !buddy.buddyName.trim()}
           onClick={() => void saveBuddy()}
         >
-          Meet {buddy.buddyName}
+          {t("Meet ")}
+          {buddy.buddyName}
         </Button>
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{errorMessage(error)}</p>}
       </main>
     );
   return (
@@ -131,8 +142,12 @@ export function ProfilePage() {
       <section className="rounded-[28px] bg-mango-wash p-5 text-center">
         <Link
           to="/buddy"
-          aria-label={`Visit ${companion?.buddyName ?? "your buddy"}'s home`}
-          title={`Visit ${companion?.buddyName ?? "your buddy"}'s home`}
+          aria-label={t("Visit {{value1}}'s home", {
+            value1: companion?.buddyName ?? "your buddy",
+          })}
+          title={t("Visit {{value1}}'s home", {
+            value1: companion?.buddyName ?? "your buddy",
+          })}
           className="relative mx-auto flex size-28 cursor-pointer items-center justify-center rounded-full bg-white"
         >
           <BuddyAvatar
@@ -141,90 +156,93 @@ export function ProfilePage() {
             size={84}
           />
           <span className="absolute -right-1 bottom-1 rounded-full bg-ink px-2 text-sm font-bold text-mango-wash">
-            Lv {companion?.stage ?? 1}
+            {t("Lv ")}
+            {companion?.stage ?? 1}
           </span>
         </Link>
         <h1 className="mt-2 text-[26px] font-extrabold">
           {me.user.displayName}
         </h1>
         <p className="text-muted">
-          Buddy: {companion?.buddyName} · Stage {companion?.stage ?? 1}
+          {t("Buddy: ")}
+          {companion?.buddyName} {t(" · Stage ")}
+          {companion?.stage ?? 1}
         </p>
         <div className="mt-3 grid grid-cols-3 gap-2">
           {[
-            { label: "days logged", value: stats.daysLogged },
-            { label: "day streak", value: dash?.streak.current ?? 0 },
+            { label: t("days logged"), value: stats.daysLogged },
+            { label: t("day streak"), value: dash?.streak.current ?? 0 },
             { label: "badges", value: stats.badges },
           ].map((stat) => (
-            <div key={stat.label} className="rounded-2xl bg-white p-2">
+            <div key={t(stat.label)} className="rounded-2xl bg-white p-2">
               <strong className="block font-heading text-xl">
                 {stat.value}
               </strong>
-              <span className="text-sm text-muted">{stat.label}</span>
+              <span className="text-sm text-muted">{t(stat.label)}</span>
             </div>
           ))}
         </div>
       </section>
       <GoalCard me={me} />
-      <Card title="About me">
+      <Card title={t("About me")}>
         <dl>
           {[
             {
-              label: "Age",
+              label: t("Age"),
               value: me.profile?.dateOfBirth
                 ? ageFromDateOfBirth(me.profile.dateOfBirth)
                 : "—",
             },
-            { label: "Height", value: `${me.profile?.heightCm ?? "—"} cm` },
+            { label: t("Height"), value: `${me.profile?.heightCm ?? "—"} cm` },
             {
-              label: "Diet",
+              label: t("Diet"),
               value: labelFor(DIET_OPTIONS, me.profile?.dietType),
             },
             {
-              label: "Activity",
+              label: t("Activity"),
               value: labelFor(ACTIVITY_OPTIONS, me.profile?.activityLevel),
             },
             {
-              label: "My usual katori size",
-              value: `${me.profile?.katoriSize.toLowerCase() ?? "medium"}, ${KATORI_GRAMS[me.profile?.katoriSize ?? "MEDIUM"]} g`,
+              label: t("My usual katori size"),
+              value: `${t(me.profile?.katoriSize.toLowerCase() ?? "medium")}, ${KATORI_GRAMS[me.profile?.katoriSize ?? "MEDIUM"]} g`,
             },
           ].map((row) => (
-            <div key={row.label} className="settings-row">
-              <dt className="text-muted">{row.label}</dt>
+            <div key={t(row.label)} className="settings-row">
+              <dt className="text-muted">{t(row.label)}</dt>
               <dd className="font-bold text-right">{row.value}</dd>
             </div>
           ))}
         </dl>
         <details>
           <summary className="min-h-11 cursor-pointer py-2 font-semibold text-mango-deep">
-            Edit my details
+            {t("Edit my details")}
           </summary>
           <ProfileForm me={me} />
         </details>
       </Card>
       <SettingsCard me={me} />
-      <Card title="Privacy">
+      <Card title={t("Privacy")}>
         <Link to="/privacy" className="settings-row">
-          <span>Privacy Policy</span>
+          <span>{t("Privacy Policy")}</span>
           <ChevronRight size={18} />
         </Link>
         <Link to="/terms" className="settings-row">
-          <span>Terms</span>
+          <span>{t("Terms")}</span>
           <ChevronRight size={18} />
         </Link>
         <button className="settings-row" onClick={() => void download()}>
-          <span>Download my data</span>
+          <span>{t("Download my data")}</span>
           <Download size={18} />
         </button>
         <button
           className="settings-row text-red-800"
           onClick={() => void deleteAccount()}
         >
-          <span>Delete account</span>
+          <span>{t("Delete account")}</span>
           <Trash2 size={18} />
         </button>
       </Card>
-      <Card title="Settings">
+      <Card title={t("Settings")}>
         <button
           className="settings-row"
           onClick={() => {
@@ -235,51 +253,56 @@ export function ProfilePage() {
             setPicking(true);
           }}
         >
-          <span>Change my buddy</span>
+          <span>{t("Change my buddy")}</span>
           <span className="flex items-center gap-1 text-muted">
             {companion?.buddyName}
             <ChevronRight size={18} />
           </span>
         </button>
         <Link to="/meal-plan" className="settings-row">
-          Weekly meal plan <ChevronRight size={18} />
+          {t("Weekly meal plan ")}
+          <ChevronRight size={18} />
         </Link>
         <Link to="/insights" className="settings-row">
-          Vitamins, steps and water <ChevronRight size={18} />
+          {t("Vitamins, steps and water ")}
+          <ChevronRight size={18} />
         </Link>
         <Link to="/festival" className="settings-row">
-          Festival and fasting modes <ChevronRight size={18} />
+          {t("Festival and fasting modes ")}
+          <ChevronRight size={18} />
         </Link>
         <Link to="/stories" className="settings-row">
-          My stories <ChevronRight size={18} />
+          {t("My stories ")}
+          <ChevronRight size={18} />
         </Link>
         <Link to="/about-food-data" className="settings-row">
-          About our food data <ChevronRight size={18} />
+          {t("About our food data ")}
+          <ChevronRight size={18} />
         </Link>
         <div className="settings-row">
-          <span>Connected apps: coming in the mobile app</span>
+          <span>{t("Connected apps: coming in the mobile app")}</span>
         </div>
         {["Reminders", "Parivaar and privacy"].map((label) => (
           <div className="settings-row" key={label}>
             <span>{label}</span>
             <span className="rounded-full bg-stone-100 px-2 text-sm text-muted">
-              Soon
+              {t("Soon")}
             </span>
           </div>
         ))}
       </Card>
       <p className="rounded-[20px] bg-stone-100 p-4 text-sm text-muted">
-        {MEDICAL_DISCLAIMER}
+        {t(MEDICAL_DISCLAIMER)}
       </p>
       {error && (
         <p role="alert" className="text-red-700">
-          {error}
+          {errorMessage(error)}
         </p>
       )}
       <Button variant="outline" onClick={() => void logout()}>
         <span className="flex items-center justify-center gap-2">
           <LogOut size={18} />
-          Log out
+          {t("Log out")}
         </span>
       </Button>
     </main>
@@ -287,24 +310,30 @@ export function ProfilePage() {
 }
 
 function SettingsCard({ me }: { me: MeResponse }) {
+  useLocale();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function save(body: { language?: Language }) {
+    const previousLanguage = me.settings.language;
+    if (body.language) setLanguage(body.language);
     setSaving(true);
     setError(null);
     try {
       await api.updateSettings(body);
       await loadMe();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save settings");
+      setLanguage(previousLanguage);
+      setError(
+        err instanceof Error ? err.message : t("Could not save settings"),
+      );
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Card title="Language">
+    <Card title={t("Language")}>
       <div className="grid grid-cols-3 gap-2">
         {LANGUAGE_OPTIONS.map((option) => (
           <Chip
@@ -317,16 +346,17 @@ function SettingsCard({ me }: { me: MeResponse }) {
               ? "हिन्दी"
               : option.value === "MR"
                 ? "मराठी"
-                : "English"}
+                : t("English")}
           </Chip>
         ))}
       </div>
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {error ? <ErrorText>{errorMessage(error)}</ErrorText> : null}
     </Card>
   );
 }
 
 function GoalCard({ me }: { me: MeResponse }) {
+  useLocale();
   const [goalType, setGoalType] = useState<GoalType>(
     me.activeGoal?.type ?? "MAINTENANCE",
   );
@@ -350,7 +380,7 @@ function GoalCard({ me }: { me: MeResponse }) {
       setMessage(result.plan.explanation);
       await loadMe();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update goal");
+      setError(err instanceof Error ? err.message : t("Could not update goal"));
     } finally {
       setSaving(false);
     }
@@ -358,13 +388,13 @@ function GoalCard({ me }: { me: MeResponse }) {
 
   const target = me.currentTarget;
   return (
-    <Card title="My goal">
+    <Card title={t("My goal")}>
       <p className="text-stone-700">
-        Current goal:{" "}
+        {t("Current goal:")}{" "}
         <strong>
           {me.activeGoal
             ? labelFor(GOAL_OPTIONS, me.activeGoal.type)
-            : "Not set"}
+            : t("Not set")}
         </strong>
       </p>
       {target ? (
@@ -377,21 +407,21 @@ function GoalCard({ me }: { me: MeResponse }) {
         />
       ) : null}
       <p className="text-sm text-muted">
-        Updated every Monday from your logs and trend weight.
+        {t("Updated every Monday from your logs and trend weight.")}
       </p>
       <details>
         <summary className="min-h-11 cursor-pointer py-2 font-semibold text-mango-deep">
-          Change goal
+          {t("Change goal")}
         </summary>
         <SelectField<GoalType>
-          label="New goal"
+          label={t("New goal")}
           value={goalType}
           options={options}
           onChange={setGoalType}
         />
         {age !== null && age < 18 ? (
           <p className="text-sm text-stone-500">
-            Fat loss goals are available from age 18.
+            {t("Fat loss goals are available from age 18.")}
           </p>
         ) : null}
         <button
@@ -400,16 +430,19 @@ function GoalCard({ me }: { me: MeResponse }) {
           disabled={saving || goalType === me.activeGoal?.type}
           className="min-h-12 rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
         >
-          {saving ? "Updating…" : "Update goal"}
+          {saving ? t("Updating…") : t("Update goal")}
         </button>
-        {message ? <p className="text-sm text-emerald-800">{message}</p> : null}
-        {error ? <ErrorText>{error}</ErrorText> : null}
+        {message ? (
+          <p className="text-sm text-emerald-800">{t(message)}</p>
+        ) : null}
+        {error ? <ErrorText>{errorMessage(error)}</ErrorText> : null}
       </details>
     </Card>
   );
 }
 
 function ProfileForm({ me }: { me: MeResponse }) {
+  useLocale();
   const p = me.profile;
   const [displayName, setDisplayName] = useState(p?.displayName ?? "");
   const [dateOfBirth, setDateOfBirth] = useState(p?.dateOfBirth ?? "");
@@ -439,7 +472,9 @@ function ProfileForm({ me }: { me: MeResponse }) {
       katoriSize,
     });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Please check your details");
+      setError(
+        parsed.error.issues[0]?.message ?? t("Please check your details"),
+      );
       return;
     }
     setSaving(true);
@@ -447,9 +482,11 @@ function ProfileForm({ me }: { me: MeResponse }) {
     try {
       await api.updateProfile(parsed.data);
       await loadMe();
-      setStatus("Saved");
+      setStatus(t("Saved"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save profile");
+      setError(
+        err instanceof Error ? err.message : t("Could not save profile"),
+      );
     } finally {
       setSaving(false);
     }
@@ -459,71 +496,75 @@ function ProfileForm({ me }: { me: MeResponse }) {
     <div>
       <form className="flex flex-col gap-3" onSubmit={onSubmit}>
         <InputField
-          label="Name"
+          label={t("Name")}
           value={displayName}
           onChange={setDisplayName}
         />
         <InputField
-          label="Date of birth"
+          label={t("Date of birth")}
           type="date"
           value={dateOfBirth}
           onChange={setDateOfBirth}
         />
         <SelectField<Sex>
-          label="Sex"
+          label={t("Sex")}
           value={sex}
           options={SEX_OPTIONS}
           onChange={setSex}
           placeholder
         />
         <InputField
-          label="Height (cm)"
+          label={t("Height (cm)")}
           type="number"
           value={heightCm}
           onChange={setHeightCm}
         />
         <SelectField<ActivityLevel>
-          label="Activity level"
+          label={t("Activity level")}
           value={activityLevel}
           options={ACTIVITY_OPTIONS}
           onChange={setActivityLevel}
           placeholder
         />
         <SelectField<DietType>
-          label="Diet"
+          label={t("Diet")}
           value={dietType}
           options={DIET_OPTIONS}
           onChange={setDietType}
           placeholder
         />
         <SelectField<KatoriSize>
-          label="My usual katori size"
+          label={t("My usual katori size")}
           value={katoriSize}
           options={KatoriSizeSchema.options.map((size) => ({
             value: size,
-            label: `${size[0]}${size.slice(1).toLowerCase()} (${KATORI_GRAMS[size]} g)`,
+            label: `${t(size.toLowerCase())} (${KATORI_GRAMS[size]} g)`,
           }))}
           onChange={setKatoriSize}
         />
         <p className="text-xs text-stone-500">
-          Changing these does not change this week&apos;s targets. Update your
-          goal to recalculate.
+          {t(
+            "Changing these does not change this week&apos;s targets. Update your goal to recalculate.",
+          )}
         </p>
         <button
           type="submit"
           disabled={saving}
           className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800 transition hover:bg-stone-50 disabled:opacity-50"
         >
-          {saving ? "Saving…" : "Save details"}
+          {saving ? t("Saving…") : t("Save details")}
         </button>
-        {status ? <p className="text-sm text-emerald-800">{status}</p> : null}
-        {error ? <ErrorText>{error}</ErrorText> : null}
+        {status ? (
+          <p className="text-sm text-emerald-800">{t(status)}</p>
+        ) : null}
+        {error ? <ErrorText>{errorMessage(error)}</ErrorText> : null}
       </form>
     </div>
   );
 }
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
+  useLocale();
   return (
     <Panel className="flex flex-col gap-3">
       <h2 className="text-lg font-semibold text-stone-900">{title}</h2>
@@ -533,6 +574,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function ErrorText({ children }: { children: ReactNode }) {
+  useLocale();
   return (
     <p className="text-sm text-red-700" role="alert">
       {children}
@@ -551,6 +593,7 @@ function InputField({
   onChange: (value: string) => void;
   type?: string;
 }) {
+  useLocale();
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-sm font-medium text-stone-700">{label}</span>
@@ -580,6 +623,7 @@ function SelectField<T extends string>({
   disabled?: boolean;
   placeholder?: boolean;
 }) {
+  useLocale();
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-sm font-medium text-stone-700">{label}</span>
@@ -592,12 +636,12 @@ function SelectField<T extends string>({
       >
         {placeholder ? (
           <option value="" disabled>
-            Choose…
+            {t("Choose…")}
           </option>
         ) : null}
         {options.map((o) => (
           <option key={o.value} value={o.value} disabled={o.disabled}>
-            {o.label}
+            {t(o.label)}
           </option>
         ))}
       </select>

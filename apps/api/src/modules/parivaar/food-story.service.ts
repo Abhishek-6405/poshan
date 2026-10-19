@@ -117,7 +117,13 @@ export class FoodStoryService {
           },
         },
         select: {
-          items: { select: { nameSnapshot: true, proteinG: true } },
+          items: {
+            select: {
+              nameSnapshot: true,
+              proteinG: true,
+              food: { select: { nameHi: true, nameMr: true } },
+            },
+          },
         },
       }),
       this.prisma.streak.findFirst({
@@ -150,7 +156,7 @@ export class FoodStoryService {
     ]);
     const buddyName = companion?.buddyName ?? 'Mango ji';
     const stage = stageForXp((xp._sum.xp ?? 0) + (questXp._sum.xpEarned ?? 0));
-    return calculateFoodStory({
+    const story = calculateFoodStory({
       period,
       periodLabel: periodLabel(period, range.start, range.end),
       foods: meals.flatMap((meal) =>
@@ -164,5 +170,23 @@ export class FoodStoryService {
       buddyName,
       buddyStageName: stage.name.replace('Mango', buddyName),
     });
+    const names = new Map(
+      meals.flatMap((meal) =>
+        meal.items.map((item) => [item.nameSnapshot, item.food] as const),
+      ),
+    );
+    const topProtein = story.topProteinFood
+      ? names.get(story.topProteinFood)
+      : null;
+    const favourite = story.favouriteMeal
+      ? names.get(story.favouriteMeal)
+      : null;
+    return {
+      ...story,
+      topProteinFoodHi: topProtein?.nameHi ?? null,
+      topProteinFoodMr: topProtein?.nameMr ?? null,
+      favouriteMealHi: favourite?.nameHi ?? null,
+      favouriteMealMr: favourite?.nameMr ?? null,
+    };
   }
 }

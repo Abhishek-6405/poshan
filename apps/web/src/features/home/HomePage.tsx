@@ -1,3 +1,5 @@
+import { errorMessage } from "../../i18n/index.ts";
+import { t, useLocale, locale } from "../../i18n/index.ts";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -16,9 +18,10 @@ import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { Card, Button } from "../../components/ui.tsx";
 import { Thali } from "../../components/Thali.tsx";
 import { DailyQuestsCard } from "../world/WorldPages.tsx";
-const TrendPreview = lazy(() => import('./TrendPreview.tsx'));
+const TrendPreview = lazy(() => import("./TrendPreview.tsx"));
 
 export function HomePage() {
+  useLocale();
   const me = useAuthStore((state) => state.me);
   const clearSession = useAuthStore((state) => state.clearSession);
   const navigate = useNavigate();
@@ -41,7 +44,7 @@ export function HomePage() {
       .catch((err: unknown) => {
         if (active)
           setError(
-            err instanceof Error ? err.message : "Could not load your day",
+            err instanceof Error ? err.message : t("Could not load your day"),
           );
       });
     const clock = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -59,19 +62,19 @@ export function HomePage() {
     }
   }
   const buddy = dash?.companion ?? me?.companion;
-  const buddyName = buddy?.buddyName ?? "your buddy";
+  const buddyName = buddy?.buddyName ?? t("your buddy");
   const mood = dash?.companion.mood ?? "happy";
   const proteinPercent = dash?.day.targets?.proteinG
     ? dash.day.totals.proteinG / dash.day.targets.proteinG
     : 0;
   const message =
     mood === "sleepy"
-      ? "A fresh day, a fresh thali. Let’s make it a good one."
+      ? t("A fresh day, a fresh thali. Let’s make it a good one.")
       : mood === "proud"
-        ? "You’re building lovely habits. Consistency beats perfection."
+        ? t("You’re building lovely habits. Consistency beats perfection.")
         : proteinPercent >= 0.4 && proteinPercent < 0.6
-          ? "Dal-icious day! You are almost halfway to your protein goal."
-          : "Every meal is a little check-in. Lovely to see you here!";
+          ? t("Dal-icious day! You are almost halfway to your protein goal.")
+          : t("Every meal is a little check-in. Lovely to see you here!");
   const localToday = localDateOf(
     new Date(now),
     me?.profile?.timezone ?? "Asia/Kolkata",
@@ -82,7 +85,7 @@ export function HomePage() {
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm text-muted">
-            {new Date().toLocaleDateString("en-IN", {
+            {new Date().toLocaleDateString(locale(), {
               weekday: "long",
               day: "numeric",
               month: "long",
@@ -90,21 +93,22 @@ export function HomePage() {
             })}
           </p>
           <h1 className="text-[28px] font-extrabold">
-            Namaste, {me?.user.displayName?.split(" ")[0] ?? "friend"}
+            {t("Namaste, ")}
+            {me?.user.displayName?.split(" ")[0] ?? t("friend")}
           </h1>
         </div>
         <div className="flex items-center gap-2">
           <Link
             to="/profile"
             className="flex min-h-11 items-center gap-1 rounded-full bg-mango-wash px-3 text-sm font-bold"
-            aria-label="Your streak"
+            aria-label={t("Your streak")}
           >
             <Flame size={18} />
-            {dash?.streak.current ?? 0} days
+            {dash?.streak.current ?? 0} {t(" days")}
           </Link>
           <Link
             to="/profile"
-            aria-label="Profile"
+            aria-label={t("Profile")}
             className="flex size-11 items-center justify-center rounded-full bg-ink font-heading font-bold text-cream"
           >
             {me?.user.displayName?.[0] ?? "P"}
@@ -112,18 +116,26 @@ export function HomePage() {
         </div>
       </header>
       {localDate.getUTCDay() === 1 && (
-        <Link to="/story/week" className="rounded-[20px] bg-mango-wash px-4 py-3 font-heading text-lg font-bold">
-          Your week is ready <ArrowRight size={18} className="inline" />
+        <Link
+          to="/story/week"
+          className="rounded-[20px] bg-mango-wash px-4 py-3 font-heading text-lg font-bold"
+        >
+          {t("Your week is ready ")}
+          <ArrowRight size={18} className="inline" />
         </Link>
       )}
       {localDate.getUTCDate() === 1 && (
-        <Link to="/story/month" className="rounded-[20px] bg-mint-wash px-4 py-3 font-heading text-lg font-bold">
-          Your month is ready <ArrowRight size={18} className="inline" />
+        <Link
+          to="/story/month"
+          className="rounded-[20px] bg-mint-wash px-4 py-3 font-heading text-lg font-bold"
+        >
+          {t("Your month is ready ")}
+          <ArrowRight size={18} className="inline" />
         </Link>
       )}
       <Link
         to="/buddy"
-        aria-label={`Visit ${buddyName}'s home`}
+        aria-label={t("Visit {{value1}}'s home", { value1: buddyName })}
         className="card flex items-center gap-3 !p-3 text-left transition hover:-translate-y-px"
       >
         <BuddyAvatar
@@ -135,10 +147,12 @@ export function HomePage() {
         <div className="min-w-0 flex-1">
           <p className="font-semibold leading-snug">{message}</p>
           <p className="mt-1 text-sm text-muted">
-            {buddy?.buddyName} · Stage {buddy?.stage ?? 1}
+            {buddy?.buddyName} {t(" · Stage ")}
+            {buddy?.stage ?? 1}
           </p>
           <span className="mt-1 flex items-center gap-1 text-sm font-bold text-mango-deep">
-            Visit {buddyName}'s home <ArrowRight size={16} aria-hidden="true" />
+            {t("Visit {{value1}}'s home", { value1: buddyName })}
+            <ArrowRight size={16} aria-hidden="true" />
           </span>
         </div>
       </Link>
@@ -155,63 +169,71 @@ export function HomePage() {
             ),
           );
           const status = ready
-            ? "A postcard is waiting!"
-            : `${buddyName} is exploring ${homeWorld.adventure.place} · back in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+            ? t("A postcard is waiting!")
+            : t(
+                "{{value1}} is exploring {{value2}} · back in {{value3}}h {{value4}}m",
+                {
+                  value1: buddyName,
+                  value2: homeWorld.adventure.place,
+                  value3: Math.floor(minutes / 60),
+                  value4: minutes % 60,
+                },
+              );
           return (
             <Link
               to="/buddy"
-              aria-label={status}
+              aria-label={t(status)}
               className="rounded-[18px] bg-mint-wash px-4 py-3 text-sm font-semibold text-protein"
             >
-              {status}
+              {t(status)}
             </Link>
           );
         })()}
       {dash?.care && (
         <Card className="!bg-sky-50" role="note">
-          {dash.care.message}
+          {t(dash.care.message)}
         </Card>
       )}
       <Card>
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold">Today's thali</h2>
+          <h2 className="text-xl font-bold">{t("Today's thali")}</h2>
           <Link
             className="flex min-h-11 items-center text-mango-deep font-semibold"
             to="/today"
           >
-            Details
+            {t("Details")}
           </Link>
         </div>
         {dash ? (
           <Thali day={dash.day} />
         ) : (
-          <p role="status">{error || "Loading your thali…"}</p>
+          <p role="status">{error || t("Loading your thali…")}</p>
         )}
       </Card>
       <section>
-        <h2 className="mb-3 text-xl font-bold">Log a meal</h2>
+        <h2 className="mb-3 text-xl font-bold">{t("Log a meal")}</h2>
         <div className="grid grid-cols-4 gap-2">
           {[
             {
-              label: "Search",
+              label: t("Search"),
               Icon: Search,
               to: "/foods",
               wash: "bg-mango-wash",
             },
             {
-              label: "Scan",
+              label: t("Scan"),
               Icon: ScanBarcode,
               to: "/foods?tab=scan",
               wash: "bg-mint-wash",
             },
             {
-              label: "Type",
+              label: t("Type"),
               Icon: TextCursorInput,
               to: "/today#type",
               wash: "bg-pink-100",
             },
             {
-              label: "Photo",
+              label: t("Photo"),
               Icon: Camera,
               to: "/photo",
               wash: "bg-sky-100",
@@ -234,29 +256,47 @@ export function HomePage() {
       </section>
       <DailyQuestsCard
         world={homeWorld}
-        error={worldError}
+        error={errorMessage(worldError)}
         busy={worldBusy}
         run={runWorldAction}
       />
-      <div className="flex flex-wrap gap-4"><Link to="/meal-plan" className="min-h-11 py-2 font-bold text-mango-deep">Weekly meal plan</Link><Link to="/insights" className="min-h-11 py-2 font-bold text-protein">Vitamins, steps and water</Link></div>
+      <div className="flex flex-wrap gap-4">
+        <Link
+          to="/meal-plan"
+          className="min-h-11 py-2 font-bold text-mango-deep"
+        >
+          {t("Weekly meal plan")}
+        </Link>
+        <Link to="/insights" className="min-h-11 py-2 font-bold text-protein">
+          {t("Vitamins, steps and water")}
+        </Link>
+      </div>
       <Card>
         <div className="flex items-center gap-3">
           <div className="flex-1">
-            <h2 className="text-sm font-bold text-muted">This week</h2>
+            <h2 className="text-sm font-bold text-muted">{t("This week")}</h2>
             <p className="mt-1 leading-snug">
-              {dash?.weekly?.estimate.explanation ??
-                "Your weekly plan updates from your logs and trend weight."}
+              {t(
+                dash?.weekly?.estimate.explanation ??
+                  "Your weekly plan updates from your logs and trend weight.",
+              )}
             </p>
           </div>
           <Link
             to="/progress"
-            aria-label="Weight trend, open Progress"
+            aria-label={t("Weight trend, open Progress")}
             className="block h-16 w-24 shrink-0"
           >
             {dash?.trend.length ? (
-              <Suspense fallback={<span className="text-sm text-mint">Progress</span>}><TrendPreview data={dash.trend} /></Suspense>
+              <Suspense
+                fallback={
+                  <span className="text-sm text-mint">{t("Progress")}</span>
+                }
+              >
+                <TrendPreview data={dash.trend} />
+              </Suspense>
             ) : (
-              <span className="text-sm text-mint">Progress</span>
+              <span className="text-sm text-mint">{t("Progress")}</span>
             )}
           </Link>
         </div>
@@ -266,10 +306,10 @@ export function HomePage() {
           className="min-h-11 py-2 text-mango-deep font-semibold"
           to="/recipes"
         >
-          My recipes
+          {t("My recipes")}
         </Link>
         <Button variant="outline" onClick={() => void logout()}>
-          Log out
+          {t("Log out")}
         </Button>
       </div>
     </main>

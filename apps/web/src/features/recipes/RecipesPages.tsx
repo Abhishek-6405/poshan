@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { errorMessage } from "../../i18n/index.ts";
+import { foodName } from "../../i18n/index.ts";
+import { t, useLocale } from "../../i18n/index.ts";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   recipeNutrition,
   roundSnapshotForDisplay,
@@ -10,13 +13,13 @@ import {
   type MealType,
   type Recipe,
   type ServingUnit,
-} from '@poshan/shared';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
-import { api } from '../../lib/api.ts';
-import { unitLabel } from '../../lib/labels.ts';
-import { cheer, useToastStore } from '../../lib/toast.ts';
-import { announceRewards } from '../../lib/rewards.ts';
-import { RecipeLogSheet } from '../foods/RecipeLogSheet.tsx';
+} from "@poshan/shared";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue.ts";
+import { api } from "../../lib/api.ts";
+import { unitLabel } from "../../lib/labels.ts";
+import { cheer, useToastStore } from "../../lib/toast.ts";
+import { announceRewards } from "../../lib/rewards.ts";
+import { RecipeLogSheet } from "../foods/RecipeLogSheet.tsx";
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
@@ -24,13 +27,14 @@ function errorText(err: unknown, fallback: string): string {
 
 function unitsWithGrams(units: ServingUnit[]): ServingUnit[] {
   return sortPortionUnits(
-    units.some((u) => u.name === 'g')
+    units.some((u) => u.name === "g")
       ? units
-      : [...units, { id: 'g', name: 'g', gramsPerUnit: 1, isDefault: false }],
+      : [...units, { id: "g", name: "g", gramsPerUnit: 1, isDefault: false }],
   );
 }
 
 export function RecipesListPage() {
+  useLocale();
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [logging, setLogging] = useState<Recipe | null>(null);
@@ -40,7 +44,7 @@ export function RecipesListPage() {
       .listRecipes()
       .then((res) => setRecipes(res.recipes))
       .catch((err: unknown) =>
-        setError(errorText(err, 'Could not load recipes')),
+        setError(errorText(err, t("Could not load recipes"))),
       );
   }, []);
 
@@ -61,32 +65,33 @@ export function RecipesListPage() {
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
-          My recipes
+          {t("My recipes")}
         </h1>
         <Link
           to="/today"
           className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
         >
-          ← Food log
+          {t("← Food log")}
         </Link>
       </div>
       <Link
         to="/recipes/new"
         className="flex min-h-12 items-center justify-center rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700"
       >
-        + New recipe
+        {t("+ New recipe")}
       </Link>
       {error ? (
         <p className="text-sm text-red-700" role="alert">
-          {error}
+          {errorMessage(error)}
         </p>
       ) : null}
       {recipes === null ? (
-        <p className="text-stone-600">Loading…</p>
+        <p className="text-stone-600">{t("Loading…")}</p>
       ) : recipes.length === 0 ? (
         <p className="rounded-3xl bg-white/80 p-6 text-stone-600 ring-1 ring-amber-100">
-          Save a home recipe once (like “Mom’s rajma”) and log it by servings
-          any time.
+          {t(
+            "Save a home recipe once (like “Mom’s rajma”) and log it by servings any time.",
+          )}
         </p>
       ) : (
         <ul className="flex flex-col gap-2">
@@ -101,9 +106,11 @@ export function RecipesListPage() {
                     {recipe.name}
                   </p>
                   <p className="text-sm text-stone-500">
-                    {recipe.servings} servings · {recipe.ingredients.length}{' '}
-                    ingredients
-                    {` · ${recipe.perServing.energyKcal} kcal per serving`}
+                    {recipe.servings} {t(" servings · ")}
+                    {recipe.ingredients.length} {t("ingredients")}
+                    {t(" · {{value1}} kcal per serving", {
+                      value1: recipe.perServing.energyKcal,
+                    })}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-1">
@@ -111,14 +118,14 @@ export function RecipesListPage() {
                     to={`/recipes/${recipe.id}`}
                     className="flex min-h-10 items-center rounded-xl px-3 text-sm font-semibold text-amber-800 hover:bg-amber-50"
                   >
-                    Edit
+                    {t("Edit")}
                   </Link>
                   <button
                     type="button"
                     onClick={() => setLogging(recipe)}
                     className="min-h-10 rounded-xl bg-amber-600 px-3 text-sm font-semibold text-white"
                   >
-                    Log
+                    {t("Log")}
                   </button>
                 </div>
               </div>
@@ -150,12 +157,13 @@ type Draft = {
 };
 
 export function RecipeBuilderPage() {
+  useLocale();
   const { id } = useParams();
   const navigate = useNavigate();
   const showToast = useToastStore((s) => s.show);
-  const [name, setName] = useState('');
-  const [servingsText, setServingsText] = useState('4');
-  const [notes, setNotes] = useState('');
+  const [name, setName] = useState("");
+  const [servingsText, setServingsText] = useState("4");
+  const [notes, setNotes] = useState("");
   const [ingredients, setIngredients] = useState<Draft[]>([]);
   const [loading, setLoading] = useState(Boolean(id));
   const [saving, setSaving] = useState(false);
@@ -172,7 +180,7 @@ export function RecipeBuilderPage() {
         );
         setName(recipe.name);
         setServingsText(String(recipe.servings));
-        setNotes(recipe.notes ?? '');
+        setNotes(recipe.notes ?? "");
         setIngredients(
           recipe.ingredients.map((i, idx) => ({
             key: `k${idx}`,
@@ -183,7 +191,7 @@ export function RecipeBuilderPage() {
         );
       })
       .catch((err: unknown) =>
-        setError(errorText(err, 'Could not load this recipe')),
+        setError(errorText(err, t("Could not load this recipe"))),
       )
       .finally(() => setLoading(false));
   }, [id]);
@@ -216,12 +224,12 @@ export function RecipeBuilderPage() {
           key: `n${keySeq.current++}`,
           food,
           quantityText:
-            unit && (unit.name === 'g' || unit.name === 'ml') ? '100' : '1',
-          unitName: unit?.name ?? 'g',
+            unit && (unit.name === "g" || unit.name === "ml") ? "100" : "1",
+          unitName: unit?.name ?? "g",
         },
       ]);
     } catch (err) {
-      setError(errorText(err, 'Could not add that food'));
+      setError(errorText(err, t("Could not add that food")));
     }
   }
 
@@ -248,30 +256,33 @@ export function RecipeBuilderPage() {
       if (id) await api.updateRecipe(id, body);
       else await api.createRecipe(body);
       showToast({
-        message: id ? 'Recipe updated.' : `Recipe saved! ${cheer()}`,
+        message: id
+          ? t("Recipe updated.")
+          : t("Recipe saved! {{value1}}", { value1: cheer() }),
       });
-      navigate('/recipes', { replace: true });
+      navigate("/recipes", { replace: true });
     } catch (err) {
-      setError(errorText(err, 'Could not save this recipe'));
+      setError(errorText(err, t("Could not save this recipe")));
       setSaving(false);
     }
   }
 
   async function remove() {
-    if (!id || !window.confirm(`Delete “${name}”?`)) return;
+    if (!id || !window.confirm(t("Delete “{{value1}}”?", { value1: name })))
+      return;
     try {
       await api.deleteRecipe(id);
-      showToast({ message: 'Recipe deleted.' });
-      navigate('/recipes', { replace: true });
+      showToast({ message: t("Recipe deleted.") });
+      navigate("/recipes", { replace: true });
     } catch (err) {
-      setError(errorText(err, 'Could not delete this recipe'));
+      setError(errorText(err, t("Could not delete this recipe")));
     }
   }
 
   if (loading)
     return (
       <main className="flex min-h-svh items-center justify-center text-stone-600">
-        Loading…
+        {t("Loading…")}
       </main>
     );
 
@@ -285,30 +296,32 @@ export function RecipeBuilderPage() {
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
-          {id ? 'Edit recipe' : 'New recipe'}
+          {id ? t("Edit recipe") : t("New recipe")}
         </h1>
         <Link
           to="/recipes"
           className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
         >
-          Cancel
+          {t("Cancel")}
         </Link>
       </div>
 
       <section className="flex flex-col gap-3 rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-stone-700">Name</span>
+          <span className="text-sm font-medium text-stone-700">
+            {t("Name")}
+          </span>
           <input
             className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Mom’s rajma"
+            placeholder={t("Mom’s rajma")}
             maxLength={80}
           />
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-stone-700">
-            Makes how many servings?
+            {t("Makes how many servings?")}
           </span>
           <input
             className="min-h-12 w-32 rounded-2xl border border-stone-200 bg-white px-4 text-center text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
@@ -322,7 +335,7 @@ export function RecipeBuilderPage() {
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-stone-700">
-            Notes (optional)
+            {t("Notes (optional)")}
           </span>
           <textarea
             className="min-h-16 rounded-2xl border border-stone-200 bg-white px-4 py-2 text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
@@ -334,10 +347,12 @@ export function RecipeBuilderPage() {
       </section>
 
       <section className="flex flex-col gap-3 rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
-        <h2 className="text-lg font-semibold text-stone-900">Ingredients</h2>
+        <h2 className="text-lg font-semibold text-stone-900">
+          {t("Ingredients")}
+        </h2>
         {ingredients.length === 0 ? (
           <p className="text-sm text-stone-500">
-            Search below to add ingredients.
+            {t("Search below to add ingredients.")}
           </p>
         ) : null}
         <ul className="flex flex-col gap-2">
@@ -348,7 +363,7 @@ export function RecipeBuilderPage() {
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-stone-900">
-                  {i.food.nameEn}
+                  {foodName(i.food)}
                 </span>
                 <button
                   type="button"
@@ -359,12 +374,14 @@ export function RecipeBuilderPage() {
                   }
                   className="min-h-9 rounded-xl px-2 text-sm font-semibold text-rose-700 hover:bg-rose-50"
                 >
-                  Remove
+                  {t("Remove")}
                 </button>
               </div>
               <div className="mt-2 flex gap-2">
                 <input
-                  aria-label={`Quantity of ${i.food.nameEn}`}
+                  aria-label={t("Quantity of {{value1}}", {
+                    value1: foodName(i.food),
+                  })}
                   className="min-h-11 w-24 rounded-xl border border-stone-200 bg-white px-3 text-center"
                   type="number"
                   inputMode="decimal"
@@ -376,7 +393,9 @@ export function RecipeBuilderPage() {
                   }
                 />
                 <select
-                  aria-label={`Unit for ${i.food.nameEn}`}
+                  aria-label={t("Unit for {{value1}}", {
+                    value1: foodName(i.food),
+                  })}
                   className="min-h-11 flex-1 rounded-xl border border-stone-200 bg-white px-3"
                   value={i.unitName}
                   onChange={(e) => update(i.key, { unitName: e.target.value })}
@@ -400,22 +419,25 @@ export function RecipeBuilderPage() {
           aria-live="polite"
         >
           <p className="text-sm text-stone-600">
-            Per serving (whole recipe: {nutrition.total.energyKcal} kcal)
+            {t("Per serving (whole recipe: ")}
+            {nutrition.total.energyKcal} {t(" kcal)")}
           </p>
           <p className="text-2xl font-semibold text-stone-900">
-            {nutrition.perServing.energyKcal} kcal
+            {nutrition.perServing.energyKcal} {t(" kcal")}
           </p>
           <p className="text-sm text-stone-700">
-            About {nutrition.perServing.grams} g · Protein{' '}
-            {nutrition.perServing.proteinG} g · Carbs{' '}
-            {nutrition.perServing.carbsG} g · Fat {nutrition.perServing.fatG} g
+            {t("About ")}
+            {nutrition.perServing.grams} {t(" g · Protein")}{" "}
+            {nutrition.perServing.proteinG} {t(" g · Carbs")}{" "}
+            {nutrition.perServing.carbsG} {t(" g · Fat ")}
+            {nutrition.perServing.fatG} {t(" g")}
           </p>
         </section>
       ) : null}
 
       {error ? (
         <p className="text-sm text-red-700" role="alert">
-          {error}
+          {errorMessage(error)}
         </p>
       ) : null}
       <button
@@ -424,7 +446,7 @@ export function RecipeBuilderPage() {
         disabled={!canSave || saving}
         className="min-h-12 rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
       >
-        {saving ? 'Saving…' : 'Save recipe'}
+        {saving ? t("Saving…") : t("Save recipe")}
       </button>
       {id ? (
         <button
@@ -432,7 +454,7 @@ export function RecipeBuilderPage() {
           onClick={() => void remove()}
           className="min-h-12 rounded-2xl border border-rose-200 bg-white px-4 py-3 font-semibold text-rose-700"
         >
-          Delete recipe
+          {t("Delete recipe")}
         </button>
       ) : null}
     </main>
@@ -440,7 +462,8 @@ export function RecipeBuilderPage() {
 }
 
 function IngredientSearch({ onPick }: { onPick: (food: FoodSummary) => void }) {
-  const [query, setQuery] = useState('');
+  useLocale();
+  const [query, setQuery] = useState("");
   const [results, setResults] = useState<FoodSummary[]>([]);
   const debounced = useDebouncedValue(query.trim(), 300);
   const requestId = useRef(0);
@@ -464,10 +487,10 @@ function IngredientSearch({ onPick }: { onPick: (food: FoodSummary) => void }) {
       <input
         className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
         type="search"
-        placeholder="Add ingredient: rajma, onion, ghee…"
+        placeholder={t("Add ingredient: rajma, onion, ghee…")}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        aria-label="Search ingredients"
+        aria-label={t("Search ingredients")}
       />
       {visible.length > 0 ? (
         <ul className="flex flex-col gap-1">
@@ -477,14 +500,14 @@ function IngredientSearch({ onPick }: { onPick: (food: FoodSummary) => void }) {
                 type="button"
                 onClick={() => {
                   onPick(food);
-                  setQuery('');
+                  setQuery("");
                 }}
                 className="flex min-h-11 w-full items-center justify-between rounded-xl bg-white px-3 text-left ring-1 ring-stone-200 hover:ring-amber-300"
               >
                 <span className="font-medium text-stone-900">
-                  {food.nameEn}
+                  {foodName(food)}
                 </span>
-                <span className="text-sm text-amber-800">+ Add</span>
+                <span className="text-sm text-amber-800">{t("+ Add")}</span>
               </button>
             </li>
           ))}

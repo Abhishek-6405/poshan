@@ -1,5 +1,19 @@
 # React + TypeScript + Vite
 
+## Languages
+
+The app uses react-i18next with English, Hindi, and Marathi catalogs in
+`src/i18n`. English copy is used as readable translation keys. Update all three
+JSON files together and keep `{{value1}}` interpolation names unchanged.
+`pnpm --filter @poshan/web test` checks catalog coverage and display copy.
+
+Onboarding and Profile switch the whole app immediately. The choice is kept in
+browser storage across logout and saved with the account. Database food names
+use Hindi or Marathi when available, with English as the fallback. User-written
+names are preserved. Nutrition values and input units are unchanged; dates use
+the selected Indian locale with Latin digits. Privacy and Terms remain English
+and display a translated notice.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

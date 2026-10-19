@@ -1,8 +1,11 @@
+import { errorMessage } from "../../i18n/index.ts";
+import { t, useLocale } from "../../i18n/index.ts";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, BookOpen } from "lucide-react";
 import { api } from "../../lib/api.ts";
 export function StoriesPage() {
+  useLocale();
   const [history, setHistory] = useState<
     { period: "week" | "month"; start: string; label: string }[]
   >([]);
@@ -13,7 +16,9 @@ export function StoriesPage() {
       .then(setHistory)
       .catch((reason: unknown) =>
         setError(
-          reason instanceof Error ? reason.message : "Could not load stories.",
+          reason instanceof Error
+            ? reason.message
+            : t("Could not load stories."),
         ),
       );
   }, []);
@@ -23,24 +28,24 @@ export function StoriesPage() {
         <Link
           to="/profile"
           className="icon-button"
-          aria-label="Back to Profile"
+          aria-label={t("Back to Profile")}
         >
           <ArrowLeft size={22} />
         </Link>
-        <h1 className="text-3xl font-bold">My stories</h1>
+        <h1 className="text-3xl font-bold">{t("My stories")}</h1>
       </header>
       <div className="flex gap-4">
         <Link
           to="/story/week"
           className="min-h-11 py-2 font-bold text-mango-deep"
         >
-          Latest week
+          {t("Latest week")}
         </Link>
         <Link
           to="/story/month"
           className="min-h-11 py-2 font-bold text-mango-deep"
         >
-          Latest month
+          {t("Latest month")}
         </Link>
       </div>
       {history.map((story) => (
@@ -50,10 +55,10 @@ export function StoriesPage() {
           to={`/story/${story.period}?start=${story.start}`}
         >
           <BookOpen size={19} />
-          {story.label}
+          {t(story.label)}
         </Link>
       ))}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{errorMessage(error)}</p>}
     </main>
   );
 }

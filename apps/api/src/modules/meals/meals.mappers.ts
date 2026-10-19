@@ -9,10 +9,20 @@ import {
 import { fromDbDate } from '../../common/local-date';
 
 export const mealInclude = {
-  items: { orderBy: { createdAt: 'asc' } },
+  items: {
+    orderBy: { createdAt: 'asc' },
+    include: { food: { select: { nameHi: true, nameMr: true } } },
+  },
 } satisfies Prisma.MealLogInclude;
 
-export type MealRow = Prisma.MealLogGetPayload<{ include: typeof mealInclude }>;
+type IncludedMealRow = Prisma.MealLogGetPayload<{
+  include: typeof mealInclude;
+}>;
+export type MealRow = Omit<IncludedMealRow, 'items'> & {
+  items: (MealLogItemRow & {
+    food?: { nameHi: string | null; nameMr: string | null } | null;
+  })[];
+};
 
 /** The exact nutrition saved on a logged item. */
 export function itemSnapshot(item: MealLogItemRow): NutritionSnapshot {
@@ -41,6 +51,8 @@ export function toMealDto(row: MealRow): MealLog {
       foodId: item.foodId,
       recipeId: item.recipeId,
       name: item.nameSnapshot,
+      nameHi: item.food?.nameHi,
+      nameMr: item.food?.nameMr,
       quantity: item.quantity,
       unitName: item.unitName,
       nutrition: roundSnapshotForDisplay(itemSnapshot(item)),

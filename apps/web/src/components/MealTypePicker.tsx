@@ -1,5 +1,6 @@
-import { MEAL_TYPES, type MealType } from '@poshan/shared';
-import { MEAL_TYPE_LABELS } from '../lib/day.ts';
+import { t, useLocale } from "../i18n/index.ts";
+import { MEAL_TYPES, type MealType } from "@poshan/shared";
+import { MEAL_TYPE_LABELS } from "../lib/day.ts";
 
 export function MealTypePicker({
   value,
@@ -8,8 +9,13 @@ export function MealTypePicker({
   value: MealType;
   onChange: (value: MealType) => void;
 }) {
+  useLocale();
   return (
-    <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Meal">
+    <div
+      className="grid grid-cols-4 gap-2"
+      role="radiogroup"
+      aria-label={t("Meal")}
+    >
       {MEAL_TYPES.map((type) => (
         <button
           key={type}
@@ -19,11 +25,11 @@ export function MealTypePicker({
           onClick={() => onChange(type)}
           className={`min-h-12 rounded-2xl border-2 text-sm font-semibold transition ${
             value === type
-              ? 'border-mango-deep bg-mango-wash text-ink'
-              : 'border-border bg-white text-muted'
+              ? "border-mango-deep bg-mango-wash text-ink"
+              : "border-border bg-white text-muted"
           }`}
         >
-          {MEAL_TYPE_LABELS[type]}
+          {t(MEAL_TYPE_LABELS[type])}
         </button>
       ))}
     </div>

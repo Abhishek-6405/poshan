@@ -1,3 +1,5 @@
+import { errorMessage, foodName } from "../../i18n/index.ts";
+import { t, useLocale, locale } from "../../i18n/index.ts";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -24,9 +26,14 @@ import { api, useAuthStore } from "../../lib/api.ts";
 import { Button, Card, ProgressBar } from "../../components/ui.tsx";
 
 function Back({ title }: { title: string }) {
+  useLocale();
   return (
     <header className="flex items-center gap-3">
-      <Link to="/profile" className="icon-button" aria-label="Back to Profile">
+      <Link
+        to="/profile"
+        className="icon-button"
+        aria-label={t("Back to Profile")}
+      >
         <ArrowLeft size={22} />
       </Link>
       <h1 className="text-3xl font-bold">{title}</h1>
@@ -34,10 +41,11 @@ function Back({ title }: { title: string }) {
   );
 }
 function message(error: unknown) {
-  return error instanceof Error ? error.message : "Please try again.";
+  return error instanceof Error ? error.message : t("Please try again.");
 }
 
 export function MealPlanPage() {
+  useLocale();
   const gentle = useAuthStore(
     (state) => state.me?.settings.gentleMode ?? false,
   );
@@ -100,7 +108,14 @@ export function MealPlanPage() {
     });
   }
   const shareText = plan
-    ? `Poshan groceries (estimated)\n${plan.grocery.map((item) => `${item.checked ? "[x]" : "[ ]"} ${item.name}: ${item.grams} g`).join("\n")}`
+    ? t("Poshan groceries (estimated)\n{{value1}}", {
+        value1: plan.grocery
+          .map(
+            (item) =>
+              `${item.checked ? "[x]" : "[ ]"} ${item.name}: ${item.grams} g`,
+          )
+          .join("\n"),
+      })
     : "";
   const prices = [
     ...new Map(
@@ -113,7 +128,7 @@ export function MealPlanPage() {
   const dayTargets = plan?.dayTargets?.[day] ?? plan?.targets;
   return (
     <main className="app-page">
-      <Back title="Your meal plan" />
+      <Back title={t("Your meal plan")} />
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -125,7 +140,7 @@ export function MealPlanPage() {
         className="space-y-3"
       >
         <label className="block font-bold">
-          Weekly budget (INR)
+          {t("Weekly budget (INR)")}
           <input
             className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-white px-3"
             type="number"
@@ -135,19 +150,23 @@ export function MealPlanPage() {
             onChange={(event) => setBudget(event.target.value)}
           />
         </label>
-        <Button className="inline-flex items-center justify-center gap-2" disabled={busy} type="submit">
+        <Button
+          className="inline-flex items-center justify-center gap-2"
+          disabled={busy}
+          type="submit"
+        >
           <Utensils size={18} />{" "}
-          {busy ? "Building your week…" : "Generate plan"}
+          {busy ? t("Building your week…") : t("Generate plan")}
         </Button>
       </form>
       {error && (
         <p role="alert" className="text-red-800">
-          {error}
+          {errorMessage(error)}
         </p>
       )}
       {notice && (
         <p role="status" className="text-protein">
-          {notice}
+          {t(notice)}
         </p>
       )}
       {plan && (
@@ -155,36 +174,43 @@ export function MealPlanPage() {
           <div className="flex flex-wrap gap-2">
             <span className="rounded-full bg-mint-wash px-3 py-2 font-bold">
               {gentle
-                ? "A balanced week for you"
-                : `${dayTargets?.caloriesKcal} kcal this day`}
+                ? t("A balanced week for you")
+                : t("{{value1}} kcal this day", {
+                    value1: dayTargets?.caloriesKcal,
+                  })}
             </span>
             {dayMode && (
               <span className="rounded-full bg-pink-100 px-3 py-2 font-bold">
-                {dayMode} · needs review
+                {dayMode} {t(" · needs review")}
               </span>
             )}
           </div>
           <Card>
             <div className="flex justify-between gap-2">
-              <h2 className="font-heading text-xl font-bold">Weekly budget</h2>
+              <h2 className="font-heading text-xl font-bold">
+                {t("Weekly budget")}
+              </h2>
               <strong>
-                INR {Math.ceil(plan.costInr)} of {plan.budgetInr}
+                {t("INR ")}
+                {Math.ceil(plan.costInr)} {t(" of ")}
+                {plan.budgetInr}
               </strong>
             </div>
             <ProgressBar
               value={plan.costInr}
               max={plan.budgetInr}
               color="#2F8F6F"
-              label="Estimated budget"
+              label={t("Estimated budget")}
             />
             <p className="mt-2 text-sm text-muted">
-              Estimated prices and nutrition. Edit your own prices below.
-              Ingredient estimates need review.
+              {t(
+                "Estimated prices and nutrition. Edit your own prices below. Ingredient estimates need review.",
+              )}
             </p>
           </Card>
           <div
             role="tablist"
-            aria-label="Plan days"
+            aria-label={t("Plan days")}
             className="grid grid-cols-7 gap-1"
           >
             {Array.from({ length: 7 }, (_, index) => (
@@ -200,7 +226,7 @@ export function MealPlanPage() {
               >
                 {new Date(
                   `${addDays(plan.weekStart, index)}T12:00:00Z`,
-                ).toLocaleDateString("en-IN", {
+                ).toLocaleDateString(locale(), {
                   weekday: "short",
                   timeZone: "UTC",
                 })}
@@ -211,30 +237,38 @@ export function MealPlanPage() {
             ))}
           </div>
           <section
-            aria-label="Daily meals"
+            aria-label={t("Daily meals")}
             className="divide-y divide-border rounded-3xl bg-white px-4"
           >
             {plan.days[day].map((meal, slot) => (
               <article key={slot} className="py-4">
                 <div className="flex justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-muted">{meal.label}</p>
-                    <h2 className="font-bold">{meal.name}</h2>
+                    <p className="text-xs font-bold text-muted">
+                      {t(meal.label)}
+                    </p>
+                    <h2 className="font-bold">{foodName(meal)}</h2>
                   </div>
                   {!gentle && (
-                    <strong>{Math.round(meal.caloriesKcal)} kcal</strong>
+                    <strong>
+                      {Math.round(meal.caloriesKcal)} {t(" kcal")}
+                    </strong>
                   )}
                 </div>
                 <p className="text-sm text-muted">
                   {meal.items
-                    .map((item) => `${item.name} ${Math.round(item.grams)} g`)
+                    .map(
+                      (item) => `${foodName(item)} ${Math.round(item.grams)} g`,
+                    )
                     .join(" · ")}
                 </p>
                 {!gentle && (
                   <p className="mt-1 text-sm">
-                    Estimated INR {Math.ceil(meal.costInr)} · P{" "}
-                    {Math.round(meal.proteinG)} / C {Math.round(meal.carbsG)} /
-                    F {Math.round(meal.fatG)} g
+                    {t("Estimated INR ")}
+                    {Math.ceil(meal.costInr)} {t(" · P")}{" "}
+                    {Math.round(meal.proteinG)} {t(" / C ")}
+                    {Math.round(meal.carbsG)} {t(" / F ")}
+                    {Math.round(meal.fatG)} {t(" g")}
                   </p>
                 )}
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -255,7 +289,7 @@ export function MealPlanPage() {
                       )
                     }
                   >
-                    <RefreshCw size={16} /> Swap meal
+                    <RefreshCw size={16} /> {t(" Swap meal")}
                   </Button>
                   <Button
                     className="inline-flex items-center justify-center gap-2"
@@ -267,12 +301,12 @@ export function MealPlanPage() {
                       })
                     }
                   >
-                    <Check size={16} /> Log this meal
+                    <Check size={16} /> {t(" Log this meal")}
                   </Button>
                 </div>
                 {alternatives?.slot === slot && (
                   <div
-                    aria-label="Swap alternatives"
+                    aria-label={t("Swap alternatives")}
                     className="mt-3 space-y-2"
                   >
                     {alternatives.items.length ? (
@@ -295,14 +329,16 @@ export function MealPlanPage() {
                             })
                           }
                         >
-                          {option.name} · {Math.round(option.caloriesKcal)} kcal
-                          · estimated INR {Math.ceil(option.costInr)}
+                          {foodName(option)} · {Math.round(option.caloriesKcal)}{" "}
+                          {t(" kcal · estimated INR ")}
+                          {Math.ceil(option.costInr)}
                         </button>
                       ))
                     ) : (
                       <p>
-                        No alternatives fit the current budget and variety
-                        rules.
+                        {t(
+                          "No alternatives fit the current budget and variety rules.",
+                        )}
                       </p>
                     )}
                   </div>
@@ -312,19 +348,21 @@ export function MealPlanPage() {
           </section>
           <section className="rounded-3xl bg-mango-wash p-4">
             <div className="flex flex-wrap justify-between gap-2">
-              <h2 className="font-heading text-xl font-bold">Grocery list</h2>
+              <h2 className="font-heading text-xl font-bold">
+                {t("Grocery list")}
+              </h2>
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
                 target="_blank"
                 rel="noreferrer"
                 className="flex min-h-11 items-center gap-1 font-bold text-mango-deep"
               >
-                <Share2 size={16} /> Share on WhatsApp
+                <Share2 size={16} /> {t(" Share on WhatsApp")}
               </a>
             </div>
             {plan.grocery.map((item, index) => (
               <label
-                key={item.name}
+                key={foodName(item)}
                 className="flex min-h-11 items-center gap-3"
               >
                 <input
@@ -336,17 +374,17 @@ export function MealPlanPage() {
                   }
                 />
                 <span className={item.checked ? "line-through text-muted" : ""}>
-                  {item.name}, {item.grams} g
+                  {foodName(item)}, {item.grams} {t(" g")}
                 </span>
               </label>
             ))}
           </section>
           <details>
             <summary className="min-h-11 cursor-pointer font-bold">
-              Your food prices (estimated per standard serving)
+              {t("Your food prices (estimated per standard serving)")}
             </summary>
             <p className="text-sm text-muted">
-              Personal overrides affect your next generated plan only.
+              {t("Personal overrides affect your next generated plan only.")}
             </p>
             {prices.map((item) => (
               <form
@@ -357,7 +395,9 @@ export function MealPlanPage() {
                   void run(async () => {
                     await api.saveFoodPrice(
                       item.foodId!,
-                      Number(priceText[item.foodId!] ?? item.standardPriceInr ?? 0),
+                      Number(
+                        priceText[item.foodId!] ?? item.standardPriceInr ?? 0,
+                      ),
                     );
                     setNotice(
                       "Your price is saved. Generate again to apply it.",
@@ -366,14 +406,17 @@ export function MealPlanPage() {
                 }}
               >
                 <label className="min-w-0 flex-1 text-sm">
-                  {item.name}
+                  {foodName(item)}
                   <span className="block text-xs text-muted">
-                    {item.ownPrice ? "Your price" : "Estimated"}: INR{" "}
-                    {Math.round((item.standardPriceInr ?? 0) * 100) / 100} per{" "}
-                    {item.servingGrams ?? 100} g serving
+                    {item.ownPrice ? t("Your price") : t("Estimated")}
+                    {t(": INR")}{" "}
+                    {Math.round((item.standardPriceInr ?? 0) * 100) / 100}{" "}
+                    {t(" per")} {item.servingGrams ?? 100} {t(" g serving")}
                   </span>
                   <input
-                    aria-label={`Price for ${item.name}`}
+                    aria-label={t("Price for {{value1}}", {
+                      value1: foodName(item),
+                    })}
                     className="block min-h-11 w-full rounded-xl border border-border bg-white px-3"
                     type="number"
                     min="0"
@@ -395,7 +438,7 @@ export function MealPlanPage() {
                   />
                 </label>
                 <Button type="submit" disabled={busy}>
-                  Save price
+                  {t("Save price")}
                 </Button>
               </form>
             ))}
@@ -407,6 +450,7 @@ export function MealPlanPage() {
 }
 
 export function InsightsPage() {
+  useLocale();
   const [data, setData] = useState<Insights | null>(null);
   const [steps, setSteps] = useState("0");
   const [error, setError] = useState("");
@@ -441,21 +485,23 @@ export function InsightsPage() {
   }
   return (
     <main className="app-page">
-      <Back title="Beyond calories" />
+      <Back title={t("Beyond calories")} />
       <p className="text-sm text-muted">
-        Last 7 days · ICMR-NIN 2020 reference amounts · needs review
+        {t("Last 7 days · ICMR-NIN 2020 reference amounts · needs review")}
       </p>
       {data ? (
         <>
           <Card>
-            <h2 className="mb-3 text-xl font-bold">Vitamins and minerals</h2>
+            <h2 className="mb-3 text-xl font-bold">
+              {t("Vitamins and minerals")}
+            </h2>
             {data.nutrients.map((nutrient, index) => (
               <div key={nutrient.key} className="mb-4">
                 <div className="flex justify-between gap-2 font-bold">
-                  <span>{nutrient.label}</span>
+                  <span>{t(nutrient.label)}</span>
                   <span>
                     {nutrient.percent === null
-                      ? "No data"
+                      ? t("No data")
                       : `${nutrient.percent}%`}
                   </span>
                 </div>
@@ -467,16 +513,18 @@ export function InsightsPage() {
                       index
                     ]
                   }
-                  label={nutrient.label}
+                  label={t(nutrient.label)}
                 />
                 <p className="mt-1 text-xs text-muted">
                   {nutrient.missing
-                    ? "Based on foods with data · some values are missing"
-                    : `Based on ${nutrient.knownDays} logged days with data`}
+                    ? t("Based on foods with data · some values are missing")
+                    : t("Based on {{value1}} logged days with data", {
+                        value1: nutrient.knownDays,
+                      })}
                 </p>
                 {nutrient.tip && (
                   <p className="mt-2 rounded-xl bg-mango-wash p-3 text-sm">
-                    {nutrient.tip}
+                    {t(nutrient.tip)}
                   </p>
                 )}
               </div>
@@ -487,7 +535,10 @@ export function InsightsPage() {
               <Footprints size={22} className="text-sky-700" />
               <div
                 role="img"
-                aria-label={`${data.steps} of ${data.settings.stepsGoal} steps`}
+                aria-label={t("{{value1}} of {{value2}} steps", {
+                  value1: data.steps,
+                  value2: data.settings.stepsGoal,
+                })}
                 style={{
                   background: `conic-gradient(#2B5FA8 ${habitPercent(data.steps, data.settings.stepsGoal)}%, #E2ECFA 0)`,
                 }}
@@ -497,14 +548,17 @@ export function InsightsPage() {
                   <strong className="block font-heading text-2xl">
                     {data.steps}
                   </strong>
-                  <small>of {data.settings.stepsGoal}</small>
+                  <small>
+                    {t("of ")}
+                    {data.settings.stepsGoal}
+                  </small>
                 </div>
               </div>
               <ProgressBar
                 value={habitPercent(data.steps, data.settings.stepsGoal)}
                 max={100}
                 color="#2B5FA8"
-                label="Steps progress"
+                label={t("Steps progress")}
               />
               <form
                 className="mt-3 space-y-2"
@@ -514,7 +568,7 @@ export function InsightsPage() {
                 }}
               >
                 <label className="text-sm font-bold">
-                  Steps today
+                  {t("Steps today")}
                   <input
                     className="mt-1 min-h-11 w-full rounded-xl border border-border px-2"
                     type="number"
@@ -524,8 +578,12 @@ export function InsightsPage() {
                     onChange={(event) => setSteps(event.target.value)}
                   />
                 </label>
-                <Button className="w-full px-3! text-base!" disabled={busy} type="submit">
-                  Save steps
+                <Button
+                  className="w-full px-3! text-base!"
+                  disabled={busy}
+                  type="submit"
+                >
+                  {t("Save steps")}
                 </Button>
               </form>
             </Card>
@@ -548,17 +606,18 @@ export function InsightsPage() {
                 )}
               </div>
               <p className="my-3 font-bold">
-                {data.waterGlasses} of {data.settings.waterGoalGlasses} glasses
+                {data.waterGlasses} {t(" of ")}
+                {data.settings.waterGoalGlasses} {t(" glasses")}
               </p>
               <Button
                 disabled={busy}
                 onClick={() => void run(() => api.addWaterGlass())}
               >
-                +1 glass
+                {t("+1 glass")}
               </Button>
               <div className="mt-4 flex h-20 items-end justify-center overflow-hidden rounded-xl bg-mint-wash">
                 <Sprout
-                  aria-label="Hydration plant"
+                  aria-label={t("Hydration plant")}
                   size={
                     36 +
                     35 *
@@ -576,15 +635,15 @@ export function InsightsPage() {
             to="/festival"
             className="min-h-11 py-2 font-bold text-mango-deep"
           >
-            Edit steps and water goals
+            {t("Edit steps and water goals")}
           </Link>
         </>
       ) : (
-        <p role="status">Loading your insights…</p>
+        <p role="status">{t("Loading your insights…")}</p>
       )}
       {error && (
         <p role="alert" className="text-red-800">
-          {error}
+          {errorMessage(error)}
         </p>
       )}
     </main>
@@ -592,6 +651,7 @@ export function InsightsPage() {
 }
 
 export function FestivalPage() {
+  useLocale();
   const [settings, setSettings] = useState<LifestyleSettings | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -610,10 +670,12 @@ export function FestivalPage() {
       const hour = new Date().getHours();
       setReminder(
         hour >= 4 && hour < 6
-          ? "Sehri reminder: make time for food and water before your fast."
+          ? t("Sehri reminder: make time for food and water before your fast.")
           : hour >= 18 && hour < 20
-            ? "Iftar reminder: take time for food and water after your fast."
-            : "Ramadan reminders are on (local 4–6 am and 6–8 pm; check your local fasting times).",
+            ? t("Iftar reminder: take time for food and water after your fast.")
+            : t(
+                "Ramadan reminders are on (local 4–6 am and 6–8 pm; check your local fasting times).",
+              ),
       );
     };
     check();
@@ -627,7 +689,7 @@ export function FestivalPage() {
     try {
       setSettings(await api.savePlanningSettings(settings));
       window.dispatchEvent(new Event("planning-settings-changed"));
-      setNotice("Settings saved. Generate a new plan to apply changes.");
+      setNotice(t("Settings saved. Generate a new plan to apply changes."));
     } catch (reason) {
       setError(message(reason));
     } finally {
@@ -636,7 +698,7 @@ export function FestivalPage() {
   }
   return (
     <main className="app-page">
-      <Back title="Festival and fasting modes" />
+      <Back title={t("Festival and fasting modes")} />
       {settings && (
         <form
           className="space-y-4"
@@ -646,7 +708,7 @@ export function FestivalPage() {
           }}
         >
           <label className="block font-bold">
-            Festival mode
+            {t("Festival mode")}
             <select
               className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-3"
               value={settings.festivalMode ?? ""}
@@ -659,10 +721,10 @@ export function FestivalPage() {
                 })
               }
             >
-              <option value="">Off</option>
+              <option value="">{t("Off")}</option>
               {FestivalModeSchema.options.map((mode) => (
                 <option key={mode} value={mode}>
-                  {mode}
+                  {t(mode)}
                 </option>
               ))}
             </select>
@@ -670,7 +732,7 @@ export function FestivalPage() {
           <div className="grid grid-cols-2 gap-3">
             {(["festivalStart", "festivalEnd"] as const).map((key) => (
               <label key={key} className="font-bold">
-                {key === "festivalStart" ? "Start date" : "End date"}
+                {key === "festivalStart" ? t("Start date") : t("End date")}
                 <input
                   type="date"
                   className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-2"
@@ -687,16 +749,19 @@ export function FestivalPage() {
           </div>
           {settings.festivalMode && (
             <Card>
-              <strong>Food lists · needs review</strong>
+              <strong>{t("Food lists · needs review")}</strong>
               <p className="mt-2">
-                Allowed: {FESTIVAL_RULES[settings.festivalMode].allowed}
+                {t("Allowed: ")}
+                {t(FESTIVAL_RULES[settings.festivalMode].allowed)}
               </p>
               <p className="mt-2">
-                Avoided: {FESTIVAL_RULES[settings.festivalMode].avoided}
+                {t("Avoided: ")}
+                {t(FESTIVAL_RULES[settings.festivalMode].avoided)}
               </p>
               <p className="mt-2 text-sm text-muted">
-                Traditions vary. Check ingredients and local fasting times.
-                Fasting never lowers your calorie allowance.
+                {t(
+                  "Traditions vary. Check ingredients and local fasting times. Fasting never lowers your calorie allowance.",
+                )}
               </p>
             </Card>
           )}
@@ -711,11 +776,11 @@ export function FestivalPage() {
                 })
               }
             />{" "}
-            Optional Ramadan reminders while the app is open
+            {t("Optional Ramadan reminders while the app is open")}
           </label>
-          {reminder && <p role="status">{reminder}</p>}
+          {reminder && <p role="status">{t(reminder)}</p>}
           <label className="block font-bold">
-            Daily steps goal
+            {t("Daily steps goal")}
             <input
               type="number"
               min="1000"
@@ -731,7 +796,7 @@ export function FestivalPage() {
             />
           </label>
           <label className="block font-bold">
-            Daily water goal (glasses)
+            {t("Daily water goal (glasses)")}
             <input
               type="number"
               min="1"
@@ -747,14 +812,14 @@ export function FestivalPage() {
             />
           </label>
           <Button disabled={busy} type="submit">
-            Save settings
+            {t("Save settings")}
           </Button>
         </form>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p role="status">{t(notice)}</p>}
       {error && (
         <p role="alert" className="text-red-800">
-          {error}
+          {errorMessage(error)}
         </p>
       )}
     </main>

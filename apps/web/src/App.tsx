@@ -1,3 +1,5 @@
+import { errorMessage } from "./i18n/index.ts";
+import { t, useLocale } from "./i18n/index.ts";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Toaster } from "./components/Toaster.tsx";
@@ -129,12 +131,13 @@ const TermsPage = lazy(() =>
 );
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
+  useLocale();
   const user = useAuthStore((s) => s.user);
   const ready = useAuthStore((s) => s.ready);
   if (!ready) {
     return (
       <main className="flex min-h-svh items-center justify-center text-stone-600">
-        Loading…
+        {t("Loading…")}
       </main>
     );
   }
@@ -145,13 +148,14 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 }
 
 function PublicOnlyRoute({ children }: { children: ReactNode }) {
+  useLocale();
   const user = useAuthStore((s) => s.user);
   const ready = useAuthStore((s) => s.ready);
   const me = useAuthStore((s) => s.me);
   if (!ready) {
     return (
       <main className="flex min-h-svh items-center justify-center text-stone-600">
-        Loading…
+        {t("Loading…")}
       </main>
     );
   }
@@ -178,6 +182,7 @@ function OnboardingGate({
   requireOnboarded: boolean;
   children: ReactNode;
 }) {
+  useLocale();
   const me = useAuthStore((s) => s.me);
   const userId = useAuthStore((s) => s.user?.id);
   const [error, setError] = useState<string | null>(null);
@@ -188,7 +193,7 @@ function OnboardingGate({
     loadMe().catch((err: unknown) => {
       if (active)
         setError(
-          err instanceof Error ? err.message : "Could not load your profile",
+          err instanceof Error ? err.message : t("Could not load your profile"),
         );
     });
     return () => {
@@ -199,14 +204,14 @@ function OnboardingGate({
   if (error) {
     return (
       <main className="flex min-h-svh items-center justify-center px-4 text-center text-red-700">
-        {error}
+        {errorMessage(error)}
       </main>
     );
   }
   if (!me) {
     return (
       <main className="flex min-h-svh items-center justify-center text-stone-600">
-        Loading…
+        {t("Loading…")}
       </main>
     );
   }
@@ -229,6 +234,7 @@ function guarded(page: ReactNode) {
 }
 
 export default function App() {
+  useLocale();
   const setSession = useAuthStore((s) => s.setSession);
   const clearSession = useAuthStore((s) => s.clearSession);
   const setReady = useAuthStore((s) => s.setReady);
@@ -264,7 +270,7 @@ export default function App() {
       <Suspense
         fallback={
           <div className="app-page" role="status">
-            Getting your page ready…
+            {t("Getting your page ready…")}
           </div>
         }
       >

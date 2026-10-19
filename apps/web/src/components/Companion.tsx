@@ -1,3 +1,4 @@
+import { t, useLocale } from "../i18n/index.ts";
 import { useAuthStore } from "../lib/api.ts";
 import type { BuddySettings } from "@poshan/shared";
 import { BuddyAvatar, type BuddyMood } from "./BuddyAvatar.tsx";
@@ -12,6 +13,7 @@ export function Companion({
   size?: number;
   buddy?: BuddySettings;
 }) {
+  useLocale();
   const savedBuddy = useAuthStore((state) => state.me?.companion);
   const buddy = selectedBuddy ?? savedBuddy;
   return (
@@ -30,7 +32,7 @@ export function Companion({
       />
       {message && (
         <p className="font-semibold leading-snug" aria-live="polite">
-          {message}
+          {t(message)}
         </p>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { t, useLocale } from "../i18n/index.ts";
 import { useEffect, useState } from "react";
 import {
   activeFestival,
@@ -6,6 +7,7 @@ import {
 } from "@poshan/shared";
 import { api, useAuthStore } from "../lib/api.ts";
 export function FastingReminder() {
+  useLocale();
   const me = useAuthStore((state) => state.me);
   const [settings, setSettings] = useState<LifestyleSettings | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -44,9 +46,13 @@ export function FastingReminder() {
   );
   const text =
     hour >= 4 && hour < 6
-      ? "Sehri reminder: make time for food and water. Check your local fasting times."
+      ? t(
+          "Sehri reminder: make time for food and water. Check your local fasting times.",
+        )
       : hour >= 18 && hour < 20
-        ? "Iftar reminder: make time for food and water. Check your local fasting times."
+        ? t(
+            "Iftar reminder: make time for food and water. Check your local fasting times.",
+          )
         : "";
   return text ? (
     <aside

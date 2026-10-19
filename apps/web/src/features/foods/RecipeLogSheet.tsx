@@ -1,13 +1,15 @@
-import { useState } from 'react';
-import { X } from 'lucide-react';
+import { errorMessage } from "../../i18n/index.ts";
+import { t, useLocale } from "../../i18n/index.ts";
+import { useState } from "react";
+import { X } from "lucide-react";
 import {
   roundSnapshotForDisplay,
   scaleSnapshot,
   type MealType,
   type RecipeSummary,
-} from '@poshan/shared';
-import { MealTypePicker } from '../../components/MealTypePicker.tsx';
-import { currentMealType, useTimezone } from '../../lib/day.ts';
+} from "@poshan/shared";
+import { MealTypePicker } from "../../components/MealTypePicker.tsx";
+import { currentMealType, useTimezone } from "../../lib/day.ts";
 
 /** Log a saved recipe by servings (e.g. 1.5). */
 export function RecipeLogSheet({
@@ -23,8 +25,9 @@ export function RecipeLogSheet({
     mealType: MealType;
   }) => Promise<void>;
 }) {
+  useLocale();
   const timezone = useTimezone();
-  const [servingsText, setServingsText] = useState('1');
+  const [servingsText, setServingsText] = useState("1");
   const [mealType, setMealType] = useState<MealType>(() =>
     currentMealType(timezone),
   );
@@ -45,7 +48,7 @@ export function RecipeLogSheet({
       await onLog({ recipeId: recipe.id, servings, mealType });
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Could not log this recipe',
+        err instanceof Error ? err.message : t("Could not log this recipe"),
       );
       setSaving(false);
     }
@@ -66,7 +69,7 @@ export function RecipeLogSheet({
         <div className="flex items-start justify-between gap-3">
           <div>
             <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-100">
-              My recipe
+              {t("My recipe")}
             </span>
             <h2
               id="recipe-sheet-title"
@@ -75,13 +78,14 @@ export function RecipeLogSheet({
               {recipe.name}
             </h2>
             <p className="text-sm text-stone-500">
-              Makes {recipe.servings} servings
+              {t("Makes ")}
+              {recipe.servings} {t(" servings")}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("Close")}
             className="size-11 rounded-2xl text-xl text-stone-500 hover:bg-stone-100"
           >
             <X size={20} />
@@ -89,7 +93,9 @@ export function RecipeLogSheet({
         </div>
 
         <label className="mt-5 flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-stone-700">Servings</span>
+          <span className="text-sm font-medium text-stone-700">
+            {t("Servings")}
+          </span>
           <input
             className="min-h-12 rounded-2xl border border-stone-200 px-4 text-center text-xl font-semibold outline-none ring-amber-500/30 focus:ring-2"
             type="number"
@@ -106,8 +112,17 @@ export function RecipeLogSheet({
             className="mt-3 rounded-2xl bg-amber-50 p-3 text-stone-700"
             aria-live="polite"
           >
-            About {portion.grams} g
-            {` · ${portion.energyKcal} kcal · P ${portion.proteinG} g · C ${portion.carbsG} g · F ${portion.fatG} g`}
+            {t("About ")}
+            {portion.grams} {t(" g")}
+            {t(
+              " · {{value1}} kcal · P {{value2}} g · C {{value3}} g · F {{value4}} g",
+              {
+                value1: portion.energyKcal,
+                value2: portion.proteinG,
+                value3: portion.carbsG,
+                value4: portion.fatG,
+              },
+            )}
           </p>
         ) : null}
 
@@ -120,11 +135,11 @@ export function RecipeLogSheet({
           disabled={!valid || saving}
           className="mt-3 min-h-12 w-full rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
         >
-          {saving ? 'Logging…' : 'Add to log'}
+          {saving ? t("Logging…") : t("Add to log")}
         </button>
         {error ? (
           <p className="mt-2 text-sm text-red-700" role="alert">
-            {error}
+            {errorMessage(error)}
           </p>
         ) : null}
       </div>

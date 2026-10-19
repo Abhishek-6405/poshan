@@ -1,3 +1,6 @@
+import { errorMessage } from "../../i18n/index.ts";
+import { t, useLocale, locale } from "../../i18n/index.ts";
+import i18n, { setLanguage } from "../../i18n/index.ts";
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -80,7 +83,7 @@ function firstIssue(result: {
 }) {
   return result.success
     ? null
-    : (result.error?.issues[0]?.message ?? "Please check this answer");
+    : (result.error?.issues[0]?.message ?? t("Please check this answer"));
 }
 
 function validateStep(step: StepId, a: Answers): string | null {
@@ -90,21 +93,21 @@ function validateStep(step: StepId, a: Answers): string | null {
     case "consent":
       return a.consentHealth
         ? null
-        : "Please agree so we can save your details safely.";
+        : t("Please agree so we can save your details safely.");
     case "dob":
       return firstIssue(DateOfBirthSchema.safeParse(a.dateOfBirth));
     case "sex":
-      return a.sex ? null : "Please pick one option.";
+      return a.sex ? null : t("Please pick one option.");
     case "height":
       return firstIssue(HeightCmSchema.safeParse(heightInCm(a)));
     case "weight":
       return firstIssue(WeightKgSchema.safeParse(Number(a.weightKg)));
     case "activity":
-      return a.activityLevel ? null : "Please pick one option.";
+      return a.activityLevel ? null : t("Please pick one option.");
     case "diet":
-      return a.dietType ? null : "Please pick one option.";
+      return a.dietType ? null : t("Please pick one option.");
     case "goal": {
-      if (!a.goalType) return "Please pick a goal.";
+      if (!a.goalType) return t("Please pick a goal.");
       const check = checkGoalAllowed(a.goalType, a.dateOfBirth);
       return "reason" in check ? check.reason : null;
     }
@@ -116,6 +119,7 @@ function validateStep(step: StepId, a: Answers): string | null {
 }
 
 export function OnboardingPage() {
+  useLocale();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const [stepIndex, setStepIndex] = useState(0);
@@ -138,7 +142,7 @@ export function OnboardingPage() {
     activityLevel: null,
     dietType: null,
     goalType: null,
-    language: "EN",
+    language: i18n.language.toUpperCase() as Language,
     buddy: { buddyType: "MANGO", buddyName: "Mango ji" },
   });
 
@@ -147,6 +151,7 @@ export function OnboardingPage() {
   const age = ageOf(answers.dateOfBirth);
 
   function update<K extends keyof Answers>(key: K, value: Answers[K]) {
+    if (key === "language" && typeof value === "string") setLanguage(value);
     setAnswers((prev) => ({ ...prev, [key]: value }));
     setError(null);
   }
@@ -184,7 +189,9 @@ export function OnboardingPage() {
       ...answers.buddy,
     });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Please check your answers");
+      setError(
+        parsed.error.issues[0]?.message ?? t("Please check your answers"),
+      );
       return;
     }
 
@@ -194,7 +201,7 @@ export function OnboardingPage() {
       setResult(await api.completeOnboarding(parsed.data));
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Could not save your answers";
+        err instanceof Error ? err.message : t("Could not save your answers");
       if (message.toLowerCase().includes("already complete")) {
         await loadMe();
         navigate("/", { replace: true });
@@ -219,17 +226,25 @@ export function OnboardingPage() {
   }
 
   const messages: Record<StepId, string> = {
-    name: `Hi, I'm ${answers.buddy.buddyName}! I'll help you eat smarter without the homework. What should I call you?`,
-    consent: "Before we talk about you, a quick promise about your data.",
-    dob: `Lovely to meet you, ${firstName}! When is your birthday? Your age helps me keep your plan safe.`,
-    sex: "This helps me estimate how much energy your body uses.",
-    height: "How tall are you?",
-    weight: "And your weight today? No judgement — it's just a starting point.",
-    activity: "How active is a normal week for you?",
-    diet: "What do you usually eat?",
-    goal: "What would you like to work towards?",
-    language: "Which language feels most comfortable?",
-    buddy: "Pick your food buddy",
+    name: t(
+      "Hi, I'm {{value1}}! I'll help you eat smarter without the homework. What should I call you?",
+      { value1: answers.buddy.buddyName },
+    ),
+    consent: t("Before we talk about you, a quick promise about your data."),
+    dob: t(
+      "Lovely to meet you, {{value1}}! When is your birthday? Your age helps me keep your plan safe.",
+      { value1: firstName },
+    ),
+    sex: t("This helps me estimate how much energy your body uses."),
+    height: t("How tall are you?"),
+    weight: t(
+      "And your weight today? No judgement — it's just a starting point.",
+    ),
+    activity: t("How active is a normal week for you?"),
+    diet: t("What do you usually eat?"),
+    goal: t("What would you like to work towards?"),
+    language: t("Which language feels most comfortable?"),
+    buddy: t("Pick your food buddy"),
   };
 
   return (
@@ -241,11 +256,14 @@ export function OnboardingPage() {
           disabled={stepIndex === 0}
           className="min-h-11 rounded-2xl px-3 text-sm font-semibold text-stone-700 transition hover:bg-white/70 disabled:invisible"
         >
-          ← Back
+          {t("← Back")}
         </button>
         <ol
           className="flex gap-1.5"
-          aria-label={`Step ${stepIndex + 1} of ${STEPS.length}`}
+          aria-label={t("Step {{value1}} of {{value2}}", {
+            value1: stepIndex + 1,
+            value2: STEPS.length,
+          })}
         >
           {STEPS.map((id, i) => (
             <li
@@ -275,7 +293,7 @@ export function OnboardingPage() {
         <div className="mt-6 flex flex-col gap-3">
           {step === "name" ? (
             <TextInput
-              label="Your name"
+              label={t("Your name")}
               value={answers.displayName}
               onChange={(v) => update("displayName", v)}
               autoComplete="given-name"
@@ -292,7 +310,7 @@ export function OnboardingPage() {
 
           {step === "dob" ? (
             <TextInput
-              label="Date of birth"
+              label={t("Date of birth")}
               type="date"
               value={answers.dateOfBirth}
               onChange={(v) => update("dateOfBirth", v)}
@@ -315,7 +333,7 @@ export function OnboardingPage() {
 
           {step === "weight" ? (
             <TextInput
-              label="Weight (kg)"
+              label={t("Weight (kg)")}
               type="number"
               inputMode="decimal"
               value={answers.weightKg}
@@ -353,8 +371,9 @@ export function OnboardingPage() {
               />
               {age !== null && age < 18 ? (
                 <p className="text-sm text-stone-600">
-                  While you are still growing, we focus on healthy habits
-                  instead of weight loss.
+                  {t(
+                    "While you are still growing, we focus on healthy habits instead of weight loss.",
+                  )}
                 </p>
               ) : null}
             </>
@@ -368,7 +387,7 @@ export function OnboardingPage() {
                 onSelect={(v) => update("language", v)}
               />
               <p className="text-sm text-stone-500">
-                Full Hindi and Marathi screens are coming soon.
+                {t("The screens are available in Hindi and Marathi.")}
               </p>
             </>
           ) : null}
@@ -383,7 +402,7 @@ export function OnboardingPage() {
 
         {error ? (
           <p className="mt-4 text-sm text-red-700" role="alert">
-            {error}
+            {errorMessage(error)}
           </p>
         ) : null}
 
@@ -395,12 +414,12 @@ export function OnboardingPage() {
             className="min-h-12 w-full rounded-2xl bg-amber-600 px-4 py-3 text-base font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
           >
             {submitting
-              ? "Making your plan…"
+              ? t("Making your plan…")
               : step === "buddy"
-                ? `Meet ${answers.buddy.buddyName}`
+                ? t("Meet {{value1}}", { value1: answers.buddy.buddyName })
                 : stepIndex === STEPS.length - 1
-                  ? "Make my plan"
-                  : "Next"}
+                  ? t("Make my plan")
+                  : t("Next")}
           </button>
         </div>
       </section>
@@ -417,7 +436,8 @@ function PlanReady({
   name: string;
   onContinue: () => void;
 }) {
-  const t = result.macroTarget;
+  useLocale();
+  const targets = result.macroTarget;
   return (
     <main className="poshan-fade-in mx-auto flex min-h-svh w-full max-w-md flex-col px-4 py-10">
       <div className="flex items-center gap-3">
@@ -426,31 +446,34 @@ function PlanReady({
           name={result.companion.buddyName}
           mood="celebrating"
         />
-        <h1 className="text-2xl font-bold">Your plan is ready, {name}!</h1>
+        <h1 className="text-2xl font-bold">
+          {t("Your plan is ready, ")}
+          {name}!
+        </h1>
       </div>
       <div className="mt-6 rounded-3xl bg-white/85 p-6 shadow-sm ring-1 ring-amber-100">
         <>
           <h1 className="text-2xl font-semibold text-stone-900">
-            Your first daily targets
+            {t("Your first daily targets")}
           </h1>
           <TargetGrid
-            calories={t.caloriesKcal}
-            protein={t.proteinG}
-            carbs={t.carbsG}
-            fat={t.fatG}
+            calories={targets.caloriesKcal}
+            protein={targets.proteinG}
+            carbs={targets.carbsG}
+            fat={targets.fatG}
           />
           <p className="mt-4 text-sm text-stone-600">
-            {result.plan.explanation}
+            {t(result.plan.explanation)}
           </p>
         </>
       </div>
-      <p className="mt-4 text-xs text-stone-500">{MEDICAL_DISCLAIMER}</p>
+      <p className="mt-4 text-xs text-stone-500">{t(MEDICAL_DISCLAIMER)}</p>
       <button
         type="button"
         onClick={onContinue}
         className="mt-auto min-h-12 w-full rounded-2xl bg-amber-600 px-4 py-3 text-base font-semibold text-white transition hover:bg-amber-700"
       >
-        Go to Home
+        {t("Go to Home")}
       </button>
     </main>
   );
@@ -469,23 +492,28 @@ export function TargetGrid({
   fat: number;
   compact?: boolean;
 }) {
+  useLocale();
   const items = [
     {
-      label: "Calories",
-      value: `${calories.toLocaleString("en-IN")} kcal`,
+      label: t("Calories"),
+      value: `${calories.toLocaleString(locale())} kcal`,
       tone: "bg-amber-100 text-amber-900",
     },
     {
-      label: "Protein",
+      label: t("Protein"),
       value: `${protein} g`,
       tone: "bg-emerald-100 text-emerald-900",
     },
     {
-      label: "Carbs",
+      label: t("Carbs"),
       value: `${carbs} g`,
       tone: "bg-yellow-100 text-yellow-900",
     },
-    { label: "Fat", value: `${fat} g`, tone: "bg-orange-100 text-orange-900" },
+    {
+      label: t("Fat"),
+      value: `${fat} g`,
+      tone: "bg-orange-100 text-orange-900",
+    },
   ];
   return (
     <dl
@@ -493,11 +521,11 @@ export function TargetGrid({
     >
       {items.map((item) => (
         <div
-          key={item.label}
+          key={t(item.label)}
           className={`rounded-2xl ${compact ? "p-2" : "p-4"} ${item.tone}`}
         >
           <dt className={`${compact ? "text-xs" : "text-sm"} font-medium`}>
-            {item.label}
+            {t(item.label)}
           </dt>
           <dd
             className={`mt-1 font-heading ${compact ? "text-base" : "text-xl"} font-bold`}
@@ -515,6 +543,7 @@ export function HabitList({
 }: {
   dietType: DietType | null | undefined;
 }) {
+  useLocale();
   return (
     <ul className="mt-4 flex flex-col gap-2">
       {getGentleHabits(dietType).map((habit) => (
@@ -536,26 +565,33 @@ function ConsentCard({
   checked: boolean;
   onChange: (v: boolean) => void;
 }) {
+  useLocale();
   return (
     <div className="rounded-3xl bg-white/85 p-5 text-stone-700 shadow-sm ring-1 ring-amber-100">
       <h2 className="text-lg font-semibold text-stone-900">
-        Your health data, in simple words
+        {t("Your health data, in simple words")}
       </h2>
       <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm">
         <li>
-          <strong>What we store:</strong> your date of birth, sex, height,
-          weight, activity level, diet type and goal.
+          <strong>{t("What we store:")}</strong>{" "}
+          {t(
+            " your date of birth, sex, height, weight, activity level, diet type and goal.",
+          )}
         </li>
         <li>
-          <strong>Why:</strong> to work out safe calorie and protein targets for
-          you.
+          <strong>{t("Why:")}</strong>{" "}
+          {t(" to work out safe calorie and protein targets for you.")}
         </li>
         <li>
-          <strong>Who sees it:</strong> only you. We never share your weight or
-          body data with friends or advertisers.
+          <strong>{t("Who sees it:")}</strong>{" "}
+          {t(
+            " only you. We never share your weight or body data with friends or advertisers.",
+          )}
         </li>
         <li>
-          You can download your data or delete your account from your Profile.
+          {t(
+            "You can download your data or delete your account from your Profile.",
+          )}
         </li>
       </ul>
       <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3">
@@ -566,7 +602,7 @@ function ConsentCard({
           onChange={(e) => onChange(e.target.checked)}
         />
         <span className="text-sm font-medium text-stone-900">
-          I agree to Poshan storing my health data for these reasons.
+          {t("I agree to Poshan storing my health data for these reasons.")}
         </span>
       </label>
     </div>
@@ -582,9 +618,10 @@ function HeightInput({
   update: <K extends keyof Answers>(key: K, value: Answers[K]) => void;
   onEnter: () => void;
 }) {
+  useLocale();
   return (
     <>
-      <div className="flex gap-2" role="group" aria-label="Height unit">
+      <div className="flex gap-2" role="group" aria-label={t("Height unit")}>
         {(["cm", "ft"] as const).map((unit) => (
           <button
             key={unit}
@@ -597,13 +634,13 @@ function HeightInput({
                 : "bg-white text-stone-700 ring-stone-200"
             }`}
           >
-            {unit === "cm" ? "Centimetres" : "Feet & inches"}
+            {unit === "cm" ? t("Centimetres") : t("Feet & inches")}
           </button>
         ))}
       </div>
       {answers.heightUnit === "cm" ? (
         <TextInput
-          label="Height (cm)"
+          label={t("Height (cm)")}
           type="number"
           inputMode="decimal"
           value={answers.heightCm}
@@ -613,7 +650,7 @@ function HeightInput({
       ) : (
         <div className="grid grid-cols-2 gap-3">
           <TextInput
-            label="Feet"
+            label={t("Feet")}
             type="number"
             inputMode="numeric"
             value={answers.heightFt}
@@ -621,7 +658,7 @@ function HeightInput({
             onEnter={onEnter}
           />
           <TextInput
-            label="Inches"
+            label={t("Inches")}
             type="number"
             inputMode="numeric"
             value={answers.heightIn}
@@ -643,6 +680,7 @@ export function ChoiceList<T extends string>({
   value: T | null;
   onSelect: (value: T) => void;
 }) {
+  useLocale();
   return (
     <div className="flex flex-col gap-2" role="radiogroup">
       {options.map((option) => {
@@ -661,12 +699,12 @@ export function ChoiceList<T extends string>({
                 : "bg-white text-stone-800 ring-stone-200 hover:ring-amber-300"
             }`}
           >
-            <span className="block font-semibold">{option.label}</span>
+            <span className="block font-semibold">{t(option.label)}</span>
             {option.hint ? (
               <span
                 className={`block text-sm ${selected ? "text-amber-50" : "text-stone-500"}`}
               >
-                {option.hint}
+                {t(option.hint)}
               </span>
             ) : null}
           </button>
@@ -695,6 +733,7 @@ function TextInput({
   max?: string;
   onEnter?: () => void;
 }): ReactNode {
+  useLocale();
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-sm font-medium text-stone-700">{label}</span>
