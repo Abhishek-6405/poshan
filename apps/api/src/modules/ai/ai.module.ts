@@ -8,6 +8,13 @@ import { AiController } from './ai.controller';
 import { AiMealTextParser } from './ai-meal-text.parser';
 import { AiService } from './ai.service';
 import { AnthropicAiService } from './anthropic-ai.service';
+import { OllamaAiService } from './ollama-ai.service';
+import { PhotoScanJobsService } from './photo-scan-jobs.service';
+import {
+  MEAL_PHOTO_PROVIDER,
+  selectPhotoProvider,
+  type MealPhotoProvider,
+} from './meal-photo-provider';
 
 @Module({
   imports: [JwtModule.register({}), FoodsModule],
@@ -15,7 +22,22 @@ import { AnthropicAiService } from './anthropic-ai.service';
   providers: [
     JwtAuthGuard,
     AiService,
+    PhotoScanJobsService,
     AnthropicAiService,
+    OllamaAiService,
+    {
+      provide: MEAL_PHOTO_PROVIDER,
+      inject: [AnthropicAiService, OllamaAiService],
+      useFactory: (
+        anthropic: AnthropicAiService,
+        ollama: OllamaAiService,
+      ): MealPhotoProvider =>
+        selectPhotoProvider<MealPhotoProvider>(
+          process.env.AI_PROVIDER,
+          anthropic,
+          ollama,
+        ),
+    },
     RuleBasedMealTextParser,
     AiMealTextParser,
     { provide: MEAL_TEXT_PARSER, useExisting: AiMealTextParser },

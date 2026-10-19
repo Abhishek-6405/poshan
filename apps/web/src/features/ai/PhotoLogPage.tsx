@@ -2,6 +2,7 @@ import { errorMessage } from "../../i18n/index.ts";
 import { foodName } from "../../i18n/index.ts";
 import { t, useLocale } from "../../i18n/index.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -27,6 +28,7 @@ import {
   type MealType,
   type PhotoLoggingStatus,
   type PhotoScanItem,
+  type PhotoScanJob,
 } from "@poshan/shared";
 import { MealTypePicker } from "../../components/MealTypePicker.tsx";
 import { Button, Card } from "../../components/ui.tsx";
@@ -36,6 +38,7 @@ import { announceRewards } from "../../lib/rewards.ts";
 import { currentMealType, useTimezone } from "../../lib/day.ts";
 import { unitLabel } from "../../lib/labels.ts";
 import { FoodDataBadge } from "../foods/FoodBits.tsx";
+import { PhotoScanExperience } from "./PhotoScanExperience.tsx";
 
 const OIL_OPTIONS = [
   {
@@ -95,7 +98,7 @@ async function compressPhoto(file: File): Promise<Blob> {
   }
   const bitmap = await createImageBitmap(file);
   try {
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, 768 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -103,7 +106,7 @@ async function compressPhoto(file: File): Promise<Blob> {
     if (!context) throw new Error(t("This browser cannot prepare the photo."));
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const jpeg = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", 0.82),
+      canvas.toBlob(resolve, "image/jpeg", 0.8),
     );
     if (!jpeg) throw new Error(t("This photo could not be prepared."));
     return jpeg;
@@ -153,9 +156,15 @@ function initialRows(items: PhotoScanItem[]): ScanRow[] {
 
 export function PhotoLogPage() {
   useLocale();
+  const reduceMotion = useReducedMotion();
   const timezone = useTimezone();
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
+  const retainedPhoto = useRef<Blob | null>(null);
+  const activeScan = useRef<string | null>(null);
+  const scanAttempt = useRef(0);
+  const [scanJob, setScanJob] = useState<PhotoScanJob | null>(null);
+  const [startingScan, setStartingScan] = useState(false);
   const [status, setStatus] = useState<PhotoLoggingStatus | null>(null);
   const [scanMeta, setScanMeta] = useState<{
     targets: {
@@ -182,6 +191,16 @@ export function PhotoLogPage() {
   const [oilGrams, setOilGrams] = useState<number>(OIL_CHOICES.NORMAL);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(
+    () => () => {
+      scanAttempt.current++;
+      retainedPhoto.current = null;
+      if (activeScan.current)
+        void api.cancelPhotoScan(activeScan.current).catch(() => {});
+    },
+    [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -233,35 +252,142 @@ export function PhotoLogPage() {
 
   async function scan(file?: File) {
     if (!file) return;
-    setBusy(true);
+    const attempt = ++scanAttempt.current;
+    setStartingScan(true);
     setError("");
     setRows(null);
+    setScanJob(null);
+    retainedPhoto.current = file;
+    setPreviewUrl(URL.createObjectURL(file));
     try {
       const image = await compressPhoto(file);
-      const result = await api.scanMealPhoto(image);
-      setPreviewUrl((previous) => {
-        if (previous) URL.revokeObjectURL(previous);
-        return URL.createObjectURL(image);
-      });
-      setScanMeta({ targets: result.targets, tip: result.tip });
-      setStatus((previous) =>
-        previous
-          ? { ...previous, scansRemaining: result.scansRemaining }
-          : previous,
-      );
-      setRows(initialRows(result.items));
-      setOilGrams(OIL_CHOICES.NORMAL);
+      if (attempt !== scanAttempt.current) return;
+      retainedPhoto.current = image;
+      await startScan(image, attempt);
     } catch (err) {
+      if (attempt !== scanAttempt.current) return;
       setError(
         err instanceof Error
           ? err.message
           : t("Photo scan is unavailable right now."),
       );
+      setScanJob({
+        scanId: "",
+        status: "failed",
+        result: null,
+        error:
+          err instanceof Error
+            ? err.message
+            : "Photo scan is unavailable right now.",
+      });
     } finally {
-      setBusy(false);
+      if (attempt === scanAttempt.current) setStartingScan(false);
       if (inputRef.current) inputRef.current.value = "";
     }
   }
+
+  async function startScan(image: Blob, attempt: number): Promise<void> {
+    const job = await api.startPhotoScan(image);
+    if (attempt !== scanAttempt.current) {
+      void api.cancelPhotoScan(job.scanId).catch(() => {});
+      return;
+    }
+    activeScan.current = job.scanId;
+    setScanJob(job);
+  }
+
+  async function retryScan() {
+    const image = retainedPhoto.current;
+    if (!image) return;
+    const attempt = ++scanAttempt.current;
+    setStartingScan(true);
+    setError("");
+    setScanJob(null);
+    try {
+      const prepared =
+        image instanceof File ? await compressPhoto(image) : image;
+      retainedPhoto.current = prepared;
+      await startScan(prepared, attempt);
+    } catch (reason) {
+      if (attempt === scanAttempt.current)
+        setScanJob({
+          scanId: "",
+          status: "failed",
+          result: null,
+          error:
+            reason instanceof Error
+              ? reason.message
+              : "Photo scan is unavailable right now.",
+        });
+    } finally {
+      if (attempt === scanAttempt.current) setStartingScan(false);
+    }
+  }
+
+  function cancelScan(search = false) {
+    scanAttempt.current++;
+    const scanId = activeScan.current;
+    activeScan.current = null;
+    if (scanId) void api.cancelPhotoScan(scanId).catch(() => {});
+    setScanJob(null);
+    setStartingScan(false);
+    retainedPhoto.current = null;
+    setPreviewUrl(null);
+    setError("");
+    if (search) navigate("/foods");
+  }
+
+  useEffect(() => {
+    if (!scanJob?.scanId || ["done", "failed"].includes(scanJob.status)) return;
+    const scanId = scanJob.scanId;
+    const attempt = scanAttempt.current;
+    let timer: number | undefined;
+    let stopped = false;
+    async function check() {
+      try {
+        const next = await api.getPhotoScan(scanId);
+        if (stopped || attempt !== scanAttempt.current) return;
+        setScanJob(next);
+        if (next.status === "done" && next.result) {
+          activeScan.current = null;
+          setScanMeta({ targets: next.result.targets, tip: next.result.tip });
+          setStatus((previous) =>
+            previous
+              ? { ...previous, scansRemaining: next.result!.scansRemaining }
+              : previous,
+          );
+          setRows(initialRows(next.result.items));
+          setOilGrams(OIL_CHOICES.NORMAL);
+          return;
+        }
+        if (next.status === "failed") {
+          activeScan.current = null;
+          setError(next.error ?? "Photo scan is unavailable right now.");
+          return;
+        }
+        timer = window.setTimeout(() => void check(), 2000);
+      } catch (reason) {
+        if (stopped || attempt !== scanAttempt.current) return;
+        void api.cancelPhotoScan(scanId).catch(() => {});
+        activeScan.current = null;
+        const message =
+          reason instanceof Error
+            ? reason.message
+            : "Photo scan is unavailable right now.";
+        setError(message);
+        setScanJob({ scanId, status: "failed", result: null, error: message });
+      }
+    }
+    timer = window.setTimeout(() => void check(), 2000);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [scanJob?.scanId, scanJob?.status]);
+
+  const scanning =
+    startingScan ||
+    (scanJob !== null && !["done", "failed"].includes(scanJob.status));
 
   async function searchForFood(row: ScanRow) {
     if (!row.searchText.trim()) return;
@@ -277,7 +403,11 @@ export function PhotoLogPage() {
     }
   }
 
-  async function selectFood(rowId: string, food: FoodSummary) {
+  async function selectFood(
+    rowId: string,
+    food: FoodSummary,
+    confirmed = false,
+  ) {
     try {
       const detail = (await api.getFood(food.id)).food;
       update(rowId, {
@@ -285,6 +415,7 @@ export function PhotoLogPage() {
         unitName: detail.defaultUnit?.name ?? "g",
         unitMatched: true,
         searchResults: [],
+        ...(confirmed ? { include: true, plateCheck: false } : {}),
       });
     } catch (err) {
       setError(
@@ -483,7 +614,7 @@ export function PhotoLogPage() {
             aria-label={t("Photo scan limit information")}
             aria-describedby="photo-scan-limit-info"
             title={t(
-              "Each photo scan uses our AI partner. You can scan up to 20 meals a day. Resets at midnight.",
+              "Your photo is checked by our food recognition system. It is not saved.",
             )}
             className="inline-flex size-7 items-center justify-center rounded-full"
           >
@@ -491,7 +622,7 @@ export function PhotoLogPage() {
           </button>
           <span id="photo-scan-limit-info" className="sr-only">
             {t(
-              "Each photo scan uses our AI partner. You can scan up to 20 meals a day. Resets at midnight.",
+              "Your photo is checked by our food recognition system. It is not saved.",
             )}
           </span>
         </span>
@@ -523,7 +654,7 @@ export function PhotoLogPage() {
           </h2>
           <p className="my-3">
             {t(
-              "Your photo is sent to our AI partner to recognise the food, then deleted.",
+              "Your photo is checked by our food recognition system. It is not saved.",
             )}
           </p>
           <Button disabled={busy} onClick={() => void acceptNotice()}>
@@ -535,7 +666,7 @@ export function PhotoLogPage() {
             </p>
           )}
         </section>
-      ) : status.scansRemaining <= 0 ? (
+      ) : status.scansRemaining <= 0 && !rows && !scanJob && !startingScan ? (
         <Card role="status">
           <p className="font-semibold">
             {t("You’ve used today’s photo scans.")}
@@ -548,36 +679,59 @@ export function PhotoLogPage() {
         </Card>
       ) : (
         <>
-          <label className="flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-[20px] bg-mango-deep px-4 py-3 font-heading text-lg font-bold text-white">
+          <label
+            className={`${scanning || scanJob?.status === "failed" ? "hidden" : "flex"} min-h-14 cursor-pointer items-center justify-center gap-2 rounded-[20px] bg-mango-deep px-4 py-3 font-heading text-lg font-bold text-white`}
+          >
             <Camera size={22} />
-            {busy ? t("Recognising foods…") : t("Take or choose a meal photo")}
+            {busy ? t("Scanning...") : t("Take or choose a meal photo")}
             <input
               ref={inputRef}
               className="sr-only"
               type="file"
               accept="image/*"
               capture="environment"
-              disabled={busy}
+              disabled={busy || scanning}
               onChange={(event) => void scan(event.currentTarget.files?.[0])}
             />
           </label>
           <p className="text-sm text-muted">
             {t("Photos are resized for recognition and are not saved.")}
           </p>
-          {error && (
+          {previewUrl && (
+            <PhotoScanExperience
+              photo={previewUrl}
+              status={startingScan ? "queued" : (scanJob?.status ?? "queued")}
+              error={scanJob?.error ?? error}
+              onCancel={() => cancelScan()}
+              onSearch={() => cancelScan(true)}
+              onRetry={() => void retryScan()}
+            />
+          )}
+          {error && scanJob?.status !== "failed" && (
             <p role="alert" className="text-red-700">
               {errorMessage(error)}
             </p>
           )}
           {rows && (
             <>
-              {previewUrl && (
-                <img
-                  src={previewUrl}
-                  alt={t("Your meal photo")}
-                  className="w-full rounded-2xl object-cover"
-                />
-              )}
+              <section
+                className="rounded-2xl bg-ink p-4 text-cream"
+                aria-label={t("Meal total")}
+              >
+                <h2 className="font-heading text-xl font-bold">
+                  {t("Meal total")}
+                </h2>
+                <p className="font-heading text-3xl font-extrabold">
+                  {Math.round(totals.energyKcal)}{" "}
+                  <span className="text-base">{t("kcal")}</span>
+                </p>
+                <p className="text-sm">
+                  {t("Protein")} {Math.round(totals.proteinG * 10) / 10}{" "}
+                  {t("g")} · {t("Carbs")} {Math.round(totals.carbsG * 10) / 10}{" "}
+                  {t("g")} · {t("Fat")} {Math.round(totals.fatG * 10) / 10}{" "}
+                  {t("g")}
+                </p>
+              </section>
               <Button
                 variant="outline"
                 aria-expanded={addFoodOpen}
@@ -634,7 +788,11 @@ export function PhotoLogPage() {
                     )}
                 </section>
               )}
-              {rows.map((row) => {
+              {rows.map((row, rowIndex) => {
+                const choices = [
+                  ...(row.food ? [row.food] : []),
+                  ...row.alternatives,
+                ].slice(0, 2);
                 const units = row.food ? unitsFor(row.food) : [];
                 const unit = units.find((value) => value.name === row.unitName);
                 const quantity = Number(row.quantityText);
@@ -647,7 +805,16 @@ export function PhotoLogPage() {
                       ).display
                     : null;
                 return (
-                  <Card key={row.id}>
+                  <motion.section
+                    key={row.id}
+                    className="card"
+                    initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.25,
+                      delay: reduceMotion ? 0 : Math.min(rowIndex * 0.12, 0.8),
+                    }}
+                  >
                     <div className="flex items-start gap-3">
                       <input
                         aria-label={t("Include {{value1}}", {
@@ -683,6 +850,29 @@ export function PhotoLogPage() {
                             <p className="font-semibold">
                               {t("Is this on your plate?")}
                             </p>
+                            {choices.length === 2 && (
+                              <div className="my-2 space-y-2">
+                                <p className="text-sm">
+                                  {t("Is this {{value1}} or {{value2}}?", {
+                                    value1: foodName(choices[0]),
+                                    value2: foodName(choices[1]),
+                                  })}
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  {choices.map((choice) => (
+                                    <Button
+                                      key={choice.id}
+                                      variant="outline"
+                                      onClick={() =>
+                                        void selectFood(row.id, choice, true)
+                                      }
+                                    >
+                                      {foodName(choice)}
+                                    </Button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                             <div className="mt-2 flex gap-2">
                               <Button
                                 onClick={() =>
@@ -719,6 +909,13 @@ export function PhotoLogPage() {
                               </span>
                             </div>
                             <FoodDataBadge food={row.food} />
+                            {nutrition && (
+                              <p className="mt-1 text-sm text-muted">
+                                {t("Protein")} {nutrition.proteinG} {t("g")} ·{" "}
+                                {t("Carbs")} {nutrition.carbsG} {t("g")} ·{" "}
+                                {t("Fat")} {nutrition.fatG} {t("g")}
+                              </p>
+                            )}
                             <p className="text-sm text-muted">
                               {t("Seen: ")}
                               {row.seenName} {t(" → Matched: ")}
@@ -917,7 +1114,7 @@ export function PhotoLogPage() {
                         )}
                       </div>
                     </div>
-                  </Card>
+                  </motion.section>
                 );
               })}
               {removedRow && (
@@ -1031,7 +1228,7 @@ export function PhotoLogPage() {
                     ] as const
                   ).map(([label, value, target]) => (
                     <div key={label} className="rounded-2xl bg-white/10 p-3">
-                      <p className="text-xs text-mango-wash">{label}</p>
+                      <p className="text-xs text-mango-wash">{t(label)}</p>
                       <p className="font-heading text-xl font-bold">
                         {Math.round(value * 10) / 10} {t(" g")}
                       </p>
@@ -1067,12 +1264,7 @@ export function PhotoLogPage() {
               >
                 <span className="flex items-center justify-center gap-2">
                   <Check size={19} />
-                  {busy
-                    ? t("Logging…")
-                    : t("Log {{value1}} · {{value2}} kcal", {
-                        value1: t(mealType),
-                        value2: Math.round(totals.energyKcal),
-                      })}
+                  {busy ? t("Logging…") : t("Looks right? Log it")}
                 </span>
               </Button>
               {error && (

@@ -21,6 +21,10 @@ import {
 import { AiMealTextParser } from './ai-meal-text.parser';
 import { AiService, MIN_AI_FOOD_MATCH_SCORE } from './ai.service';
 import { RuleBasedMealTextParser } from '../meals/parser/rule-based-meal-text.parser';
+import {
+  OllamaOfflineFailure,
+  OLLAMA_OFFLINE_MESSAGE,
+} from './ollama-ai.service';
 
 const USER_ID = '11111111-1111-1111-1111-111111111111';
 const FOOD_ID = '22222222-2222-2222-2222-222222222222';
@@ -228,6 +232,52 @@ describe('Photo nutrition matching and daily usage', () => {
     expect(image.every((byte) => byte === 0)).toBe(true);
     expect(tx.$queryRaw).toHaveBeenCalled();
     expect(tx.aiDailyUsage.updateMany).toHaveBeenCalled();
+  });
+
+  it('routes only photos to the selected provider and keeps database nutrition and scan accounting', async () => {
+    const ollama = {
+      available: true,
+      identifyPhoto: jest.fn().mockResolvedValue(PHOTO_MEAL),
+    };
+    service = new AiService(
+      prisma as unknown as PrismaService,
+      foods as unknown as FoodsService,
+      anthropic as unknown as AnthropicAiService,
+      ollama,
+    );
+    const result = await service.scanMealPhoto(
+      USER_ID,
+      Buffer.from('image'),
+      'image/jpeg',
+    );
+    expect(ollama.identifyPhoto).toHaveBeenCalledWith(
+      expect.any(Buffer),
+      'image/jpeg',
+      'VEGETARIAN',
+      undefined,
+    );
+    expect(anthropic.identifyPhoto).not.toHaveBeenCalled();
+    expect(result.items[0].nutrition?.energyKcal).toBe(165);
+    expect(tx.aiDailyUsage.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves the friendly Ollama offline message in the API and clears the image', async () => {
+    const ollama = {
+      available: true,
+      identifyPhoto: jest.fn().mockRejectedValue(new OllamaOfflineFailure()),
+    };
+    service = new AiService(
+      prisma as unknown as PrismaService,
+      foods as unknown as FoodsService,
+      anthropic as unknown as AnthropicAiService,
+      ollama,
+    );
+    const image = Buffer.from('image');
+    await expect(
+      service.scanMealPhoto(USER_ID, image, 'image/jpeg'),
+    ).rejects.toThrow(OLLAMA_OFFLINE_MESSAGE);
+    expect(image.every((byte) => byte === 0)).toBe(true);
+    expect(anthropic.identifyPhoto).not.toHaveBeenCalled();
   });
 
   it('returns three closest correction choices when no food clears the strict threshold', async () => {
@@ -486,14 +536,56 @@ describe('Photo nutrition matching and daily usage', () => {
     expect(scoreFoodMatch('pav', databaseFoods[5])).toBe(0.9);
   });
 
-  it('enforces the per-user daily cap atomically before calling the model', async () => {
-    tx.aiDailyUsage.updateMany.mockResolvedValue({ count: 0 });
+  it('rejects an exhausted daily allowance before calling the model', async () => {
+    prisma.aiDailyUsage.findUnique.mockResolvedValue({ mealPhotoScans: 20 });
     const image = Buffer.from('image');
     await expect(
       service.scanMealPhoto(USER_ID, image, 'image/jpeg'),
     ).rejects.toMatchObject({ status: 429 });
     expect(anthropic.identifyPhoto).not.toHaveBeenCalled();
     expect(image.every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('enforces the daily cap atomically when a successful result is ready', async () => {
+    tx.aiDailyUsage.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      service.scanMealPhoto(USER_ID, Buffer.from('image'), 'image/jpeg'),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(anthropic.identifyPhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not charge failed recognition and clears the photo', async () => {
+    anthropic.identifyPhoto.mockRejectedValueOnce(
+      new AiProviderFailure('UNREADABLE'),
+    );
+    const image = Buffer.from('image');
+    await expect(
+      service.scanMealPhoto(USER_ID, image, 'image/jpeg'),
+    ).rejects.toThrow();
+    expect(tx.aiDailyUsage.updateMany).not.toHaveBeenCalled();
+    expect(image.every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('reports real pipeline stages before charging a completed scan', async () => {
+    const stages: string[] = [];
+    await service.scanMealPhoto(USER_ID, Buffer.from('image'), 'image/jpeg', {
+      onStage: (stage) => stages.push(stage),
+    });
+    expect(stages).toEqual(['finding_dishes', 'matching_foods', 'calculating']);
+    expect(tx.aiDailyUsage.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not charge a cancelled or timed-out scan', async () => {
+    const controller = new AbortController();
+    await expect(
+      service.scanMealPhoto(USER_ID, Buffer.from('image'), 'image/jpeg', {
+        signal: controller.signal,
+        onStage: (stage) => {
+          if (stage === 'matching_foods') controller.abort();
+        },
+      }),
+    ).rejects.toThrow();
+    expect(tx.aiDailyUsage.updateMany).not.toHaveBeenCalled();
   });
 
   it('rejects scans before privacy notice acceptance', async () => {

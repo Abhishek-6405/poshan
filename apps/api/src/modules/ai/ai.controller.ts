@@ -2,7 +2,11 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
   Post,
   UnsupportedMediaTypeException,
   UploadedFile,
@@ -19,6 +23,7 @@ import {
 } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AiService, MAX_MEAL_PHOTO_BYTES } from './ai.service';
+import { PhotoScanJobsService } from './photo-scan-jobs.service';
 
 const MealPhotoInterceptor = FileInterceptor('photo', {
   limits: { fileSize: MAX_MEAL_PHOTO_BYTES, files: 1 },
@@ -37,7 +42,10 @@ const MealPhotoInterceptor = FileInterceptor('photo', {
 @Controller('ai')
 @UseGuards(JwtAuthGuard)
 export class AiController {
-  constructor(private readonly ai: AiService) {}
+  constructor(
+    private readonly ai: AiService,
+    private readonly jobs: PhotoScanJobsService,
+  ) {}
 
   @Get('photo-status')
   photoStatus(@CurrentUser() user: AuthRequestUser) {
@@ -53,6 +61,7 @@ export class AiController {
   }
 
   @Post('meal-photo')
+  @HttpCode(202)
   @Throttle({ default: { limit: 6, ttl: 60_000 } })
   @UseInterceptors(MealPhotoInterceptor)
   scanMealPhoto(
@@ -60,10 +69,26 @@ export class AiController {
     @UploadedFile() file?: { buffer: Buffer; mimetype: string },
   ) {
     if (!file) throw new BadRequestException('Choose a meal photo to scan.');
-    return this.ai.scanMealPhoto(
+    return this.jobs.create(
       user.userId,
       file.buffer,
       file.mimetype as 'image/jpeg' | 'image/png',
     );
+  }
+
+  @Get('scan/:scanId')
+  scanStatus(
+    @CurrentUser() user: AuthRequestUser,
+    @Param('scanId', new ParseUUIDPipe()) scanId: string,
+  ) {
+    return this.jobs.get(user.userId, scanId);
+  }
+
+  @Delete('scan/:scanId')
+  cancelScan(
+    @CurrentUser() user: AuthRequestUser,
+    @Param('scanId', new ParseUUIDPipe()) scanId: string,
+  ) {
+    return this.jobs.cancel(user.userId, scanId);
   }
 }

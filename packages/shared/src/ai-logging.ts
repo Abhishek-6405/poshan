@@ -102,6 +102,23 @@ export const PhotoScanResponseSchema = z.object({
 });
 export type PhotoScanResponse = z.infer<typeof PhotoScanResponseSchema>;
 
+export const PhotoScanStatusSchema = z.enum([
+  "queued",
+  "finding_dishes",
+  "matching_foods",
+  "calculating",
+  "done",
+  "failed",
+]);
+export type PhotoScanStatus = z.infer<typeof PhotoScanStatusSchema>;
+export const PhotoScanJobSchema = z.object({
+  scanId: z.string().uuid(),
+  status: PhotoScanStatusSchema,
+  result: PhotoScanResponseSchema.nullable(),
+  error: z.string().nullable(),
+});
+export type PhotoScanJob = z.infer<typeof PhotoScanJobSchema>;
+
 export const OIL_CHOICES = {
   LESS: 2.5,
   NORMAL: 5,

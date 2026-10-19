@@ -25,6 +25,48 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+## Meal photo providers
+
+Photo recognition supports `AI_PROVIDER=anthropic` (the default) and
+`AI_PROVIDER=ollama`. Existing Anthropic configuration and text logging are
+unchanged. Calories and macros always come from database matches, not the model.
+
+For local recognition, start the Ollama Windows app, run
+`ollama pull qwen3-vl:8b`, and set `OLLAMA_BASE_URL=http://localhost:11434` and
+`OLLAMA_MODEL=qwen3-vl:8b` in the root environment file. Use `qwen3-vl:4b` on
+smaller machines. Restart the API after changing providers. Integrated graphics
+may use CPU inference, and a cold model can exceed the scan timeout.
+
+The local provider resizes photos to at most 768 pixels (JPEG quality 80), disables reasoning
+with `think: false` on every request, and validates structured names, portions,
+and confidence with Zod. Requests use `num_ctx=4096`, `num_predict=400`, and
+`OLLAMA_KEEP_ALIVE` (default `30m`). A selected local provider warms in the
+background at API startup; offline warm-up only logs a warning. Invalid output
+gets one retry within the same 180-second deadline. Anthropic is unchanged.
+
+`POST /ai/meal-photo` returns HTTP 202 with a `scanId` and queued status. Poll
+`GET /ai/scan/:scanId` every two seconds for `queued`, `finding_dishes`,
+`matching_foods`, `calculating`, `done`, or `failed`. Completed jobs include the
+existing photo result. `DELETE /ai/scan/:scanId` cancels a scan. Status and
+cancellation are owner-only. Photos stay in memory and are zeroed after success,
+failure, timeout, or cancellation; no uploaded photo is written to disk. Only
+successful results consume the daily allowance. Retry resends the compressed
+photo retained in browser memory without asking the user to choose it again.
+
+Jobs are bounded, single-process, and serialized for CPU inference. Result
+metadata expires after ten minutes; restarting the API loses in-progress jobs.
+No database migration is needed. Multi-instance deployment needs a shared job
+coordinator before scaling this queue. Consent and nutrition matching stay intact.
+
+To compare models manually, run `pnpm --dir apps/api exec tsx
+src/modules/ai/benchmark-photo.ts <meal.jpg>`. This opt-in command warms each model
+and prints its timing and validated items for the same image, without editing
+the configured model. It must not run as part of automated tests.
+
+Run `pnpm test`, `pnpm typecheck`, `pnpm build`, and `pnpm e2e` from the root.
+Provider unit tests mock HTTP; browser tests use `POSHAN_AI_TEST_MOCK=1` with
+`NODE_ENV=test` and never send photos to real recognition services.
+
 ## Project setup
 
 ```bash

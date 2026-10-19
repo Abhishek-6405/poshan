@@ -15,7 +15,7 @@ import {
   WorldStateSchema,
   GameViewSchema,
   PhotoLoggingStatusSchema,
-  PhotoScanResponseSchema,
+  PhotoScanJobSchema,
   ParivaarListSchema,
   ParivaarGroupSchema,
   FamilyHighScoresSchema,
@@ -27,6 +27,7 @@ import {
   type GameView,
   type PhotoLoggingStatus,
   type PhotoScanResponse,
+  type PhotoScanJob,
   type ParivaarList,
   type ParivaarGroup,
   type FamilyHighScores,
@@ -130,43 +131,134 @@ export class PoshanApiClient {
   }
 
   async planningSettings(): Promise<LifestyleSettings> {
-    return LifestyleSettingsSchema.parse(await (await this.request('/planning/settings', { method: 'GET', auth: true })).json());
+    return LifestyleSettingsSchema.parse(
+      await (
+        await this.request("/planning/settings", { method: "GET", auth: true })
+      ).json(),
+    );
   }
-  async savePlanningSettings(body: LifestyleSettings): Promise<LifestyleSettings> {
-    return LifestyleSettingsSchema.parse(await (await this.request('/planning/settings', { method: 'PUT', body, auth: true })).json());
+  async savePlanningSettings(
+    body: LifestyleSettings,
+  ): Promise<LifestyleSettings> {
+    return LifestyleSettingsSchema.parse(
+      await (
+        await this.request("/planning/settings", {
+          method: "PUT",
+          body,
+          auth: true,
+        })
+      ).json(),
+    );
   }
   async currentPlan(): Promise<WeeklyPlan | null> {
-    const body: unknown = await (await this.request('/planning/plan', { method: 'GET', auth: true })).json();
+    const body: unknown = await (
+      await this.request("/planning/plan", { method: "GET", auth: true })
+    ).json();
     return body === null ? null : PlanSchema.parse(body);
   }
   async generatePlan(budgetInr: number): Promise<WeeklyPlan> {
-    return PlanSchema.parse(await (await this.request('/planning/plan', { method: 'POST', body: { budgetInr }, auth: true })).json());
+    return PlanSchema.parse(
+      await (
+        await this.request("/planning/plan", {
+          method: "POST",
+          body: { budgetInr },
+          auth: true,
+        })
+      ).json(),
+    );
   }
-  async planAlternatives(id: string, day: number, slot: number): Promise<PlannedMeal[]> {
-    const body: unknown = await (await this.request(`/planning/plan/${id}/alternatives`, { method: 'POST', body: { day, slot }, auth: true })).json();
-    if (!Array.isArray(body)) throw new Error('Invalid alternatives response');
+  async planAlternatives(
+    id: string,
+    day: number,
+    slot: number,
+  ): Promise<PlannedMeal[]> {
+    const body: unknown = await (
+      await this.request(`/planning/plan/${id}/alternatives`, {
+        method: "POST",
+        body: { day, slot },
+        auth: true,
+      })
+    ).json();
+    if (!Array.isArray(body)) throw new Error("Invalid alternatives response");
     return body.map((item: unknown) => PlannedMealSchema.parse(item));
   }
-  async swapPlanMeal(id: string, day: number, slot: number, mainId: string): Promise<WeeklyPlan> {
-    return PlanSchema.parse(await (await this.request(`/planning/plan/${id}/swap`, { method: 'POST', body: { day, slot, mainId }, auth: true })).json());
+  async swapPlanMeal(
+    id: string,
+    day: number,
+    slot: number,
+    mainId: string,
+  ): Promise<WeeklyPlan> {
+    return PlanSchema.parse(
+      await (
+        await this.request(`/planning/plan/${id}/swap`, {
+          method: "POST",
+          body: { day, slot, mainId },
+          auth: true,
+        })
+      ).json(),
+    );
   }
-  async tickPlanGrocery(id: string, index: number, checked: boolean): Promise<WeeklyPlan> {
-    return PlanSchema.parse(await (await this.request(`/planning/plan/${id}/grocery`, { method: 'PUT', body: { index, checked }, auth: true })).json());
+  async tickPlanGrocery(
+    id: string,
+    index: number,
+    checked: boolean,
+  ): Promise<WeeklyPlan> {
+    return PlanSchema.parse(
+      await (
+        await this.request(`/planning/plan/${id}/grocery`, {
+          method: "PUT",
+          body: { index, checked },
+          auth: true,
+        })
+      ).json(),
+    );
   }
-  async logPlanMeal(id: string, day: number, slot: number): Promise<MealResponse> {
-    return MealResponseSchema.parse(await (await this.request(`/planning/plan/${id}/log`, { method: 'POST', body: { day, slot }, auth: true })).json());
+  async logPlanMeal(
+    id: string,
+    day: number,
+    slot: number,
+  ): Promise<MealResponse> {
+    return MealResponseSchema.parse(
+      await (
+        await this.request(`/planning/plan/${id}/log`, {
+          method: "POST",
+          body: { day, slot },
+          auth: true,
+        })
+      ).json(),
+    );
   }
   async saveFoodPrice(foodId: string, priceInr: number): Promise<void> {
-    await this.request('/planning/prices', { method: 'PUT', body: { foodId, priceInr }, auth: true });
+    await this.request("/planning/prices", {
+      method: "PUT",
+      body: { foodId, priceInr },
+      auth: true,
+    });
   }
   async insights(): Promise<Insights> {
-    return InsightsSchema.parse(await (await this.request('/planning/insights', { method: 'GET', auth: true })).json());
+    return InsightsSchema.parse(
+      await (
+        await this.request("/planning/insights", { method: "GET", auth: true })
+      ).json(),
+    );
   }
   async saveSteps(steps: number): Promise<Insights> {
-    return InsightsSchema.parse(await (await this.request('/planning/steps', { method: 'PUT', body: { steps }, auth: true })).json());
+    return InsightsSchema.parse(
+      await (
+        await this.request("/planning/steps", {
+          method: "PUT",
+          body: { steps },
+          auth: true,
+        })
+      ).json(),
+    );
   }
   async addWaterGlass(): Promise<Insights> {
-    return InsightsSchema.parse(await (await this.request('/planning/water', { method: 'POST', auth: true })).json());
+    return InsightsSchema.parse(
+      await (
+        await this.request("/planning/water", { method: "POST", auth: true })
+      ).json(),
+    );
   }
 
   async register(body: RegisterRequest): Promise<AuthApiResponse> {
@@ -420,16 +512,16 @@ export class PoshanApiClient {
   }
 
   async getPhotoLoggingStatus(): Promise<PhotoLoggingStatus> {
-    const res = await this.request('/ai/photo-status', {
-      method: 'GET',
+    const res = await this.request("/ai/photo-status", {
+      method: "GET",
       auth: true,
     });
     return PhotoLoggingStatusSchema.parse(await res.json());
   }
 
   async acceptPhotoPrivacyNotice(): Promise<PhotoLoggingStatus> {
-    const res = await this.request('/ai/photo-notice', {
-      method: 'POST',
+    const res = await this.request("/ai/photo-notice", {
+      method: "POST",
       body: { accepted: true },
       auth: true,
     });
@@ -437,14 +529,41 @@ export class PoshanApiClient {
   }
 
   async scanMealPhoto(photo: Blob): Promise<PhotoScanResponse> {
+    let job = await this.startPhotoScan(photo);
+    while (job.status !== "done" && job.status !== "failed") {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      job = await this.getPhotoScan(job.scanId);
+    }
+    if (job.status === "failed" || !job.result)
+      throw new Error(job.error ?? "Photo scan is unavailable right now.");
+    return job.result;
+  }
+
+  async startPhotoScan(photo: Blob): Promise<PhotoScanJob> {
     const form = new FormData();
-    form.append('photo', photo, 'meal.jpg');
-    const res = await this.request('/ai/meal-photo', {
-      method: 'POST',
+    form.append("photo", photo, "meal.jpg");
+    const res = await this.request("/ai/meal-photo", {
+      method: "POST",
       body: form,
       auth: true,
     });
-    return PhotoScanResponseSchema.parse(await res.json());
+    return PhotoScanJobSchema.parse(await res.json());
+  }
+
+  async getPhotoScan(scanId: string): Promise<PhotoScanJob> {
+    const response = await this.request(
+      `/ai/scan/${encodeURIComponent(scanId)}`,
+      { method: "GET", auth: true },
+    );
+    return PhotoScanJobSchema.parse(await response.json());
+  }
+
+  async cancelPhotoScan(scanId: string): Promise<PhotoScanJob> {
+    const response = await this.request(
+      `/ai/scan/${encodeURIComponent(scanId)}`,
+      { method: "DELETE", auth: true },
+    );
+    return PhotoScanJobSchema.parse(await response.json());
   }
 
   async getParivaars(): Promise<ParivaarList> {
@@ -497,20 +616,29 @@ export class PoshanApiClient {
     toUserId: string,
     kind: ParivaarCheerKind,
   ): Promise<{ ok: boolean; text?: string }> {
-    const res = await this.request(`/parivaar/${encodeURIComponent(id)}/cheers`, {
-      method: "POST",
-      body: { toUserId, kind },
-      auth: true,
-    });
+    const res = await this.request(
+      `/parivaar/${encodeURIComponent(id)}/cheers`,
+      {
+        method: "POST",
+        body: { toUserId, kind },
+        auth: true,
+      },
+    );
     return res.json() as Promise<{ ok: boolean; text?: string }>;
   }
 
-  async voteParivaarQuest(id: string, questCode: string): Promise<ParivaarGroup> {
-    const res = await this.request(`/parivaar/${encodeURIComponent(id)}/votes`, {
-      method: "POST",
-      body: { questCode },
-      auth: true,
-    });
+  async voteParivaarQuest(
+    id: string,
+    questCode: string,
+  ): Promise<ParivaarGroup> {
+    const res = await this.request(
+      `/parivaar/${encodeURIComponent(id)}/votes`,
+      {
+        method: "POST",
+        body: { questCode },
+        auth: true,
+      },
+    );
     return ParivaarGroupSchema.parse(await res.json());
   }
 
@@ -523,15 +651,24 @@ export class PoshanApiClient {
   }
 
   async storyHistory() {
-    const res = await this.request('/stories/history', { method: 'GET', auth: true });
-    return StoryHistorySchema.parse(await res.json());
-  }
-
-  async getFoodStory(period: FoodStoryPeriod, start?: string): Promise<FoodStory> {
-    const res = await this.request(`/stories/${period}${start ? `?start=${encodeURIComponent(start)}` : ''}`, {
+    const res = await this.request("/stories/history", {
       method: "GET",
       auth: true,
     });
+    return StoryHistorySchema.parse(await res.json());
+  }
+
+  async getFoodStory(
+    period: FoodStoryPeriod,
+    start?: string,
+  ): Promise<FoodStory> {
+    const res = await this.request(
+      `/stories/${period}${start ? `?start=${encodeURIComponent(start)}` : ""}`,
+      {
+        method: "GET",
+        auth: true,
+      },
+    );
     return FoodStorySchema.parse(await res.json());
   }
 
@@ -789,7 +926,7 @@ export class PoshanApiClient {
       Accept: "application/json",
     };
     const isFormData =
-      typeof FormData !== 'undefined' && options.body instanceof FormData;
+      typeof FormData !== "undefined" && options.body instanceof FormData;
     if (options.body !== undefined && !isFormData) {
       headers["Content-Type"] = "application/json";
     }

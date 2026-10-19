@@ -785,9 +785,11 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
   await page.getByRole("link", { name: "Photo", exact: true }).click();
   expect((await photoStatusResponse).status()).toBe(200);
   await expect(
-    page.getByText(
-      "Your photo is sent to our AI partner to recognise the food, then deleted.",
-    ),
+    page
+      .getByRole("dialog")
+      .getByText(
+        "Your photo is checked by our food recognition system. It is not saved.",
+      ),
   ).toBeVisible();
   await page.getByRole("button", { name: "OK" }).click();
   const samplePng = await page.evaluate(() => {
@@ -873,7 +875,7 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
     page.getByRole("button", { name: "Photo scan limit information" }),
   ).toHaveAttribute(
     "title",
-    "Each photo scan uses our AI partner. You can scan up to 20 meals a day. Resets at midnight.",
+    "Your photo is checked by our food recognition system. It is not saved.",
   );
   await page.getByRole("button", { name: "Add a food" }).click();
   await page
@@ -917,7 +919,9 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
       response.url().endsWith("/meals") &&
       response.request().method() === "POST",
   );
-  await page.getByRole("button", { name: /^Log .* kcal$/ }).click();
+  await page
+    .getByRole("button", { name: "Looks right? Log it", exact: true })
+    .click();
   expect((await photoSaveResponse).ok()).toBe(true);
   const mealsAfterPhoto = (await (
     await request(`/meals/day/${date}`, "GET")

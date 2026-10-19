@@ -3,7 +3,9 @@ import {
   ForbiddenException,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
@@ -23,6 +25,7 @@ import {
   type IdentifiedMealItem,
   type ParsedMealSuggestion,
   type PhotoScanItem,
+  type PhotoScanStatus,
 } from '@poshan/shared';
 import { localDateOf } from '@poshan/shared';
 import { getUserTimezone } from '../../common/user-timezone';
@@ -30,6 +33,11 @@ import { toDbDate } from '../../common/local-date';
 import { PrismaService } from '../../prisma/prisma.service';
 import { FoodsService } from '../foods/foods.service';
 import { AnthropicAiService, AiProviderFailure } from './anthropic-ai.service';
+import {
+  MEAL_PHOTO_PROVIDER,
+  type MealPhotoProvider,
+} from './meal-photo-provider';
+import { OllamaOfflineFailure } from './ollama-ai.service';
 
 export const DEFAULT_AI_DAILY_SCAN_LIMIT = 20;
 export const MAX_MEAL_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -52,7 +60,14 @@ export class AiService {
     private readonly prisma: PrismaService,
     private readonly foods: FoodsService,
     private readonly anthropic: AnthropicAiService,
+    @Optional()
+    @Inject(MEAL_PHOTO_PROVIDER)
+    private readonly photoProvider?: MealPhotoProvider,
   ) {}
+
+  private get photo(): MealPhotoProvider {
+    return this.photoProvider ?? this.anthropic;
+  }
 
   async photoStatus(userId: string) {
     const timezone = await getUserTimezone(this.prisma, userId);
@@ -68,7 +83,7 @@ export class AiService {
       }),
     ]);
     return PhotoLoggingStatusSchema.parse({
-      available: this.anthropic.available,
+      available: this.photo.available,
       noticeAccepted:
         profile?.photoAiNoticeAcceptedAt !== null &&
         profile?.photoAiNoticeAcceptedAt !== undefined,
@@ -94,13 +109,18 @@ export class AiService {
     userId: string,
     image: Buffer,
     mediaType: 'image/jpeg' | 'image/png',
+    execution: {
+      signal?: AbortSignal;
+      onStage?: (status: PhotoScanStatus) => void;
+    } = {},
   ) {
     if (!image.length || image.length > MAX_MEAL_PHOTO_BYTES) {
       image.fill(0);
       throw new BadRequestException('Choose a photo smaller than 5 MB.');
     }
+    let chargedDate: string | null = null;
     try {
-      if (!this.anthropic.available) throw this.unavailable();
+      if (!this.photo.available) throw this.unavailable();
       const timezone = await getUserTimezone(this.prisma, userId);
       const date = localDateOf(new Date(), timezone);
       const profile = await this.prisma.userProfile.findUnique({
@@ -119,12 +139,27 @@ export class AiService {
         );
       }
 
-      await this.reservePhotoScan(userId, date);
+      execution.signal?.throwIfAborted();
+      if ((await this.scanCount(userId, date)) >= this.dailyLimit) {
+        throw new HttpException(
+          'You have used today’s photo scans. Try again tomorrow.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      execution.onStage?.('finding_dishes');
       const identified = IdentifiedMealSchema.parse(
-        await this.anthropic.identifyPhoto(image, mediaType),
+        await this.photo.identifyPhoto(
+          image,
+          mediaType,
+          profile.dietType,
+          execution.signal,
+        ),
       );
+      execution.signal?.throwIfAborted();
+      execution.onStage?.('matching_foods');
       const items: PhotoScanItem[] = [];
       for (const item of identified.items) {
+        execution.signal?.throwIfAborted();
         const wholeMatch = await this.findFoodMatches(userId, item.name);
         if (
           item.parts?.length &&
@@ -139,6 +174,8 @@ export class AiService {
           );
         }
       }
+      execution.signal?.throwIfAborted();
+      execution.onStage?.('calculating');
       const [target] = await Promise.all([
         this.prisma.macroTarget.findFirst({
           where: { userId, weekStartDate: { lte: toDbDate(date) } },
@@ -172,24 +209,58 @@ export class AiService {
           date,
         ),
       );
-      return PhotoScanResponseSchema.parse({
+      const result = PhotoScanResponseSchema.parse({
         items,
         targets: target ?? null,
         tip,
-        scansRemaining: Math.max(
-          0,
-          this.dailyLimit - (await this.scanCount(userId, date)),
-        ),
+        scansRemaining: 0,
       });
+      execution.signal?.throwIfAborted();
+      await this.reservePhotoScan(userId, date, execution.signal);
+      chargedDate = date;
+      execution.signal?.throwIfAborted();
+      result.scansRemaining = Math.max(
+        0,
+        this.dailyLimit - (await this.scanCount(userId, date)),
+      );
+      execution.signal?.throwIfAborted();
+      return result;
     } catch (error) {
+      if (chargedDate) {
+        await this.prisma.aiDailyUsage.updateMany({
+          where: {
+            userId,
+            localDate: toDbDate(chargedDate),
+            mealPhotoScans: { gt: 0 },
+          },
+          data: { mealPhotoScans: { decrement: 1 } },
+        });
+      }
       if (error instanceof HttpException) throw error;
-      if (error instanceof AiProviderFailure) {
+      if (
+        error instanceof AiProviderFailure ||
+        error instanceof OllamaOfflineFailure
+      ) {
         throw new ServiceUnavailableException(error.message);
       }
       throw this.unavailable();
     } finally {
       image.fill(0);
     }
+  }
+
+  async assertPhotoScanAllowed(userId: string): Promise<void> {
+    const status = await this.photoStatus(userId);
+    if (!status.available) throw this.unavailable();
+    if (!status.noticeAccepted)
+      throw new ForbiddenException(
+        'Please confirm the photo privacy notice before scanning.',
+      );
+    if (!status.scansRemaining)
+      throw new HttpException(
+        'You have used today’s photo scans. Try again tomorrow.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
   }
 
   async parseMealText(
@@ -216,8 +287,13 @@ export class AiService {
     return suggestions;
   }
 
-  private async reservePhotoScan(userId: string, date: string): Promise<void> {
+  private async reservePhotoScan(
+    userId: string,
+    date: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
+      signal?.throwIfAborted();
       await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "User"
         WHERE "id" = ${userId} AND "deletedAt" IS NULL
@@ -236,6 +312,7 @@ export class AiService {
         },
         data: { mealPhotoScans: { increment: 1 } },
       });
+      signal?.throwIfAborted();
       if (!updated.count) {
         throw new HttpException(
           'You have used today’s photo scans. Try again tomorrow.',
@@ -306,7 +383,13 @@ export class AiService {
       cookedWithOil: item.cookedWithOil,
       confidence: item.confidence,
       matchQuality: best.score,
-      alternatives: [],
+      alternatives:
+        item.confidence < 0.6
+          ? matches
+              .filter((match) => match.food.id !== food.id)
+              .slice(0, 2)
+              .map((match) => match.food)
+          : [],
       food,
       nutrition: photoFoodNutrition(
         food.nutrientsPer100g,
