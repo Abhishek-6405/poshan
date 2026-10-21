@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod/v4';
 import { IdentifiedMealSchema, type IdentifiedMeal } from '@poshan/shared';
 
@@ -30,6 +30,74 @@ export class AiProviderFailure extends Error {
     super(FAILURE_MESSAGES[code]);
     this.name = 'AiProviderFailure';
   }
+}
+
+export function providerFailureDiagnostic(error: unknown): {
+  status: number | null;
+  errorType: string;
+  reason: string;
+} {
+  const details = error as {
+    status?: unknown;
+    name?: unknown;
+    message?: unknown;
+    error?: {
+      error?: { type?: unknown; message?: unknown };
+      type?: unknown;
+      message?: unknown;
+    };
+  } | null;
+  const body = details?.error?.error ?? details?.error;
+  const errorName = typeof details?.name === 'string' ? details.name : '';
+  const status = typeof details?.status === 'number' ? details.status : null;
+  const message =
+    typeof body?.message === 'string'
+      ? body.message
+      : typeof details?.message === 'string'
+        ? details.message
+        : '';
+  const safeTypes = new Set([
+    'invalid_request_error',
+    'authentication_error',
+    'permission_error',
+    'not_found_error',
+    'rate_limit_error',
+    'api_error',
+    'overloaded_error',
+  ]);
+  const errorType =
+    typeof body?.type === 'string' && safeTypes.has(body.type)
+      ? body.type
+      : 'provider_error';
+  const reason =
+    /credit|billing|payment|balance|quota.*exhaust|insufficient.*fund/i.test(
+      message,
+    )
+      ? 'billing_or_credits'
+      : status === 401
+        ? 'invalid_api_key'
+        : status === 403 ||
+            /account.*disabled|organization.*disabled/i.test(message)
+          ? 'account_permission'
+          : status === 404 ||
+              /model.*(?:not found|not exist|retired|deprecated|unsupported)/i.test(
+                message,
+              )
+            ? 'model_not_found_or_retired'
+            : status === 429
+              ? 'rate_limit'
+              : /timeout|timed out/i.test(errorName + message)
+                ? 'timeout'
+                : /connect|network|fetch|ECONN/i.test(message)
+                  ? 'network'
+                  : /max_tokens|token.*limit/i.test(message)
+                    ? 'token_limit'
+                    : status === 400
+                      ? 'invalid_request'
+                      : error instanceof z.ZodError
+                        ? 'invalid_structured_output'
+                        : 'provider_unavailable';
+  return { status, errorType, reason };
 }
 
 function classifyProviderFailure(error: unknown): AiProviderFailure {
@@ -128,6 +196,7 @@ export const mockPhotoMeal: IdentifiedMeal = {
 
 @Injectable()
 export class AnthropicAiService {
+  private readonly logger = new Logger(AnthropicAiService.name);
   private readonly client: Anthropic | null;
   private readonly model: string;
   private readonly testMockEnabled: boolean;
@@ -185,6 +254,12 @@ export class AnthropicAiService {
       });
       return IdentifiedMealSchema.parse(message.parsed_output);
     } catch (error) {
+      this.logger.warn({
+        event: 'photo_provider_failure',
+        provider: 'anthropic',
+        model: this.model,
+        ...providerFailureDiagnostic(error),
+      });
       throw classifyProviderFailure(error);
     }
   }
@@ -204,6 +279,12 @@ export class AnthropicAiService {
       });
       return IdentifiedMealSchema.parse(message.parsed_output);
     } catch (error) {
+      this.logger.warn({
+        event: 'text_provider_failure',
+        provider: 'anthropic',
+        model: this.model,
+        ...providerFailureDiagnostic(error),
+      });
       throw classifyProviderFailure(error);
     }
   }

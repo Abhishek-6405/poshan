@@ -48,6 +48,7 @@ export function PhotoScanExperience({
   onCancel,
   onSearch,
   onRetry,
+  immersive = false,
 }: {
   photo: string | null;
   status: PhotoScanStatus;
@@ -55,6 +56,7 @@ export function PhotoScanExperience({
   onCancel: () => void;
   onSearch: () => void;
   onRetry: () => void;
+  immersive?: boolean;
 }) {
   useLocale();
   const reduceMotion = useReducedMotion();
@@ -86,7 +88,11 @@ export function PhotoScanExperience({
   return (
     <section
       aria-label={t("Meal photo scan")}
-      className={`space-y-4 ${!failed && !finished ? "pb-20" : ""}`}
+      className={
+        immersive
+          ? "snaplog-immersive-scan space-y-4"
+          : `space-y-4 ${!failed && !finished ? "pb-20" : ""}`
+      }
     >
       <div className="relative aspect-4/3 overflow-hidden rounded-2xl bg-mango-wash">
         {photo && (
@@ -214,7 +220,13 @@ export function PhotoScanExperience({
             </p>
           )}
           {!finished && (
-            <div className="fixed inset-x-5 bottom-25 z-40 mx-auto grid max-w-97.5 grid-cols-2 gap-2 rounded-2xl bg-cream/95 p-2 shadow-sm">
+            <div
+              className={
+                immersive
+                  ? "snaplog-scan-actions"
+                  : "fixed inset-x-5 bottom-25 z-40 mx-auto grid max-w-97.5 grid-cols-2 gap-2 rounded-2xl bg-cream/95 p-2 shadow-sm"
+              }
+            >
               <Button variant="outline" onClick={onSearch}>
                 <Search size={18} /> {t("Search instead")}
               </Button>

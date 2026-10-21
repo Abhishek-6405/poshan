@@ -2,6 +2,23 @@
 
 ## Languages
 
+## SnapLog Camera
+
+The `/photo` screen uses the rear camera when the browser grants access. Camera
+access requires HTTPS or localhost. If access is denied or no camera exists,
+the shutter and gallery button open the file picker. The flash toggle appears
+only when the selected video track reports torch support. Tracks stop after
+capture or when leaving the camera screen.
+
+Photo results use the existing database nutrition and scan jobs. Portions,
+units, removals, food corrections and added foods update totals before logging.
+The selected meal is preserved and successful logging returns to Home. Failed
+scans refresh the remaining allowance; only completed scans consume it.
+
+Run `pnpm e2e --grep "photo job|failed scan|live camera|cancel clears"` to test
+gallery capture, mocked camera/flash, result editing, failure/retry and logging.
+Recognition remains mocked in automated tests.
+
 The app uses react-i18next with English, Hindi, and Marathi catalogs in
 `src/i18n`. English copy is used as readable translation keys. Update all three
 JSON files together and keep `{{value1}}` interpolation names unchanged.

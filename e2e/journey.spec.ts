@@ -877,7 +877,7 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
     "title",
     "Your photo is checked by our food recognition system. It is not saved.",
   );
-  await page.getByRole("button", { name: "Add a food" }).click();
+  await page.getByRole("button", { name: "+ Add item", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Search foods to add" })
     .fill("banana");
@@ -919,10 +919,10 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
       response.url().endsWith("/meals") &&
       response.request().method() === "POST",
   );
-  await page
-    .getByRole("button", { name: "Looks right? Log it", exact: true })
-    .click();
+  await page.getByRole("button", { name: /^Log to .* kcal$/ }).click();
   expect((await photoSaveResponse).ok()).toBe(true);
+  await expect(page).toHaveURL("/");
+  await page.goto("/today");
   const mealsAfterPhoto = (await (
     await request(`/meals/day/${date}`, "GET")
   ).json()) as { meals: { items: { name: string }[] }[] };

@@ -7,7 +7,48 @@ import {
 import { PhotoScanJobSchema } from "@poshan/shared";
 import { REQUIRED_SIGNUP_CONSENT, uniqueEmail } from "./test-users";
 
-async function prepare(page: Page, request: APIRequestContext) {
+async function prepare(
+  page: Page,
+  request: APIRequestContext,
+  cameraMode: "denied" | "mock" = "denied",
+) {
+  await page.addInitScript((mode) => {
+    const getUserMedia = () => {
+      if (mode === "denied")
+        return Promise.reject(new DOMException("Denied", "NotAllowedError"));
+      const canvas = document.createElement("canvas");
+      canvas.width = 800;
+      canvas.height = 600;
+      canvas.getContext("2d")!.fillRect(0, 0, 800, 600);
+      const stream = canvas.captureStream(10);
+      const track = stream.getVideoTracks()[0];
+      const testWindow = window as typeof window & {
+        snaplogTorch?: boolean;
+        snaplogCameraStopped?: boolean;
+      };
+      Object.defineProperty(track, "getCapabilities", {
+        value: () => ({ torch: true }),
+      });
+      Object.defineProperty(track, "applyConstraints", {
+        value: (constraints: { advanced: { torch: boolean }[] }) => {
+          testWindow.snaplogTorch = constraints.advanced[0].torch;
+          return Promise.resolve();
+        },
+      });
+      const stop = track.stop.bind(track);
+      Object.defineProperty(track, "stop", {
+        value: () => {
+          testWindow.snaplogCameraStopped = true;
+          stop();
+        },
+      });
+      return Promise.resolve(stream);
+    };
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia },
+    });
+  }, cameraMode);
   const email = uniqueEmail();
   const registration = await request.post(
     "http://localhost:3000/auth/register",
@@ -87,6 +128,24 @@ test("photo job shows real steps, photo, choices and editable database nutrition
 }, testInfo) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { file } = await prepare(page, request);
+  await expect(
+    page.getByText("Fit the whole plate in the frame", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Camera access is off. Choose a photo instead.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main menu" })).toHaveCount(
+    0,
+  );
+  await page
+    .getByRole("combobox", { name: "Meal", exact: true })
+    .selectOption("DINNER");
+  await page.screenshot({
+    path: testInfo.outputPath("snaplog-camera.png"),
+    fullPage: true,
+  });
   let polls = 0;
   await page.route("**/ai/scan/*", async (route) => {
     if (route.request().method() !== "GET") return route.continue();
@@ -105,7 +164,11 @@ test("photo job shows real steps, photo, choices and editable database nutrition
       json: { ...job, status, result: status === "done" ? job.result : null },
     });
   });
-  await page.locator("input[type=file]").setInputFiles(file);
+  const picker = page.waitForEvent("filechooser");
+  await page
+    .getByRole("button", { name: "Choose from gallery", exact: true })
+    .click();
+  await (await picker).setFiles(file);
   await expect(
     page.getByRole("img", { name: "Your meal photo", exact: true }),
   ).toBeVisible();
@@ -122,11 +185,8 @@ test("photo job shows real steps, photo, choices and editable database nutrition
   const cancelBox = await page
     .getByRole("button", { name: "Cancel", exact: true })
     .boundingBox();
-  const navigationBox = await page
-    .getByRole("navigation", { name: "Main menu" })
-    .boundingBox();
   expect(cancelBox!.y + cancelBox!.height).toBeLessThanOrEqual(
-    navigationBox!.y,
+    page.viewportSize()!.height,
   );
   await expect(
     page.getByText("Finding dishes", { exact: true }).locator(".."),
@@ -147,6 +207,9 @@ test("photo job shows real steps, photo, choices and editable database nutrition
     page.getByRole("heading", { name: "Misal", exact: true }),
   ).toBeVisible();
   await expect(
+    page.getByRole("region", { name: "Scan results", exact: true }),
+  ).toBeVisible();
+  await expect(
     page.getByRole("progressbar", { name: "Scan progress" }),
   ).toHaveAttribute("aria-valuenow", "100");
   await expect(page.getByRole("region", { name: "Meal total" })).toContainText(
@@ -154,14 +217,45 @@ test("photo job shows real steps, photo, choices and editable database nutrition
   );
   await page.getByLabel("Portion of Pav").fill("3");
   await expect(page.getByLabel("Portion of Pav")).toHaveValue("3");
+  await page
+    .getByRole("button", { name: "Increase Pav by one", exact: true })
+    .click();
+  await expect(page.getByLabel("Portion of Pav")).toHaveValue("4");
+  await page.getByRole("button", { name: "Remove Onion", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Onion", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "+ Add item", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "Search foods to add", exact: true })
+    .fill("banana");
+  await page
+    .getByRole("button", { name: "Search foods to add", exact: true })
+    .click();
+  await page
+    .getByRole("region", { name: "Add a food search" })
+    .getByRole("button")
+    .filter({ has: page.getByText("Banana", { exact: true }) })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Banana", exact: true }),
+  ).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("scan-results.png"),
     fullPage: true,
   });
-  await page
-    .getByRole("button", { name: "Looks right? Log it", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/today$/);
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/meals") &&
+      response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: /^Log to Dinner · .* kcal$/ }).click();
+  const savedResponse = await saved;
+  expect(savedResponse.ok()).toBe(true);
+  expect(savedResponse.request().postDataJSON() as unknown).toMatchObject({
+    mealType: "DINNER",
+  });
+  await expect(page).toHaveURL("/");
 });
 
 test("failed scan offers retry with the same photo and search without charging the daily allowance", async ({
@@ -195,6 +289,9 @@ test("failed scan offers retry with the same photo and search without charging t
   expect(
     ((await status.json()) as { scansRemaining: number }).scansRemaining,
   ).toBe(20);
+  await expect(
+    page.getByRole("status", { name: "Photo scans remaining", exact: true }),
+  ).toContainText("20 left");
   await page.screenshot({
     path: testInfo.outputPath("scan-failure.png"),
     fullPage: true,
@@ -213,6 +310,35 @@ test("failed scan offers retry with the same photo and search without charging t
   expect(
     ((await after.json()) as { scansRemaining: number }).scansRemaining,
   ).toBe(19);
+});
+
+test("live camera shutter captures, supported flash toggles, and camera tracks stop", async ({
+  page,
+  request,
+}) => {
+  await prepare(page, request, "mock");
+  await expect
+    .poll(() =>
+      page
+        .getByLabel("Camera preview")
+        .evaluate((element) => (element as HTMLVideoElement).videoWidth),
+    )
+    .toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Flash", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Flash", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Take photo", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Scan results", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        (window as typeof window & { snaplogCameraStopped?: boolean })
+          .snaplogCameraStopped,
+    ),
+  ).toBe(true);
 });
 
 test("cancel clears the chosen photo and search stays available during a pending scan", async ({

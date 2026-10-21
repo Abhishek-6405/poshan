@@ -17,6 +17,7 @@ import {
   AnthropicAiService,
   AiProviderFailure,
   PHOTO_SYSTEM_PROMPT,
+  providerFailureDiagnostic,
 } from './anthropic-ai.service';
 import { AiMealTextParser } from './ai-meal-text.parser';
 import { AiService, MIN_AI_FOOD_MATCH_SCORE } from './ai.service';
@@ -82,6 +83,27 @@ const FOOD: FoodDetail = {
 };
 
 describe('AI meal logging validation and safety', () => {
+  it('logs only sanitized provider failure metadata, never keys, headers or prompts', () => {
+    const diagnostic = providerFailureDiagnostic({
+      status: 400,
+      error: {
+        error: {
+          type: 'invalid_request_error',
+          message: 'Credit balance too low. secret-test-key',
+        },
+      },
+      headers: { authorization: 'secret-test-key' },
+    });
+    expect(diagnostic).toEqual({
+      status: 400,
+      errorType: 'invalid_request_error',
+      reason: 'billing_or_credits',
+    });
+    expect(JSON.stringify(diagnostic)).not.toContain('secret-test-key');
+    expect(providerFailureDiagnostic({ status: 404 })).toMatchObject({
+      reason: 'model_not_found_or_retired',
+    });
+  });
   it.each([
     ['AUTH', 'could not authenticate'],
     ['RATE_LIMIT', 'is busy right now'],
@@ -587,6 +609,25 @@ describe('Photo nutrition matching and daily usage', () => {
     ).rejects.toThrow();
     expect(tx.aiDailyUsage.updateMany).not.toHaveBeenCalled();
   });
+
+  it.each(['unavailable', 'failed'])(
+    'keeps the displayed daily allowance unchanged after an %s scan',
+    async (mode) => {
+      prisma.aiDailyUsage.findUnique.mockResolvedValue({ mealPhotoScans: 0 });
+      anthropic.available = mode !== 'unavailable';
+      anthropic.identifyPhoto.mockRejectedValueOnce(
+        new AiProviderFailure('UNAVAILABLE'),
+      );
+      const before = await service.photoStatus(USER_ID);
+      await expect(
+        service.scanMealPhoto(USER_ID, Buffer.from('photo'), 'image/jpeg'),
+      ).rejects.toThrow();
+      const after = await service.photoStatus(USER_ID);
+      expect(before.scansRemaining).toBe(20);
+      expect(after.scansRemaining).toBe(20);
+      expect(tx.aiDailyUsage.updateMany).not.toHaveBeenCalled();
+    },
+  );
 
   it('rejects scans before privacy notice acceptance', async () => {
     prisma.userProfile.findUnique.mockResolvedValue({

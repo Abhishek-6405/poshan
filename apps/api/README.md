@@ -27,6 +27,13 @@
 
 ## Meal photo providers
 
+Server warnings for failed recognition include only allow-listed diagnostic
+metadata: provider, configured model, HTTP status, provider error type and a
+reason category such as billing/credits, authentication, model availability or
+network. Keys, headers, image data and raw provider messages are not logged.
+User-facing errors remain friendly. A rejected request does not consume a daily
+scan. Existing historical usage is not reset when diagnosing a failure.
+
 Photo recognition supports `AI_PROVIDER=anthropic` (the default) and
 `AI_PROVIDER=ollama`. Existing Anthropic configuration and text logging are
 unchanged. Calories and macros always come from database matches, not the model.

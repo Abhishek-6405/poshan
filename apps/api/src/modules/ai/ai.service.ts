@@ -5,6 +5,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  Logger,
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -32,7 +33,11 @@ import { getUserTimezone } from '../../common/user-timezone';
 import { toDbDate } from '../../common/local-date';
 import { PrismaService } from '../../prisma/prisma.service';
 import { FoodsService } from '../foods/foods.service';
-import { AnthropicAiService, AiProviderFailure } from './anthropic-ai.service';
+import {
+  AnthropicAiService,
+  AiProviderFailure,
+  providerFailureDiagnostic,
+} from './anthropic-ai.service';
 import {
   MEAL_PHOTO_PROVIDER,
   type MealPhotoProvider,
@@ -54,6 +59,7 @@ function configuredDailyLimit(): number {
 
 @Injectable()
 export class AiService {
+  private readonly logger = new Logger(AiService.name);
   private readonly dailyLimit = configuredDailyLimit();
 
   constructor(
@@ -226,6 +232,16 @@ export class AiService {
       execution.signal?.throwIfAborted();
       return result;
     } catch (error) {
+      this.logger.warn({
+        event: 'meal_photo_scan_failed',
+        provider:
+          process.env.AI_PROVIDER?.trim().toLowerCase() === 'ollama'
+            ? 'ollama'
+            : 'anthropic',
+        providerConfigured: this.photo.available,
+        code: error instanceof AiProviderFailure ? error.code : 'SCAN_FAILED',
+        ...providerFailureDiagnostic(error),
+      });
       if (chargedDate) {
         await this.prisma.aiDailyUsage.updateMany({
           where: {

@@ -6,9 +6,9 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
-  Camera,
   Check,
   Info,
+  ChevronDown,
   Minus,
   Plus,
   Search,
@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import {
   OIL_CHOICES,
+  MEAL_TYPES,
   adjustPieceCount,
   calculatePortionNutrition,
   needsPhotoConfirmation,
@@ -35,10 +36,18 @@ import { Button, Card } from "../../components/ui.tsx";
 import { api } from "../../lib/api.ts";
 import { cheer } from "../../lib/toast.ts";
 import { announceRewards } from "../../lib/rewards.ts";
-import { currentMealType, useTimezone } from "../../lib/day.ts";
+import {
+  currentMealType,
+  useTimezone,
+  MEAL_TYPE_LABELS,
+} from "../../lib/day.ts";
 import { unitLabel } from "../../lib/labels.ts";
 import { FoodDataBadge } from "../foods/FoodBits.tsx";
 import { PhotoScanExperience } from "./PhotoScanExperience.tsx";
+import { SnapLogCamera } from "./SnapLogCamera.tsx";
+import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
+import { useAuthStore } from "../../lib/api.ts";
+import "./snaplog.css";
 
 const OIL_OPTIONS = [
   {
@@ -191,6 +200,16 @@ export function PhotoLogPage() {
   const [oilGrams, setOilGrams] = useState<number>(OIL_CHOICES.NORMAL);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [logged, setLogged] = useState(false);
+  const buddy = useAuthStore((state) => state.me?.companion);
+
+  async function refreshAllowance() {
+    try {
+      setStatus(await api.getPhotoLoggingStatus());
+    } catch {
+      /* Keep the last known allowance if status cannot be loaded. */
+    }
+  }
 
   useEffect(
     () => () => {
@@ -280,6 +299,7 @@ export function PhotoLogPage() {
             ? err.message
             : "Photo scan is unavailable right now.",
       });
+      void refreshAllowance();
     } finally {
       if (attempt === scanAttempt.current) setStartingScan(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -363,6 +383,7 @@ export function PhotoLogPage() {
         if (next.status === "failed") {
           activeScan.current = null;
           setError(next.error ?? "Photo scan is unavailable right now.");
+          void refreshAllowance();
           return;
         }
         timer = window.setTimeout(() => void check(), 2000);
@@ -376,6 +397,7 @@ export function PhotoLogPage() {
             : "Photo scan is unavailable right now.";
         setError(message);
         setScanJob({ scanId, status: "failed", result: null, error: message });
+        void refreshAllowance();
       }
     }
     timer = window.setTimeout(() => void check(), 2000);
@@ -563,7 +585,7 @@ export function PhotoLogPage() {
   }
 
   async function confirm() {
-    if (!chosen.length || unresolvedIncluded) return;
+    if (!chosen.length || unresolvedIncluded || busy || logged) return;
     setBusy(true);
     setError("");
     try {
@@ -579,7 +601,11 @@ export function PhotoLogPage() {
         })),
       });
       announceRewards(result.rewards, cheer());
-      navigate("/today");
+      setLogged(true);
+      window.setTimeout(
+        () => navigate("/", { replace: true }),
+        reduceMotion ? 0 : 650,
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : t("Could not log this meal."),
@@ -591,7 +617,7 @@ export function PhotoLogPage() {
 
   if (!status) {
     return (
-      <main className="app-page">
+      <main className="snaplog-page">
         <Link className="icon-button" to="/" aria-label={t("Back to Home")}>
           <ArrowLeft size={22} />
         </Link>
@@ -601,14 +627,32 @@ export function PhotoLogPage() {
   }
 
   return (
-    <main className="app-page">
-      <header className="flex items-center gap-3">
+    <main className="snaplog-page">
+      <header className="snaplog-topbar">
         <Link className="icon-button" to="/" aria-label={t("Back to Home")}>
           <ArrowLeft size={22} />
         </Link>
-        <h1 className="flex-1 text-xl font-bold">{t("SnapLog")}</h1>
-        <span className="flex items-center gap-1 text-sm text-muted">
-          {status.scansRemaining} {t(" scans left today")}
+        <h1 className="sr-only">{t("SnapLog")}</h1>
+        <label className="snaplog-meal-chip">
+          <select
+            aria-label={t("Meal")}
+            value={mealType}
+            onChange={(event) => setMealType(event.target.value as MealType)}
+          >
+            {MEAL_TYPES.map((meal) => (
+              <option key={meal} value={meal}>
+                {t(MEAL_TYPE_LABELS[meal])}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={15} aria-hidden="true" />
+        </label>
+        <span
+          className="snaplog-left"
+          role="status"
+          aria-label={t("Photo scans remaining")}
+        >
+          {t("{{value1}} left", { value1: status.scansRemaining })}
           <button
             type="button"
             aria-label={t("Photo scan limit information")}
@@ -628,7 +672,7 @@ export function PhotoLogPage() {
         </span>
       </header>
       {!status.available ? (
-        <Card role="status">
+        <Card role="status" className="mx-4">
           <p className="font-semibold">
             {t("Photo scan is unavailable right now.")}
           </p>
@@ -647,7 +691,7 @@ export function PhotoLogPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="photo-privacy-title"
-          className="rounded-2xl bg-white p-5 shadow-ledge"
+          className="snaplog-content rounded-2xl bg-white p-5 shadow-ledge"
         >
           <h2 id="photo-privacy-title" className="text-xl font-bold">
             {t("Before your first scan")}
@@ -679,26 +723,25 @@ export function PhotoLogPage() {
         </Card>
       ) : (
         <>
-          <label
-            className={`${scanning || scanJob?.status === "failed" ? "hidden" : "flex"} min-h-14 cursor-pointer items-center justify-center gap-2 rounded-[20px] bg-mango-deep px-4 py-3 font-heading text-lg font-bold text-white`}
-          >
-            <Camera size={22} />
-            {busy ? t("Scanning...") : t("Take or choose a meal photo")}
-            <input
-              ref={inputRef}
-              className="sr-only"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              disabled={busy || scanning}
-              onChange={(event) => void scan(event.currentTarget.files?.[0])}
+          <input
+            ref={inputRef}
+            hidden
+            aria-label={t("Choose from gallery")}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            disabled={busy || scanning}
+            onChange={(event) => void scan(event.currentTarget.files?.[0])}
+          />
+          {!previewUrl && (
+            <SnapLogCamera
+              onCapture={(file) => void scan(file)}
+              onGallery={() => inputRef.current?.click()}
             />
-          </label>
-          <p className="text-sm text-muted">
-            {t("Photos are resized for recognition and are not saved.")}
-          </p>
-          {previewUrl && (
+          )}
+          {previewUrl && !rows && (
             <PhotoScanExperience
+              immersive
               photo={previewUrl}
               status={startingScan ? "queued" : (scanJob?.status ?? "queued")}
               error={scanJob?.error ?? error}
@@ -713,18 +756,64 @@ export function PhotoLogPage() {
             </p>
           )}
           {rows && (
-            <>
-              <section
-                className="rounded-2xl bg-ink p-4 text-cream"
-                aria-label={t("Meal total")}
-              >
+            <motion.section
+              className="snaplog-results"
+              role="region"
+              aria-label={t("Scan results")}
+              initial={reduceMotion ? false : { y: 60, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ duration: reduceMotion ? 0 : 0.3 }}
+            >
+              <div className="snaplog-results-handle" aria-hidden="true" />
+              <header className="snaplog-result-heading">
+                {previewUrl && (
+                  <img src={previewUrl} alt={t("Your meal photo")} />
+                )}
+                <div>
+                  <h2 className="font-heading text-xl font-bold">
+                    {t("Your plate is ready!")}
+                  </h2>
+                  <p className="text-sm text-muted">
+                    {t(MEAL_TYPE_LABELS[mealType])}
+                  </p>
+                </div>
+                <Check
+                  className="ml-auto text-protein"
+                  size={23}
+                  aria-label={t("Complete")}
+                />
+              </header>
+              <div
+                role="progressbar"
+                aria-label={t("Scan progress")}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={100}
+                className="sr-only"
+              />
+              <section className="snaplog-total" aria-label={t("Meal total")}>
                 <h2 className="font-heading text-xl font-bold">
                   {t("Meal total")}
                 </h2>
-                <p className="font-heading text-3xl font-extrabold">
+                <p className="font-heading text-5xl font-extrabold">
                   {Math.round(totals.energyKcal)}{" "}
                   <span className="text-base">{t("kcal")}</span>
                 </p>
+                <div className="snaplog-macro-bar" aria-hidden="true">
+                  {[
+                    [totals.proteinG, 4, "#1f7a6b"],
+                    [totals.carbsG, 4, "#e3b230"],
+                    [totals.fatG, 9, "#8c4a6e"],
+                  ].map(([amount, factor, color], index) => (
+                    <span
+                      key={index}
+                      style={{
+                        backgroundColor: String(color),
+                        flexGrow: Number(amount) * Number(factor),
+                      }}
+                    />
+                  ))}
+                </div>
                 <p className="text-sm">
                   {t("Protein")} {Math.round(totals.proteinG * 10) / 10}{" "}
                   {t("g")} · {t("Carbs")} {Math.round(totals.carbsG * 10) / 10}{" "}
@@ -734,10 +823,11 @@ export function PhotoLogPage() {
               </section>
               <Button
                 variant="outline"
+                aria-label={t("+ Add item")}
                 aria-expanded={addFoodOpen}
                 onClick={() => setAddFoodOpen((open) => !open)}
               >
-                <Plus size={18} /> {t(" Add a food")}
+                <Plus size={18} /> {t("Add item")}
               </Button>
               {addFoodOpen && (
                 <section
@@ -807,7 +897,14 @@ export function PhotoLogPage() {
                 return (
                   <motion.section
                     key={row.id}
-                    className="card"
+                    className="snaplog-food-row"
+                    drag="x"
+                    dragConstraints={{ left: 0, right: 0 }}
+                    dragElastic={0.25}
+                    dragMomentum={false}
+                    onDragEnd={(_event, info) => {
+                      if (info.offset.x < -70) removeRow(row.id);
+                    }}
                     initial={reduceMotion ? false : { opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{
@@ -904,11 +1001,19 @@ export function PhotoLogPage() {
                               <h2 className="font-bold">
                                 {foodName(row.food)}
                               </h2>
+                              <span
+                                className={`snaplog-confidence ${row.confidence >= 0.8 ? "snaplog-confidence--high" : "snaplog-confidence--check"}`}
+                                title={t("Confidence {{value1}}%", {
+                                  value1: Math.round(row.confidence * 100),
+                                })}
+                                aria-label={t("Confidence {{value1}}%", {
+                                  value1: Math.round(row.confidence * 100),
+                                })}
+                              />
                               <span className="shrink-0 font-bold">
                                 {nutrition?.energyKcal ?? 0} {t(" kcal")}
                               </span>
                             </div>
-                            <FoodDataBadge food={row.food} />
                             {nutrition && (
                               <p className="mt-1 text-sm text-muted">
                                 {t("Protein")} {nutrition.proteinG} {t("g")} ·{" "}
@@ -916,23 +1021,27 @@ export function PhotoLogPage() {
                                 {t("Fat")} {nutrition.fatG} {t("g")}
                               </p>
                             )}
-                            <p className="text-sm text-muted">
-                              {t("Seen: ")}
-                              {row.seenName} {t(" → Matched: ")}
-                              {foodName(row.food)}
-                            </p>
-                            <div className="flex flex-wrap gap-x-3 text-xs text-muted">
-                              <span>
-                                {t("AI is sure it saw this:")}{" "}
-                                {Math.round(row.confidence * 100)}%
-                              </span>
-                              <span>
-                                {t("Match quality:")}{" "}
-                                {Math.round((row.matchQuality ?? 0) * 100)}%
-                              </span>
-                            </div>
+                            <details className="snaplog-match-details">
+                              <summary>{t("Match details")}</summary>
+                              <FoodDataBadge food={row.food} />
+                              <p className="text-sm text-muted">
+                                {t("Seen: ")}
+                                {row.seenName} {t(" → Matched: ")}
+                                {foodName(row.food)}
+                              </p>
+                              <div className="flex flex-wrap gap-x-3 text-xs text-muted">
+                                <span>
+                                  {t("AI is sure it saw this:")}{" "}
+                                  {Math.round(row.confidence * 100)}%
+                                </span>
+                                <span>
+                                  {t("Match quality:")}{" "}
+                                  {Math.round((row.matchQuality ?? 0) * 100)}%
+                                </span>
+                              </div>
+                            </details>
                             <div className="mt-2 flex flex-wrap items-center gap-2">
-                              {row.unitName === "piece" && (
+                              {
                                 <>
                                   <span className="min-w-20 text-sm font-semibold">
                                     {quantity}{" "}
@@ -945,12 +1054,24 @@ export function PhotoLogPage() {
                                       { value1: foodName(row.food) },
                                     )}
                                     title={t("Remove one piece")}
-                                    disabled={quantity <= 1}
+                                    disabled={
+                                      quantity <=
+                                      (row.unitName === "piece" ? 1 : 0.25)
+                                    }
                                     className="inline-flex size-11 items-center justify-center rounded-full border border-border bg-white disabled:opacity-50"
                                     onClick={() =>
                                       update(row.id, {
                                         quantityText: String(
-                                          adjustPieceCount(quantity, -1),
+                                          row.unitName === "piece"
+                                            ? adjustPieceCount(quantity, -1)
+                                            : Math.max(
+                                                0.25,
+                                                quantity -
+                                                  (row.unitName === "g" ||
+                                                  row.unitName === "ml"
+                                                    ? 10
+                                                    : 0.25),
+                                              ),
                                         ),
                                       })
                                     }
@@ -964,12 +1085,27 @@ export function PhotoLogPage() {
                                       { value1: foodName(row.food) },
                                     )}
                                     title={t("Add one piece")}
-                                    disabled={quantity >= 20}
+                                    disabled={
+                                      quantity >=
+                                      (row.unitName === "g" ||
+                                      row.unitName === "ml"
+                                        ? 10000
+                                        : 20)
+                                    }
                                     className="inline-flex size-11 items-center justify-center rounded-full border border-border bg-white disabled:opacity-50"
                                     onClick={() =>
                                       update(row.id, {
                                         quantityText: String(
-                                          adjustPieceCount(quantity, 1),
+                                          row.unitName === "piece"
+                                            ? adjustPieceCount(quantity, 1)
+                                            : Math.min(
+                                                10000,
+                                                quantity +
+                                                  (row.unitName === "g" ||
+                                                  row.unitName === "ml"
+                                                    ? 10
+                                                    : 0.25),
+                                              ),
                                         ),
                                       })
                                     }
@@ -977,7 +1113,7 @@ export function PhotoLogPage() {
                                     <Plus size={18} />
                                   </button>
                                 </>
-                              )}
+                              }
                               <input
                                 aria-label={t("Portion of {{value1}}", {
                                   value1: foodName(row.food),
@@ -985,8 +1121,16 @@ export function PhotoLogPage() {
                                 className="min-h-11 w-24 rounded-xl border border-border bg-white px-3 text-center"
                                 type="number"
                                 min="0.25"
-                                max="20"
-                                step="0.5"
+                                max={
+                                  row.unitName === "g" || row.unitName === "ml"
+                                    ? 10000
+                                    : 20
+                                }
+                                step={
+                                  row.unitName === "g" || row.unitName === "ml"
+                                    ? 10
+                                    : 0.25
+                                }
                                 value={row.quantityText}
                                 onChange={(event) =>
                                   update(row.id, {
@@ -1258,23 +1402,51 @@ export function PhotoLogPage() {
                 </Card>
               )}
               <MealTypePicker value={mealType} onChange={setMealType} />
-              <Button
-                disabled={busy || !chosen.length || unresolvedIncluded}
-                onClick={() => void confirm()}
-              >
-                <span className="flex items-center justify-center gap-2">
-                  <Check size={19} />
-                  {busy ? t("Logging…") : t("Looks right? Log it")}
-                </span>
-              </Button>
+              <div className="snaplog-submit">
+                <Button
+                  disabled={
+                    busy || logged || !chosen.length || unresolvedIncluded
+                  }
+                  onClick={() => void confirm()}
+                >
+                  <span className="flex items-center justify-center gap-2">
+                    <Check size={19} />
+                    {busy
+                      ? t("Logging…")
+                      : t("Log to {{value1}} · {{value2}} kcal", {
+                          value1: t(MEAL_TYPE_LABELS[mealType]),
+                          value2: Math.round(totals.energyKcal),
+                        })}
+                  </span>
+                </Button>
+              </div>
               {error && (
                 <p role="alert" className="text-red-700">
                   {errorMessage(error)}
                 </p>
               )}
-            </>
+            </motion.section>
           )}
         </>
+      )}
+      {logged && (
+        <div className="snaplog-success" role="status">
+          <motion.div
+            initial={reduceMotion ? false : { scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+          >
+            <BuddyAvatar
+              type={buddy?.buddyType}
+              name={buddy?.buddyName}
+              mood="celebrating"
+              size={100}
+            />
+            <Check size={32} className="text-protein" />
+            <p className="font-heading text-2xl font-bold">
+              {t("Meal logged!")}
+            </p>
+          </motion.div>
+        </div>
       )}
     </main>
   );

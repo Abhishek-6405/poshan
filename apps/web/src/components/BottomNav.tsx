@@ -6,7 +6,8 @@ export function BottomNav() {
   useLocale();
   const me = useAuthStore((state) => state.me);
   const location = useLocation();
-  if (location.pathname.startsWith("/story/")) return null;
+  if (location.pathname.startsWith("/story/") || location.pathname === "/photo")
+    return null;
   if (!me?.onboardingCompleted) return null;
   return (
     <nav className="bottom-nav" aria-label={t("Main menu")}>
