@@ -17,6 +17,7 @@ const meal = {
 describe('Meal photo provider selection', () => {
   const anthropic = { provider: 'anthropic' };
   const ollama = { provider: 'ollama' };
+  const gemini = { provider: 'gemini' };
 
   it.each([undefined, '', 'anthropic', ' ANTHROPIC '])(
     'defaults to or selects Anthropic for %s',
@@ -29,6 +30,21 @@ describe('Meal photo provider selection', () => {
     expect(selectPhotoProvider('ollama', anthropic, ollama)).toBe(ollama);
     expect(anthropic).toEqual({ provider: 'anthropic' });
     expect(() => selectPhotoProvider('unknown', anthropic, ollama)).toThrow(
+      'AI_PROVIDER',
+    );
+  });
+
+  it('selects Gemini only when explicitly requested and preserves the existing defaults', () => {
+    expect(selectPhotoProvider(' GEMINI ', anthropic, ollama, gemini)).toBe(
+      gemini,
+    );
+    expect(selectPhotoProvider(undefined, anthropic, ollama, gemini)).toBe(
+      anthropic,
+    );
+    expect(selectPhotoProvider('ollama', anthropic, ollama, gemini)).toBe(
+      ollama,
+    );
+    expect(() => selectPhotoProvider('gemini', anthropic, ollama)).toThrow(
       'AI_PROVIDER',
     );
   });

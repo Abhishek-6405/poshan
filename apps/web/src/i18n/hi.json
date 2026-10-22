@@ -198,6 +198,7 @@
   "Change my buddy": "मेरा दोस्त बदलें",
   "Changing these does not change this week&apos;s targets. Update your goal to recalculate.": "इन्हें बदलने से इस हफ्ते के लक्ष्य नहीं बदलेंगे। फिर से गणना के लिए लक्ष्य अपडेट करें।",
   "Check the portion unit.": "मात्रा की इकाई जाँचें।",
+  "AI portion guesses can be off - adjust if needed.": "AI से अनुमानित मात्रा गलत हो सकती है - ज़रूरत हो तो बदलें।",
   "Check these before logging:": "दर्ज करने से पहले इन्हें जाँचें:",
   "Check-ins": "रोज़ की नोंदें",
   "Cheer for {{value1}}": "{{value1}} का हौसला बढ़ाएँ",

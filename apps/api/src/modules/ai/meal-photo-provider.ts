@@ -16,9 +16,13 @@ export function selectPhotoProvider<T>(
   provider: string | undefined,
   anthropic: T,
   ollama: T,
+  gemini?: T,
 ): T {
   const selected = provider?.trim().toLowerCase() || 'anthropic';
   if (selected === 'anthropic') return anthropic;
   if (selected === 'ollama') return ollama;
-  throw new Error('AI_PROVIDER must be anthropic or ollama.');
+  if (selected === 'gemini' && gemini !== undefined) return gemini;
+  throw new Error(
+    'AI_PROVIDER must be anthropic, ollama or a registered gemini provider.',
+  );
 }

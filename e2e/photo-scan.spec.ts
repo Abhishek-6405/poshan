@@ -215,6 +215,29 @@ test("photo job shows real steps, photo, choices and editable database nutrition
   await expect(page.getByRole("region", { name: "Meal total" })).toContainText(
     "Protein",
   );
+  await expect(
+    page.getByRole("radiogroup", { name: "Meal", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("AI portion guesses can be off - adjust if needed.", {
+      exact: true,
+    }),
+  ).toHaveCount(1);
+  await expect(page.getByTestId("portion-weight").first()).toHaveText(
+    "0.75 katori (bowl) (≈ 135 g)",
+  );
+  const misalUnit = page.getByLabel("Unit for Misal", { exact: true });
+  expect((await misalUnit.boundingBox())?.width).toBeGreaterThanOrEqual(144);
+  await page.getByLabel("Portion of Misal", { exact: true }).fill("1.5");
+  await expect(page.getByTestId("portion-weight").first()).toHaveText(
+    "1.5 katori (bowl) (≈ 270 g)",
+  );
+  await misalUnit.selectOption("g");
+  await expect(page.getByTestId("portion-weight").first()).toHaveText(
+    "1.5 g",
+  );
+  await misalUnit.selectOption("katori");
+  await page.getByLabel("Portion of Misal", { exact: true }).fill("0.75");
   await page.getByLabel("Portion of Pav").fill("3");
   await expect(page.getByLabel("Portion of Pav")).toHaveValue("3");
   await page

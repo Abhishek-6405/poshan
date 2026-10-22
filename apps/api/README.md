@@ -34,9 +34,25 @@ network. Keys, headers, image data and raw provider messages are not logged.
 User-facing errors remain friendly. A rejected request does not consume a daily
 scan. Existing historical usage is not reset when diagnosing a failure.
 
-Photo recognition supports `AI_PROVIDER=anthropic` (the default) and
-`AI_PROVIDER=ollama`. Existing Anthropic configuration and text logging are
+Photo recognition supports `AI_PROVIDER=anthropic` (the default),
+`AI_PROVIDER=ollama` and `AI_PROVIDER=gemini`. Existing Anthropic configuration and text logging are
 unchanged. Calories and macros always come from database matches, not the model.
+
+For Google recognition, select `AI_PROVIDER=gemini` and set `GEMINI_API_KEY`
+in the root environment file. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`
+when unset; replace the example placeholder with that model or another supported
+image-capable model. Google's [model catalog](https://ai.google.dev/gemini-api/docs/models)
+lists this stable model as a fast, cost-effective option with image input and
+structured output support. Restart the API after changing providers.
+
+Gemini uses the official `@google/genai` SDK, the same Indian-food prompt as the
+local provider, and photos resized to at most 768 pixels (JPEG quality 80).
+Strict JSON-schema output contains only names, portions, units and confidence;
+Zod rejects extra fields, including model-generated nutrition. Invalid output
+gets one retry within a shared 180-second deadline. SDK automatic retries and
+continuations are disabled. Authentication, quota/rate-limit, missing-model and
+network failures log only safe server-side categories and never consume a daily
+scan. Cancelling a request does not guarantee a provider-side billing refund.
 
 For local recognition, start the Ollama Windows app, run
 `ollama pull qwen3-vl:8b`, and set `OLLAMA_BASE_URL=http://localhost:11434` and

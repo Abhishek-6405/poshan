@@ -31,7 +31,6 @@ import {
   type PhotoScanItem,
   type PhotoScanJob,
 } from "@poshan/shared";
-import { MealTypePicker } from "../../components/MealTypePicker.tsx";
 import { Button, Card } from "../../components/ui.tsx";
 import { api } from "../../lib/api.ts";
 import { cheer } from "../../lib/toast.ts";
@@ -886,14 +885,15 @@ export function PhotoLogPage() {
                 const units = row.food ? unitsFor(row.food) : [];
                 const unit = units.find((value) => value.name === row.unitName);
                 const quantity = Number(row.quantityText);
-                const nutrition =
+                const portion =
                   row.food?.nutrientsPer100g && unit && quantity > 0
                     ? calculatePortionNutrition(
                         row.food.nutrientsPer100g,
                         quantity,
                         unit.gramsPerUnit,
-                      ).display
+                      )
                     : null;
+                const nutrition = portion?.display ?? null;
                 return (
                   <motion.section
                     key={row.id}
@@ -1043,9 +1043,14 @@ export function PhotoLogPage() {
                             <div className="mt-2 flex flex-wrap items-center gap-2">
                               {
                                 <>
-                                  <span className="min-w-20 text-sm font-semibold">
-                                    {quantity}{" "}
-                                    {foodName(row.food).toLowerCase()}
+                                  <span
+                                    data-testid="portion-weight"
+                                    className="min-w-20 text-sm font-semibold"
+                                  >
+                                    {quantity} {t(unitLabel(row.unitName))}
+                                    {row.unitName !== "g" && (
+                                      <> (≈ {portion?.grams ?? 0} {t("g")})</>
+                                    )}
                                   </span>
                                   <button
                                     type="button"
@@ -1142,7 +1147,7 @@ export function PhotoLogPage() {
                                 aria-label={t("Unit for {{value1}}", {
                                   value1: foodName(row.food),
                                 })}
-                                className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-white px-2"
+                                className="min-h-11 w-fit min-w-36 shrink-0 rounded-xl border border-border bg-white px-2"
                                 value={row.unitName}
                                 onChange={(event) =>
                                   update(row.id, {
@@ -1160,6 +1165,13 @@ export function PhotoLogPage() {
                             {!row.unitMatched && (
                               <p className="mt-1 text-sm text-amber-800">
                                 {t("Check the portion unit.")}
+                              </p>
+                            )}
+                            {rowIndex === 0 && (
+                              <p className="mt-1 text-xs text-muted">
+                                {t(
+                                  "AI portion guesses can be off - adjust if needed.",
+                                )}
                               </p>
                             )}
                           </>
@@ -1401,7 +1413,6 @@ export function PhotoLogPage() {
                   </div>
                 </Card>
               )}
-              <MealTypePicker value={mealType} onChange={setMealType} />
               <div className="snaplog-submit">
                 <Button
                   disabled={

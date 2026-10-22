@@ -237,7 +237,9 @@ export class AiService {
         provider:
           process.env.AI_PROVIDER?.trim().toLowerCase() === 'ollama'
             ? 'ollama'
-            : 'anthropic',
+            : process.env.AI_PROVIDER?.trim().toLowerCase() === 'gemini'
+              ? 'gemini'
+              : 'anthropic',
         providerConfigured: this.photo.available,
         code: error instanceof AiProviderFailure ? error.code : 'SCAN_FAILED',
         ...providerFailureDiagnostic(error),

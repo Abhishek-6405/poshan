@@ -9,6 +9,7 @@ import { AiMealTextParser } from './ai-meal-text.parser';
 import { AiService } from './ai.service';
 import { AnthropicAiService } from './anthropic-ai.service';
 import { OllamaAiService } from './ollama-ai.service';
+import { GeminiAiService } from './gemini-ai.service';
 import { PhotoScanJobsService } from './photo-scan-jobs.service';
 import {
   MEAL_PHOTO_PROVIDER,
@@ -25,17 +26,20 @@ import {
     PhotoScanJobsService,
     AnthropicAiService,
     OllamaAiService,
+    GeminiAiService,
     {
       provide: MEAL_PHOTO_PROVIDER,
-      inject: [AnthropicAiService, OllamaAiService],
+      inject: [AnthropicAiService, OllamaAiService, GeminiAiService],
       useFactory: (
         anthropic: AnthropicAiService,
         ollama: OllamaAiService,
+        gemini: GeminiAiService,
       ): MealPhotoProvider =>
         selectPhotoProvider<MealPhotoProvider>(
           process.env.AI_PROVIDER,
           anthropic,
           ollama,
+          gemini,
         ),
     },
     RuleBasedMealTextParser,
