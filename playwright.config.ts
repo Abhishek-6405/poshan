@@ -31,7 +31,11 @@ export default defineConfig({
     {
       command: "pnpm dev:api",
       url: "http://localhost:3000/health",
-      env: { POSHAN_AI_TEST_MOCK: "1", NODE_ENV: "test" },
+      env: {
+        POSHAN_AI_TEST_MOCK: "1",
+        NODE_ENV: "test",
+        E2E_AUTH_LIMIT: "100",
+      },
       reuseExistingServer: false,
       timeout: 180_000,
     },

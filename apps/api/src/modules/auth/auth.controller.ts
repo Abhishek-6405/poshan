@@ -33,7 +33,24 @@ import {
 } from './decorators/current-user.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
-const E2E_AUTH_LIMIT = process.env.POSHAN_AI_TEST_MOCK === '1' ? 1000 : undefined;
+export function resolveE2eAuthLimit(
+  environment: NodeJS.ProcessEnv,
+): number | undefined {
+  const configuredLimit = environment.E2E_AUTH_LIMIT;
+  if (configuredLimit === undefined) return undefined;
+  if (environment.NODE_ENV === 'production') {
+    throw new Error('E2E_AUTH_LIMIT is not allowed in production.');
+  }
+  if (environment.NODE_ENV !== 'test') return undefined;
+
+  const limit = Number(configuredLimit);
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw new Error('E2E_AUTH_LIMIT must be a positive integer.');
+  }
+  return limit;
+}
+
+const E2E_AUTH_LIMIT = resolveE2eAuthLimit(process.env);
 
 @Controller()
 export class AuthController {
@@ -55,7 +72,7 @@ export class AuthController {
 
   @Post('auth/login')
   @HttpCode(200)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: E2E_AUTH_LIMIT ?? 10, ttl: 60_000 } })
   async login(
     @Body(new ZodValidationPipe(LoginRequestSchema)) body: LoginRequest,
     @Res({ passthrough: true }) res: Response,
@@ -67,7 +84,7 @@ export class AuthController {
 
   @Post('auth/google')
   @HttpCode(200)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: E2E_AUTH_LIMIT ?? 10, ttl: 60_000 } })
   async google(
     @Body(new ZodValidationPipe(GoogleLoginRequestSchema))
     body: GoogleLoginRequest,
@@ -80,7 +97,7 @@ export class AuthController {
 
   @Post('auth/otp/request')
   @HttpCode(200)
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: E2E_AUTH_LIMIT ?? 5, ttl: 60_000 } })
   requestOtp(
     @Body(new ZodValidationPipe(OtpRequestSchema)) body: OtpRequest,
   ) {
@@ -89,7 +106,7 @@ export class AuthController {
 
   @Post('auth/otp/verify')
   @HttpCode(200)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: E2E_AUTH_LIMIT ?? 10, ttl: 60_000 } })
   async verifyOtp(
     @Body(new ZodValidationPipe(OtpVerifyRequestSchema)) body: OtpVerifyRequest,
     @Res({ passthrough: true }) res: Response,
