@@ -213,6 +213,7 @@ export class UsersService {
         weightLogs: true,
         recipes: { include: { ingredients: true } },
         favorites: true,
+        ownedFoods: { include: { nutrients: true, servingUnits: true } },
         companion: true,
         streaks: true,
         xpEvents: true,

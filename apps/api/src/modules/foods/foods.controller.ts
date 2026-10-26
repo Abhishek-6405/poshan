@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   ParseUUIDPipe,
   Post,
   Query,
@@ -14,6 +15,8 @@ import {
   AddFavoriteRequestSchema,
   BarcodeSchema,
   FoodSearchQuerySchema,
+  MyFoodInputSchema,
+  type MyFoodInput,
   type AddFavoriteRequest,
   type FoodSearchQuery,
 } from '@poshan/shared';
@@ -75,6 +78,41 @@ export class FoodsController {
     @Param('code', new ZodValidationPipe(BarcodeSchema)) code: string,
   ) {
     return this.foodsService.lookupBarcode(user.userId, code);
+  }
+
+  @Get('mine')
+  listOwn(@CurrentUser() user: AuthRequestUser) {
+    return this.foodsService.listOwn(user.userId);
+  }
+
+  @Post('mine')
+  createOwn(
+    @CurrentUser() user: AuthRequestUser,
+    @Body(new ZodValidationPipe(MyFoodInputSchema)) body: MyFoodInput,
+  ) {
+    return this.foodsService.saveOwn(user.userId, body);
+  }
+
+  @Patch('mine/:id')
+  editOwn(
+    @CurrentUser() user: AuthRequestUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodValidationPipe(MyFoodInputSchema)) body: MyFoodInput,
+  ) {
+    return this.foodsService.saveOwn(user.userId, body, id);
+  }
+
+  @Delete('mine/:id')
+  deleteOwn(
+    @CurrentUser() user: AuthRequestUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.foodsService.deleteOwn(user.userId, id);
+  }
+
+  @Get('history')
+  history(@CurrentUser() user: AuthRequestUser) {
+    return this.foodsService.history(user.userId);
   }
 
   @Get(':id')

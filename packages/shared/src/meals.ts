@@ -36,6 +36,14 @@ export function defaultMealTypeFor(hour: number): MealType {
 const IsoDateTimeSchema = z.string().datetime({ offset: true });
 
 export const MealItemInputSchema = z.union([
+  z.object({
+    quickAdd: z.literal(true),
+    name: z.string().trim().max(100).optional(),
+    energyKcal: z.number().finite().nonnegative().max(10000),
+    proteinG: z.number().finite().nonnegative().max(1000).default(0),
+    carbsG: z.number().finite().nonnegative().max(1000).default(0),
+    fatG: z.number().finite().nonnegative().max(1000).default(0),
+  }),
   z
     .object({
       foodId: z.string().uuid("Invalid food id"),
@@ -114,6 +122,8 @@ export const MealItemSchema = z.object({
   foodId: z.string().nullable(),
   recipeId: z.string().nullable(),
   name: z.string(),
+  iconId: z.string().nullable().optional(),
+  isQuickAdd: z.boolean().optional(),
   nameHi: z.string().nullable().optional(),
   nameMr: z.string().nullable().optional(),
   quantity: z.number(),

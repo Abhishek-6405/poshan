@@ -51,6 +51,8 @@ export function toMealDto(row: MealRow): MealLog {
       foodId: item.foodId,
       recipeId: item.recipeId,
       name: item.nameSnapshot,
+      iconId: item.iconSnapshot,
+      isQuickAdd: item.isQuickAdd,
       nameHi: item.food?.nameHi,
       nameMr: item.food?.nameMr,
       quantity: item.quantity,

@@ -234,17 +234,18 @@ export class RecipesService {
       where: {
         id: { in: inputs.map((i) => i.foodId) },
         deletedAt: null,
+        OR: [{ ownerId: null }, { ownerId: userId }],
       },
       include: { servingUnits: true },
     });
     const byId = new Map(foods.map((f) => [f.id, f]));
     return inputs.map((input) => {
       const food = byId.get(input.foodId);
-      if (!food)
+      if (!food || (food.ownerId && food.ownerId !== userId))
         throw new NotFoundException('One of the ingredients was not found');
       const baseGrams = gramsPerUnitFor(food.servingUnits, input.unitName);
       const gramsPerUnit =
-        baseGrams !== null && input.unitName === 'katori'
+        baseGrams !== null && input.unitName === 'katori' && !food.ownerId
           ? katoriGrams(baseGrams, size)
           : baseGrams;
       if (gramsPerUnit === null) {

@@ -66,6 +66,7 @@ enum FoodDataStatus {
   ESTIMATED
   SOURCED
   EXPERT_VERIFIED
+  USER_ENTERED
 }
 
 enum MealType {
@@ -161,6 +162,7 @@ model User {
   moodCheckins       MoodCheckin[]
   recipes            Recipe[]
   favorites          FoodFavorite[]
+  ownedFoods         Food[]
   streaks            Streak[]
   companion          CompanionState?
   userQuests         UserQuest[]
@@ -312,6 +314,10 @@ model MacroTarget {
 
 model Food {
   id           String     @id @default(uuid())
+  ownerId      String?
+  owner        User?      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  iconId       String?
+  foodGroup    String?
   nameEn       String
   nameHi       String?
   nameMr       String?
@@ -349,6 +355,7 @@ model Food {
 
   @@unique([source, sourceRef])
   @@index([nameEn])
+  @@index([ownerId])
   @@index([source])
   @@index([sourceName, sourceCode])
   @@index([nameEn(ops: raw("gin_trgm_ops"))], type: Gin, map: "Food_nameEn_trgm_idx")
@@ -454,6 +461,8 @@ model MealLogItem {
   foodId       String?
   recipeId     String?
   nameSnapshot String
+  iconSnapshot String?
+  isQuickAdd   Boolean  @default(false)
   quantity     Float
   unitName     String
   gramsTotal   Float

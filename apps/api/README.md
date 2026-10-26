@@ -27,6 +27,17 @@
 
 ## Meal photo providers
 
+`pnpm dev` builds shared workspace dependencies before launching the servers.
+On a cold launch, wait for `Poshan API listening on http://localhost:3000`
+before logging in; the web server can become ready while Nest is compiling.
+The API watch command preserves its complete startup output for diagnosis.
+
+Optional provider initialization and Ollama warm-up failures only produce safe
+warnings and disable the affected feature; they do not block auth or health.
+Warnings identify configuration key names without revealing values. Invalid
+`AI_PROVIDER` selection leaves photo recognition unavailable rather than
+silently switching providers. Test-only production safety guards remain enforced.
+
 Server warnings for failed recognition include only allow-listed diagnostic
 metadata: provider, configured model, HTTP status, provider error type and a
 reason category such as billing/credits, authentication, model availability or

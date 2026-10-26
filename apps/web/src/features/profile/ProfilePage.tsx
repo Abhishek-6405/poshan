@@ -275,6 +275,9 @@ export function ProfilePage() {
           {t("My stories ")}
           <ChevronRight size={18} />
         </Link>
+        <Link to="/my-foods" className="settings-row">
+          {t("My foods")}
+        </Link>
         <Link to="/about-food-data" className="settings-row">
           {t("About our food data ")}
           <ChevronRight size={18} />

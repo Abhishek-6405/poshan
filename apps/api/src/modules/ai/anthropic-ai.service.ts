@@ -213,9 +213,23 @@ export class AnthropicAiService {
     }
     this.testMockEnabled = mockRequested;
     this.model = process.env.AI_MODEL?.trim() || AI_MODEL_DEFAULT;
-    this.client = key
-      ? new Anthropic({ apiKey: key, maxRetries: 1, timeout: 25_000 })
-      : null;
+    this.client = null;
+    if (key) {
+      try {
+        this.client = new Anthropic({
+          apiKey: key,
+          maxRetries: 1,
+          timeout: 25_000,
+        });
+      } catch {
+        this.logger.warn({
+          event: 'optional_ai_unavailable',
+          provider: 'anthropic',
+          key: 'ANTHROPIC_API_KEY',
+          reason: 'initialization_failed',
+        });
+      }
+    }
   }
 
   get available(): boolean {

@@ -1,4 +1,5 @@
 import { errorMessage, foodName } from "../../i18n/index.ts";
+import { FoodIcon } from "../../components/FoodIcon.tsx";
 import { t, useLocale, locale } from "../../i18n/index.ts";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -247,7 +248,10 @@ export function MealPlanPage() {
                     <p className="text-xs font-bold text-muted">
                       {t(meal.label)}
                     </p>
-                    <h2 className="font-bold">{foodName(meal)}</h2>
+                    <h2 className="flex items-center gap-2 font-bold">
+                      <FoodIcon food={meal} size={32} />
+                      {foodName(meal)}
+                    </h2>
                   </div>
                   {!gentle && (
                     <strong>
@@ -255,13 +259,17 @@ export function MealPlanPage() {
                     </strong>
                   )}
                 </div>
-                <p className="text-sm text-muted">
-                  {meal.items
-                    .map(
-                      (item) => `${foodName(item)} ${Math.round(item.grams)} g`,
-                    )
-                    .join(" · ")}
-                </p>
+                <div className="flex flex-wrap gap-2 text-sm text-muted">
+                  {meal.items.map((item, index) => (
+                    <span
+                      key={index}
+                      className="inline-flex items-center gap-1"
+                    >
+                      <FoodIcon food={item} size={22} />
+                      {foodName(item)} {Math.round(item.grams)} {t("g")}
+                    </span>
+                  ))}
+                </div>
                 {!gentle && (
                   <p className="mt-1 text-sm">
                     {t("Estimated INR ")}

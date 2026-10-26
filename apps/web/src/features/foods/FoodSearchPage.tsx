@@ -7,11 +7,16 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Star } from "lucide-react";
+import { Star, Plus, Camera, Search, Sparkles, Zap } from "lucide-react";
 import {
   BarcodeSchema,
+  MEAL_TYPES,
+  calculatePortionNutrition,
+  normalizeSearchText,
+  type FoodHistory,
   type FoodDetail,
   type FoodSummary,
   type MealType,
@@ -31,8 +36,16 @@ import {
 } from "./FoodBits.tsx";
 import { defaultPortionKcal, defaultQuantityFor } from "./portion.ts";
 import { RecipeLogSheet } from "./RecipeLogSheet.tsx";
+import { FoodIcon } from "../../components/FoodIcon.tsx";
+import { QuickAddForm } from "./FoodEntryForms.tsx";
+import { TextLogBox } from "../today/TextLogBox.tsx";
+import {
+  currentMealType,
+  MEAL_TYPE_LABELS,
+  useTimezone,
+} from "../../lib/day.ts";
 
-type Tab = "search" | "favorites" | "scan";
+type Tab = "search" | "favorites" | "scan" | "ai" | "quick";
 
 const SEARCH_DELAY_MS = 300;
 
@@ -44,9 +57,61 @@ export function FoodSearchPage() {
   useLocale();
   const [params] = useSearchParams();
   const [tab, setTab] = useState<Tab>(() =>
-    params.get("tab") === "scan" ? "scan" : "search",
+    params.get("tab") === "scan"
+      ? "scan"
+      : params.get("tab") === "quick"
+        ? "quick"
+        : params.get("tab") === "ai"
+          ? "ai"
+          : "search",
   );
   const [selected, setSelected] = useState<FoodDetail | null>(null);
+  const timezone = useTimezone();
+  const [mealType, setMealType] = useState<MealType>(() =>
+    currentMealType(timezone),
+  );
+  const [history, setHistory] = useState<FoodHistory | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function reloadHistory() {
+    setHistory(await api.foodHistory());
+  }
+  useEffect(() => {
+    void api
+      .foodHistory()
+      .then(setHistory)
+      .catch(() => {});
+  }, []);
+  function afterLogged() {
+    setNotice(t("Meal logged!"));
+    void reloadHistory().catch(() => {});
+  }
+  async function addDefault(
+    food: FoodSummary,
+    portion?: { quantity: number; unitName: string },
+  ) {
+    if (adding || !food.defaultUnit) return;
+    setAdding(true);
+    setDetailError(null);
+    try {
+      const result = await api.createMeal({
+        mealType,
+        items: [
+          {
+            foodId: food.id,
+            quantity: portion?.quantity ?? defaultQuantityFor(food.defaultUnit),
+            unitName: portion?.unitName ?? food.defaultUnit.name,
+          },
+        ],
+      });
+      announceRewards(result.rewards, cheer());
+      afterLogged();
+    } catch (error) {
+      setDetailError(errorText(error, t("Could not log this meal.")));
+    } finally {
+      setAdding(false);
+    }
+  }
   const [detailError, setDetailError] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<FoodSummary[] | null>(null);
   const [favoritesError, setFavoritesError] = useState<string | null>(null);
@@ -68,6 +133,7 @@ export function FoodSearchPage() {
     });
     setSelected(null);
     announceRewards(res.rewards, cheer());
+    afterLogged();
   }
 
   async function logRecipe(input: {
@@ -142,32 +208,68 @@ export function FoodSearchPage() {
       </div>
 
       <div
-        className="grid grid-cols-3 gap-1 rounded-2xl bg-white/70 p-1 ring-1 ring-amber-100"
+        className="grid grid-cols-4 gap-1 border-b border-border pb-2"
         role="tablist"
       >
         {(
           [
-            ["search", "Search"],
-            ["favorites", "Favorites"],
-            ["scan", "Scan"],
+            ["scan", "Scan", Camera],
+            ["search", "Search", Search],
+            ["ai", "AI", Sparkles],
+            ["quick", "Quick add", Zap],
           ] as const
-        ).map(([id, label]) => (
+        ).map(([id, label, Icon]) => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={tab === id}
             onClick={() => openTab(id)}
-            className={`min-h-11 rounded-xl text-sm font-semibold transition ${
+            className={`flex min-h-11 flex-wrap items-center justify-center gap-1 rounded-lg px-1 text-sm font-semibold ${
               tab === id
                 ? "bg-amber-500 text-white"
                 : "text-stone-700 hover:bg-amber-50"
             }`}
           >
+            <Icon size={17} />
             {t(label)}
           </button>
         ))}
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="flex items-center gap-2 font-semibold">
+          {t("Meal")}
+          <select
+            aria-label={t("Meal")}
+            className="min-h-11 rounded-lg border border-border bg-white px-3"
+            value={mealType}
+            onChange={(event) => setMealType(event.target.value as MealType)}
+          >
+            {MEAL_TYPES.map((meal) => (
+              <option key={meal} value={meal}>
+                {t(MEAL_TYPE_LABELS[meal])}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="flex min-h-11 items-center gap-1 text-sm font-semibold"
+          onClick={() => openTab(tab === "favorites" ? "search" : "favorites")}
+        >
+          <Star size={17} />
+          {t("Favorites")}
+        </button>
+      </div>
+      {notice && (
+        <p aria-live="polite" className="text-sm text-protein">
+          {notice}
+        </p>
+      )}
+      {tab === "quick" && (
+        <QuickAddForm mealType={mealType} onLogged={afterLogged} />
+      )}
+      {tab === "ai" && <TextLogBox onLogged={afterLogged} />}
 
       {detailError ? (
         <p className="text-sm text-red-700" role="alert">
@@ -183,7 +285,66 @@ export function FoodSearchPage() {
           setRecipes={setRecipes}
           onOpen={openFood}
           onOpenRecipe={setSelectedRecipe}
-        />
+          onAdd={(food) => void addDefault(food)}
+          adding={adding}
+          onQuickAdd={() => openTab("quick")}
+        >
+          {history && history.recent.length > 0 && (
+            <section aria-label={t("Recent")}>
+              <h2 className="mb-2 font-semibold">{t("Recent")}</h2>
+              <ul className="flex gap-3 overflow-x-auto pb-2">
+                {history.recent.map((entry) => (
+                  <li key={entry.food.id} className="w-24 shrink-0">
+                    <button
+                      disabled={adding}
+                      type="button"
+                      aria-label={t("Add {{name}}", {
+                        name: foodName(entry.food),
+                      })}
+                      className="flex min-h-24 w-full flex-col items-center gap-1 rounded-lg border border-border bg-white p-2"
+                      onClick={() => void addDefault(entry.food, entry)}
+                    >
+                      <span className="relative">
+                        <FoodIcon food={entry.food} />
+                        <Plus
+                          size={15}
+                          className="absolute -right-2 bottom-0 rounded-full bg-mint-wash"
+                        />
+                      </span>
+                      <span className="line-clamp-2 text-center text-xs font-semibold">
+                        {foodName(entry.food)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {history && history.picks.length > 0 && (
+            <section aria-label={t("Time picks")}>
+              <h2 className="mb-2 font-semibold">
+                {t("{{time}} Picks", {
+                  time: new Intl.DateTimeFormat(undefined, {
+                    timeZone: timezone,
+                    hour: "numeric",
+                    hour12: true,
+                  }).format(new Date()),
+                })}
+              </h2>
+              <FoodList
+                foods={history.picks.map((entry) => entry.food)}
+                onOpen={openFood}
+                adding={adding}
+                onAdd={(food) =>
+                  void addDefault(
+                    food,
+                    history.picks.find((entry) => entry.food.id === food.id),
+                  )
+                }
+              />
+            </section>
+          )}
+        </SearchTab>
       ) : null}
 
       {tab === "favorites" ? (
@@ -198,7 +359,12 @@ export function FoodSearchPage() {
             {t("No favorites yet. Star any food to save it here.")}
           </p>
         ) : (
-          <FoodList foods={favorites} onOpen={openFood} />
+          <FoodList
+            foods={favorites}
+            onOpen={openFood}
+            onAdd={(food) => void addDefault(food)}
+            adding={adding}
+          />
         )
       ) : null}
 
@@ -233,6 +399,10 @@ function SearchTab({
   setRecipes,
   onOpen,
   onOpenRecipe,
+  onAdd,
+  adding,
+  children,
+  onQuickAdd,
 }: {
   results: FoodSummary[];
   setResults: (items: FoodSummary[]) => void;
@@ -240,6 +410,10 @@ function SearchTab({
   setRecipes: (items: RecipeSummary[]) => void;
   onOpen: (id: string) => void;
   onOpenRecipe: (recipe: RecipeSummary) => void;
+  onAdd: (food: FoodSummary) => void;
+  adding: boolean;
+  children: ReactNode;
+  onQuickAdd: () => void;
 }) {
   useLocale();
   const [query, setQuery] = useState("");
@@ -251,25 +425,51 @@ function SearchTab({
   useEffect(() => {
     if (!debounced) return;
     const id = ++requestId.current;
+    let active = true;
     api
       .searchFoods(debounced)
       .then((res) => {
-        if (id !== requestId.current) return;
+        if (!active || id !== requestId.current) return;
         setResults(res.items);
         setRecipes(res.recipes);
         setError(null);
         setCompletedQuery(debounced);
       })
       .catch((err: unknown) => {
-        if (id !== requestId.current) return;
+        if (!active || id !== requestId.current) return;
+        setResults([]);
+        setRecipes([]);
         setError(errorText(err, t("Search failed")));
         setCompletedQuery(debounced);
       });
+    return () => {
+      active = false;
+    };
   }, [debounced, setResults, setRecipes]);
 
-  const searching = Boolean(debounced) && completedQuery !== debounced;
-  const visible = debounced ? results : [];
-  const visibleRecipes = debounced ? recipes : [];
+  const term = query.trim();
+  const searching =
+    Boolean(term) && (completedQuery !== term || debounced !== term);
+  const matches = (names: (string | null | undefined)[]) => {
+    const tokens = normalizeSearchText(term).split(" ").filter(Boolean);
+    const texts = names
+      .filter((name): name is string => Boolean(name))
+      .map(normalizeSearchText);
+    return (
+      tokens.length > 0 &&
+      tokens.every((token) => texts.some((text) => text.includes(token)))
+    );
+  };
+  const visible =
+    term && !searching
+      ? results.filter((food) =>
+          matches([food.nameEn, food.nameHi, food.nameMr, ...food.aliases]),
+        )
+      : [];
+  const visibleRecipes =
+    term && !searching
+      ? recipes.filter((recipe) => matches([recipe.name]))
+      : [];
 
   return (
     <>
@@ -284,7 +484,8 @@ function SearchTab({
           autoFocus
         />
       </label>
-      {error && debounced ? (
+      {!term && children}
+      {error && term && !searching ? (
         <p className="text-sm text-red-700" role="alert">
           {errorMessage(error)}
         </p>
@@ -293,15 +494,30 @@ function SearchTab({
         <p className="text-stone-600">{t("Searching…")}</p>
       ) : null}
       {!searching &&
-      debounced &&
+      term &&
       visible.length === 0 &&
       visibleRecipes.length === 0 &&
       !error ? (
-        <p className="text-stone-600">
-          {t("No foods found for “")}
-          {debounced}
-          {t("”. Try another spelling.")}
-        </p>
+        <section aria-label={t("No foods found.")} className="space-y-3 py-4">
+          <p className="text-stone-600">{t("No foods found.")}</p>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 font-semibold"
+              onClick={onQuickAdd}
+            >
+              <Zap size={18} />
+              {t("Quick add")}
+            </button>
+            <Link
+              to="/my-foods"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 font-semibold"
+            >
+              <Plus size={18} />
+              {t("Create my food")}
+            </Link>
+          </div>
+        </section>
       ) : null}
       {visibleRecipes.length > 0 ? (
         <ul className="flex flex-col gap-2">
@@ -335,7 +551,14 @@ function SearchTab({
           ))}
         </ul>
       ) : null}
-      {visible.length > 0 ? <FoodList foods={visible} onOpen={onOpen} /> : null}
+      {visible.length > 0 ? (
+        <FoodList
+          foods={visible}
+          onOpen={onOpen}
+          onAdd={onAdd}
+          adding={adding}
+        />
+      ) : null}
     </>
   );
 }
@@ -343,9 +566,13 @@ function SearchTab({
 function FoodList({
   foods,
   onOpen,
+  onAdd,
+  adding = false,
 }: {
   foods: FoodSummary[];
   onOpen: (id: string) => void;
+  onAdd?: (food: FoodSummary) => void;
+  adding?: boolean;
 }) {
   useLocale();
   return (
@@ -353,13 +580,27 @@ function FoodList({
       {foods.map((food) => {
         const kcal = defaultPortionKcal(food);
         const unit = food.defaultUnit;
+        const quantity = unit ? defaultQuantityFor(unit) : 1;
+        const nutrition =
+          food.nutrientsPer100g && unit
+            ? calculatePortionNutrition(
+                food.nutrientsPer100g,
+                quantity,
+                unit.gramsPerUnit,
+              ).display
+            : null;
         return (
-          <li key={food.id}>
+          <li
+            data-food-row={food.id}
+            key={food.id}
+            className="flex items-center gap-2 border-b border-border py-2"
+          >
             <button
               type="button"
               onClick={() => onOpen(food.id)}
-              className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 text-left ring-1 ring-stone-200 transition hover:ring-amber-300"
+              className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left"
             >
+              <FoodIcon food={food} />
               <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-stone-900">
@@ -376,19 +617,39 @@ function FoodList({
                 <span className="block text-sm text-stone-500">
                   {food.brand ? `${food.brand} · ` : ""}
                   {unit
-                    ? `${defaultQuantityFor(unit)} ${unitLabel(unit.name)}`
+                    ? `${quantity} ${unitLabel(unit.name)} (${Math.round(quantity * unit.gramsPerUnit)} ${t("g")})`
                     : t("No portion info")}
                 </span>
+                {nutrition && (
+                  <span className="block text-xs text-muted">
+                    {t(
+                      "{{kcal}} kcal · P {{protein}} · F {{fat}} · C {{carbs}}",
+                      {
+                        kcal,
+                        protein: nutrition.proteinG,
+                        fat: nutrition.fatG,
+                        carbs: nutrition.carbsG,
+                      },
+                    )}
+                  </span>
+                )}
                 {food.source === "OPEN_FOOD_FACTS" ? (
                   <OpenFoodFactsCredit barcode={food.barcode} />
                 ) : null}
               </span>
-              {kcal !== null ? (
-                <span className="shrink-0 text-right font-semibold text-stone-800">
-                  {kcal} {t(" kcal")}
-                </span>
-              ) : null}
             </button>
+            {onAdd && (
+              <button
+                type="button"
+                disabled={adding || !nutrition}
+                className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-mint-wash disabled:opacity-50"
+                aria-label={t("Add {{name}}", { name: foodName(food) })}
+                title={t("Add {{name}}", { name: foodName(food) })}
+                onClick={() => onAdd(food)}
+              >
+                <Plus size={20} />
+              </button>
+            )}
           </li>
         );
       })}
@@ -431,6 +692,13 @@ function ScanTab({ onFound }: { onFound: (food: FoodDetail) => void }) {
 
   return (
     <div className="flex flex-col gap-4 rounded-3xl bg-white/85 p-5 ring-1 ring-amber-100">
+      <Link
+        className="inline-flex min-h-11 items-center gap-2 font-semibold"
+        to="/photo"
+      >
+        <Camera size={20} />
+        {t("SnapLog")}
+      </Link>
       <BarcodeScanner
         onDetected={(detected) => {
           setCode(detected);

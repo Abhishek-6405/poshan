@@ -109,6 +109,64 @@ describe('MealsService', () => {
     );
   });
 
+  it('logs Quick add directly as an immutable snapshot without a food row', async () => {
+    const result = await service.create(USER_ID, {
+      mealType: 'SNACK',
+      items: [
+        {
+          quickAdd: true,
+          name: 'Afternoon snack',
+          energyKcal: 240,
+          proteinG: 10,
+          carbsG: 30,
+          fatG: 9,
+        },
+      ],
+    });
+    expect(prisma.food.findMany).not.toHaveBeenCalled();
+    expect(createdData().items.create[0]).toMatchObject({
+      foodId: null,
+      nameSnapshot: 'Afternoon snack',
+      isQuickAdd: true,
+      energyKcal: 240,
+    });
+    expect(result.meal?.items[0].isQuickAdd).toBe(true);
+  });
+
+  it('rejects direct use of another user private food', async () => {
+    prisma.food.findMany.mockResolvedValue([
+      { id: FOOD_ID, ownerId: 'another-user' },
+    ]);
+    await expect(
+      service.create(USER_ID, {
+        mealType: 'LUNCH',
+        items: [{ foodId: FOOD_ID, quantity: 1, unitName: 'piece' }],
+      }),
+    ).rejects.toThrow('Food not found');
+    expect(prisma.mealLog.create).not.toHaveBeenCalled();
+  });
+
+  it('copies saved names, icons and nutrition even after a food is changed or deleted', async () => {
+    prisma.mealLog.findFirst.mockResolvedValue(
+      mealRow({
+        items: [
+          itemRow({
+            nameSnapshot: 'Original snack',
+            iconSnapshot: 'apple',
+            energyKcal: 150,
+          }),
+        ],
+      }),
+    );
+    await service.logAgain(USER_ID, { sourceMealLogId: MEAL_ID });
+    expect(createdData().items.create[0]).toMatchObject({
+      nameSnapshot: 'Original snack',
+      iconSnapshot: 'apple',
+      energyKcal: 150,
+    });
+    expect(prisma.food.findMany).not.toHaveBeenCalled();
+  });
+
   it('"log again" copies the original snapshot, not the current food values', async () => {
     prisma.mealLog.findFirst.mockResolvedValue(mealRow());
 

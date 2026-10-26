@@ -8,6 +8,8 @@ import {
   FestivalModeSchema,
   festivalAllows,
   localDateOf,
+  myFoodPer100g,
+  type MyFoodInput,
   type AddFavoriteResponse,
   type BarcodeLookupResponse,
   type DietType,
@@ -66,6 +68,7 @@ export class FoodsService {
         SELECT f."id"
         FROM "Food" f
         WHERE f."deletedAt" IS NULL
+          AND (f."ownerId" IS NULL OR f."ownerId" = ${userId})
           AND (
             f."nameEn" % ${term}
             OR ${term} <% food_search_document(f."nameEn", f."aliases")
@@ -75,7 +78,7 @@ export class FoodsService {
             OR coalesce(f."nameHi", '') % ${term}
             OR coalesce(f."nameMr", '') % ${term}
           )
-        ORDER BY GREATEST(
+        ORDER BY (f."ownerId" = ${userId}) DESC NULLS LAST, GREATEST(
           similarity(f."nameEn", ${term}),
           word_similarity(${term}, food_search_document(f."nameEn", f."aliases"))
         ) DESC
@@ -90,6 +93,7 @@ export class FoodsService {
         where: {
           id: { in: candidates.map((c) => c.id) },
           deletedAt: null,
+          OR: [{ ownerId: null }, { ownerId: userId }],
         },
         include: foodInclude(userId),
       }),
@@ -109,10 +113,24 @@ export class FoodsService {
       localDateOf(new Date(), profile?.timezone ?? 'Asia/Kolkata'),
     );
     const summaries = rows
-      .filter((row) => festivalAllows(row.festivalModes, mode))
+      .filter(
+        (row) =>
+          (!row.ownerId || row.ownerId === userId) &&
+          festivalAllows(row.festivalModes, mode),
+      )
       .map((row) => toFoodSummary(row, dietType, size));
     return {
-      items: rankFoodSearchResults(query.q, summaries, dietType, query.limit),
+      items: rankFoodSearchResults(query.q, summaries, dietType, 50)
+        .sort(
+          (left, right) =>
+            Number(
+              Boolean(right.isMyFood) && scoreFoodMatch(query.q, right) >= 0.75,
+            ) -
+            Number(
+              Boolean(left.isMyFood) && scoreFoodMatch(query.q, left) >= 0.75,
+            ),
+        )
+        .slice(0, query.limit),
     };
   }
 
@@ -124,6 +142,7 @@ export class FoodsService {
       SELECT f."id"
       FROM "Food" f
       WHERE f."deletedAt" IS NULL
+        AND (f."ownerId" IS NULL OR f."ownerId" = ${userId})
       ORDER BY GREATEST(
         similarity(lower(f."nameEn"), ${term}),
         word_similarity(${term}, food_search_document(f."nameEn", f."aliases")),
@@ -141,12 +160,14 @@ export class FoodsService {
         where: {
           id: { in: candidates.map((candidate) => candidate.id) },
           deletedAt: null,
+          OR: [{ ownerId: null }, { ownerId: userId }],
         },
         include: foodInclude(userId),
       }),
     ]);
     const size = await getKatoriSize(this.prisma, userId);
     return rows
+      .filter((row) => !row.ownerId || row.ownerId === userId)
       .map((row) => toFoodSummary(row, dietType, size))
       .map((food) => ({ food, score: scoreFoodMatch(query, food) }))
       .sort(
@@ -170,10 +191,151 @@ export class FoodsService {
         include: foodInclude(userId),
       }),
     ]);
-    if (!row || row.deletedAt) {
+    if (!row || row.deletedAt || (row.ownerId && row.ownerId !== userId)) {
       throw new NotFoundException('Food not found');
     }
     return { food: toFoodDetail(row, dietType, size) };
+  }
+
+  async listOwn(userId: string) {
+    const rows = await this.prisma.food.findMany({
+      where: { ownerId: userId, deletedAt: null },
+      orderBy: { nameEn: 'asc' },
+      include: foodInclude(userId),
+    });
+    return { items: rows.map((row) => toFoodDetail(row, null)) };
+  }
+
+  async saveOwn(userId: string, input: MyFoodInput, id?: string) {
+    const nutrients = myFoodPer100g(input);
+    const food = await this.prisma.$transaction(async (tx) => {
+      if (id) {
+        const owned = await tx.food.findFirst({
+          where: { id, ownerId: userId, deletedAt: null },
+        });
+        if (!owned) throw new NotFoundException('Food not found');
+        return tx.food.update({
+          where: { id, ownerId: userId, deletedAt: null },
+          data: {
+            nameEn: input.name,
+            iconId: input.iconId,
+            nutrients: { upsert: { create: nutrients, update: nutrients } },
+            servingUnits: {
+              deleteMany: {},
+              create: [
+                {
+                  name: input.servingName,
+                  gramsPerUnit: input.servingGrams,
+                  isDefault: true,
+                },
+                { name: 'g', gramsPerUnit: 1 },
+              ],
+            },
+          },
+          include: foodInclude(userId),
+        });
+      }
+      return tx.food.create({
+        data: {
+          nameEn: input.name,
+          iconId: input.iconId,
+          ownerId: userId,
+          source: 'CUSTOM',
+          dataStatus: 'USER_ENTERED',
+          nutrients: { create: nutrients },
+          servingUnits: {
+            create: [
+              {
+                name: input.servingName,
+                gramsPerUnit: input.servingGrams,
+                isDefault: true,
+              },
+              { name: 'g', gramsPerUnit: 1 },
+            ],
+          },
+        },
+        include: foodInclude(userId),
+      });
+    });
+    return { food: toFoodDetail(food, null) };
+  }
+
+  async deleteOwn(userId: string, id: string) {
+    const result = await this.prisma.food.updateMany({
+      where: { id, ownerId: userId, deletedAt: null },
+      data: { deletedAt: new Date() },
+    });
+    if (!result.count) throw new NotFoundException('Food not found');
+    return { deleted: true };
+  }
+
+  async history(userId: string) {
+    const timezone =
+      (
+        await this.prisma.userProfile.findUnique({
+          where: { userId },
+          select: { timezone: true },
+        })
+      )?.timezone ?? 'Asia/Kolkata';
+    const size = await getKatoriSize(this.prisma, userId);
+    const logs = await this.prisma.mealLog.findMany({
+      where: { userId, deletedAt: null },
+      orderBy: { loggedAt: 'desc' },
+      take: 500,
+      include: {
+        items: {
+          orderBy: { createdAt: 'asc' },
+          include: { food: { include: foodInclude(userId) } },
+        },
+      },
+    });
+    const recent = new Map<
+      string,
+      {
+        food: ReturnType<typeof toFoodSummary>;
+        quantity: number;
+        unitName: string;
+      }
+    >();
+    const counts = new Map<string, number>();
+    const hourOf = (date: Date) =>
+      Number(
+        new Intl.DateTimeFormat('en-GB', {
+          hour: '2-digit',
+          hourCycle: 'h23',
+          timeZone: timezone,
+        }).format(date),
+      );
+    const hour = hourOf(new Date());
+    for (const log of logs) {
+      const difference = Math.abs(hourOf(log.loggedAt) - hour);
+      for (const item of log.items) {
+        const food = item.food;
+        if (
+          !food ||
+          food.deletedAt ||
+          (food.ownerId && food.ownerId !== userId) ||
+          !food.servingUnits.some((unit) => unit.name === item.unitName)
+        )
+          continue;
+        if (!recent.has(food.id))
+          recent.set(food.id, {
+            food: toFoodSummary(food, null, size),
+            quantity: item.quantity,
+            unitName: item.unitName,
+          });
+        if (Math.min(difference, 24 - difference) <= 2)
+          counts.set(food.id, (counts.get(food.id) ?? 0) + 1);
+      }
+    }
+    return {
+      recent: [...recent.values()].slice(0, 10),
+      picks: [...counts]
+        .sort((left, right) => right[1] - left[1])
+        .slice(0, 10)
+        .map(([id]) => recent.get(id)!),
+      hour,
+    };
   }
 
   async lookupBarcode(
@@ -187,7 +349,8 @@ export class FoodsService {
       include: foodInclude(userId),
     });
     if (existing) {
-      return existing.deletedAt
+      return existing.deletedAt ||
+        (existing.ownerId && existing.ownerId !== userId)
         ? this.notFound('NOT_FOUND')
         : {
             found: true,
@@ -230,7 +393,11 @@ export class FoodsService {
           where: { barcode },
           include: foodInclude(userId),
         });
-        if (cached)
+        if (
+          cached &&
+          !cached.deletedAt &&
+          (!cached.ownerId || cached.ownerId === userId)
+        )
           return {
             found: true,
             food: toFoodDetail(cached, dietType, size),
@@ -255,6 +422,7 @@ export class FoodsService {
           userId,
           food: {
             deletedAt: null,
+            OR: [{ ownerId: null }, { ownerId: userId }],
           },
         },
         orderBy: { createdAt: 'desc' },
@@ -271,7 +439,7 @@ export class FoodsService {
     foodId: string,
   ): Promise<AddFavoriteResponse> {
     const food = await this.prisma.food.findUnique({ where: { id: foodId } });
-    if (!food || food.deletedAt) {
+    if (!food || food.deletedAt || (food.ownerId && food.ownerId !== userId)) {
       throw new NotFoundException('Food not found');
     }
     const favorite = await this.prisma.foodFavorite.upsert({

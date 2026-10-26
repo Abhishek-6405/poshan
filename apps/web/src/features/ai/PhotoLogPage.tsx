@@ -47,6 +47,7 @@ import { SnapLogCamera } from "./SnapLogCamera.tsx";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { useAuthStore } from "../../lib/api.ts";
 import "./snaplog.css";
+import { FoodIcon } from "../../components/FoodIcon.tsx";
 
 const OIL_OPTIONS = [
   {
@@ -998,6 +999,7 @@ export function PhotoLogPage() {
                         {row.food ? (
                           <>
                             <div className="flex justify-between gap-2">
+                              <FoodIcon food={row.food} size={30} />
                               <h2 className="font-bold">
                                 {foodName(row.food)}
                               </h2>
@@ -1049,7 +1051,10 @@ export function PhotoLogPage() {
                                   >
                                     {quantity} {t(unitLabel(row.unitName))}
                                     {row.unitName !== "g" && (
-                                      <> (≈ {portion?.grams ?? 0} {t("g")})</>
+                                      <>
+                                        {" "}
+                                        (≈ {portion?.grams ?? 0} {t("g")})
+                                      </>
                                     )}
                                   </span>
                                   <button

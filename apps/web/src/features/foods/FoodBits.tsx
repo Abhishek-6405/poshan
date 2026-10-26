@@ -20,6 +20,10 @@ export function FoodDataBadge({
   food: Pick<FoodSummary, "dataStatus" | "sourceName" | "sourceCode">;
 }) {
   useLocale();
+  if (food.dataStatus === "USER_ENTERED")
+    return (
+      <span className="text-xs font-medium text-protein">{t("My food")}</span>
+    );
   if (food.dataStatus === "EXPERT_VERIFIED") {
     return (
       <span

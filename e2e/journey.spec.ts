@@ -90,7 +90,7 @@ test("food status badges and Profile food-data credits", async ({
       });
       return;
     }
-    if (!/^\/foods\/[^/]+$/.test(pathname)) {
+    if (!/^\/foods\/[0-9a-f-]{36}$/.test(pathname)) {
       await route.continue();
       return;
     }
@@ -850,7 +850,9 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
   );
   const caloriesBeforePieceIncrease = caloriesWithoutBhel;
   await expect(page.getByLabel("Portion of Pav")).toHaveValue("2");
-  await expect(page.getByText("2 piece (≈ 100 g)", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("2 piece (≈ 100 g)", { exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Increase Pav by one" }).click();
   await expect(page.getByLabel("Portion of Pav")).toHaveValue("3");
   const caloriesAfterPieceIncrease = Number(

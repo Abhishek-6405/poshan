@@ -121,6 +121,7 @@ export class KhelService {
         where: {
           deletedAt: null,
           isIndian: true,
+          ownerId: null,
           nutrients: { isNot: null },
         },
         include: { nutrients: true, servingUnits: true },

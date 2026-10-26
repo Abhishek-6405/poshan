@@ -1,0 +1,9 @@
+ALTER TYPE "FoodDataStatus" ADD VALUE 'USER_ENTERED';
+ALTER TABLE "Food" ADD COLUMN "ownerId" TEXT,
+  ADD COLUMN "iconId" TEXT,
+  ADD COLUMN "foodGroup" TEXT;
+ALTER TABLE "Food" ADD CONSTRAINT "Food_ownerId_fkey"
+  FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+CREATE INDEX "Food_ownerId_idx" ON "Food"("ownerId");
+ALTER TABLE "MealLogItem" ADD COLUMN "iconSnapshot" TEXT,
+  ADD COLUMN "isQuickAdd" BOOLEAN NOT NULL DEFAULT false;

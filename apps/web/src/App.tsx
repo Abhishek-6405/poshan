@@ -29,6 +29,11 @@ const FoodSearchPage = lazy(() =>
     default: module.FoodSearchPage,
   })),
 );
+const MyFoodsPage = lazy(() =>
+  import("./features/foods/FoodEntryForms.tsx").then((module) => ({
+    default: module.MyFoodsPage,
+  })),
+);
 const AboutFoodDataPage = lazy(() =>
   import("./features/foods/AboutFoodDataPage.tsx").then((module) => ({
     default: module.AboutFoodDataPage,
@@ -301,6 +306,16 @@ export default function App() {
               <ProtectedRoute>
                 <OnboardingGate requireOnboarded>
                   <ProfilePage />
+                </OnboardingGate>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-foods"
+            element={
+              <ProtectedRoute>
+                <OnboardingGate requireOnboarded>
+                  <MyFoodsPage />
                 </OnboardingGate>
               </ProtectedRoute>
             }

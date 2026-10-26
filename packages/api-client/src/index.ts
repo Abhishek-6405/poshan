@@ -41,6 +41,10 @@ import {
   FavoritesListResponseSchema,
   FoodDetailResponseSchema,
   FoodSearchResponseSchema,
+  MyFoodsResponseSchema,
+  FoodHistorySchema,
+  type FoodHistory,
+  type MyFoodInput,
   GoalsListResponseSchema,
   HealthResponseSchema,
   MeResponseSchema,
@@ -128,6 +132,38 @@ export class PoshanApiClient {
   async getHealth(): Promise<HealthResponse> {
     const res = await this.request("/health", { method: "GET", auth: false });
     return HealthResponseSchema.parse(await res.json());
+  }
+
+  async myFoods() {
+    return MyFoodsResponseSchema.parse(
+      await (
+        await this.request("/foods/mine", { method: "GET", auth: true })
+      ).json(),
+    );
+  }
+
+  async saveMyFood(body: MyFoodInput, id?: string) {
+    return FoodDetailResponseSchema.parse(
+      await (
+        await this.request(id ? `/foods/mine/${id}` : "/foods/mine", {
+          method: id ? "PATCH" : "POST",
+          body,
+          auth: true,
+        })
+      ).json(),
+    );
+  }
+
+  async deleteMyFood(id: string) {
+    await this.request(`/foods/mine/${id}`, { method: "DELETE", auth: true });
+  }
+
+  async foodHistory(): Promise<FoodHistory> {
+    return FoodHistorySchema.parse(
+      await (
+        await this.request("/foods/history", { method: "GET", auth: true })
+      ).json(),
+    );
   }
 
   async planningSettings(): Promise<LifestyleSettings> {

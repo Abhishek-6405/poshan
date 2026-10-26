@@ -37,7 +37,7 @@ function toServingUnits(
       id: u.id,
       name: u.name,
       gramsPerUnit:
-        u.name === 'katori'
+        u.name === 'katori' && !row.ownerId
           ? katoriGrams(u.gramsPerUnit, size)
           : u.gramsPerUnit,
       isDefault: u.isDefault,
@@ -62,6 +62,9 @@ export function toFoodSummary(
   return {
     id: row.id,
     nameEn: row.nameEn,
+    iconId: row.iconId,
+    foodGroup: row.foodGroup,
+    isMyFood: Boolean(row.ownerId),
     nameHi: row.nameHi,
     nameMr: row.nameMr,
     aliases: row.aliases,

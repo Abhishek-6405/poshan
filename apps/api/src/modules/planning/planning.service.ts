@@ -86,6 +86,7 @@ export class PlanningService {
       where: {
         id: foodId,
         deletedAt: null,
+        OR: [{ ownerId: null }, { ownerId: userId }],
       },
     });
     if (!food) throw new NotFoundException('Food not found.');
@@ -105,6 +106,7 @@ export class PlanningService {
       this.prisma.food.findMany({
         where: {
           deletedAt: null,
+          OR: [{ ownerId: null }, { ownerId: userId }],
           nutrients: { isNot: null },
           estimatedPriceInr: { not: null },
         },

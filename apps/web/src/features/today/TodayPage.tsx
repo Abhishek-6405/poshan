@@ -1,3 +1,5 @@
+import { FoodIcon } from "../../components/FoodIcon.tsx";
+import { Zap } from "lucide-react";
 import { errorMessage, foodName } from "../../i18n/index.ts";
 import { t, useLocale } from "../../i18n/index.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -335,10 +337,22 @@ function ItemRow({
   return (
     <li className="rounded-2xl bg-stone-50 px-3 py-2 ring-1 ring-stone-200">
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
+        {item.isQuickAdd ? (
+          <Zap
+            size={28}
+            className="shrink-0 text-mango-deep"
+            aria-hidden="true"
+          />
+        ) : (
+          <FoodIcon food={item} size={32} />
+        )}
+        <div className="min-w-0 flex-1">
           <p className="truncate font-medium text-stone-900">
-            {foodName(item)}
+            {item.isQuickAdd ? t("Quick add") : foodName(item)}
           </p>
+          {item.isQuickAdd && item.name !== "Quick add" && (
+            <p className="text-sm text-muted">{item.name}</p>
+          )}
           <p className="text-sm text-stone-500">
             {item.quantity} {unitLabel(item.unitName)}
             {t(" · {{value1}} kcal · P {{value2}} g", {

@@ -58,6 +58,34 @@ pnpm db:studio
 pnpm db:reset
 ```
 
+## Personal Food Logging
+
+The Foods screen provides Scan (SnapLog and barcode), Search, AI describe/voice,
+and Quick add tabs. Favorites remain available. Recent shows up to ten distinct
+foods from the signed-in user's log, with one-tap reuse of their last portion.
+Time picks rank that user's foods logged within two hours of the current local
+hour, including midnight wraparound; new users see neither list.
+
+Profile > My foods creates, edits, or deletes private foods with a food icon
+and per-serving nutrients. Values are stored per 100 g. Large energy
+versus macro discrepancies produce a warning; impossible values are rejected.
+Quick add writes directly to the chosen meal without creating a database food.
+Saved meal names, icons and nutrition are snapshots; editing or deleting a food
+does not rewrite old logs. Private foods are included in account exports and
+removed with their owner on account deletion.
+
+Apply the additive migration with `prisma migrate deploy` using the existing
+database environment, then run `pnpm dev`. Do not reset or seed to enable this
+feature. Food icons use local Microsoft Fluent Emoji 3D PNGs, with original SVGs
+only for idli, dosa/uttapam, vada pav, pav bhaji, misal, poha, upma and dhokla.
+Names in English, Hindi and Marathi match dish forms first, then ingredients,
+food group, and a plate fallback. Unicode word boundaries avoid partial-name
+collisions. Saved icon choices remain compatible. Lists and detail sheets use
+the same fixed-size renderer; the My foods picker offers both sets.
+See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) for the MIT license credit.
+Typing in Search hides Recent and Picks until the box is cleared. Empty searches
+offer Quick add and Create my food without altering the existing logging flow.
+
 ## Local INDB Food Data
 
 Keep the three supplied XLSX files in `data/indb/` and run `pnpm db:import-indb`

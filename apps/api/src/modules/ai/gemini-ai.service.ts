@@ -19,10 +19,6 @@ import {
 import { OLLAMA_PHOTO_PROMPT, OllamaMealSchema } from './ollama-ai.service';
 import type { MealPhotoProvider } from './meal-photo-provider';
 
-const { GoogleGenAI } = createRequire(__filename)('@google/genai') as {
-  GoogleGenAI: new (options: GoogleGenAIOptions) => GoogleGenAIClient;
-};
-
 export const GEMINI_MODEL_DEFAULT = 'gemini-3.5-flash-lite';
 export const GEMINI_TIMEOUT_MS = 180_000;
 export const GeminiMealSchema = OllamaMealSchema;
@@ -127,16 +123,28 @@ export class GeminiAiService implements MealPhotoProvider {
     }
     this.testMockEnabled = mockRequested;
     const key = process.env.GEMINI_API_KEY?.trim();
-    this.client =
-      key && !mockRequested
-        ? new GoogleGenAI({
-            apiKey: key,
-            httpOptions: {
-              timeout: GEMINI_TIMEOUT_MS,
-              retryOptions: { attempts: 1 },
-            },
-          })
-        : null;
+    this.client = null;
+    if (key && !mockRequested) {
+      try {
+        const { GoogleGenAI } = createRequire(__filename)('@google/genai') as {
+          GoogleGenAI: new (options: GoogleGenAIOptions) => GoogleGenAIClient;
+        };
+        this.client = new GoogleGenAI({
+          apiKey: key,
+          httpOptions: {
+            timeout: GEMINI_TIMEOUT_MS,
+            retryOptions: { attempts: 1 },
+          },
+        });
+      } catch {
+        this.logger.warn({
+          event: 'optional_ai_unavailable',
+          provider: 'gemini',
+          key: 'GEMINI_API_KEY',
+          reason: 'initialization_failed',
+        });
+      }
+    }
   }
 
   get available(): boolean {

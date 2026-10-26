@@ -64,6 +64,7 @@ export class OllamaAiService implements MealPhotoProvider, OnModuleInit {
   private readonly model = process.env.OLLAMA_MODEL?.trim() || 'qwen3-vl:4b';
   private readonly keepAlive = process.env.OLLAMA_KEEP_ALIVE?.trim() || '30m';
   private readonly testMockEnabled: boolean;
+  private readonly configured: boolean;
 
   constructor() {
     const mockRequested = process.env.POSHAN_AI_TEST_MOCK === '1';
@@ -75,34 +76,55 @@ export class OllamaAiService implements MealPhotoProvider, OnModuleInit {
       );
     }
     this.testMockEnabled = mockRequested;
-    const url = new URL(this.baseUrl);
-    if (
-      !['http:', 'https:'].includes(url.protocol) ||
-      url.username ||
-      url.password
-    ) {
-      throw new Error(
-        'OLLAMA_BASE_URL must be an HTTP URL without embedded credentials.',
-      );
+    try {
+      const url = new URL(this.baseUrl);
+      this.configured =
+        ['http:', 'https:'].includes(url.protocol) &&
+        !url.username &&
+        !url.password;
+    } catch {
+      this.configured = false;
+    }
+    if (!this.configured) {
+      this.logger.warn({
+        event: 'optional_ai_unavailable',
+        provider: 'ollama',
+        key: 'OLLAMA_BASE_URL',
+        reason: 'invalid_configuration',
+      });
     }
   }
 
   get available(): boolean {
-    return true;
+    return this.testMockEnabled || this.configured;
   }
 
   onModuleInit(): void {
     if (
       process.env.AI_PROVIDER?.trim().toLowerCase() !== 'ollama' ||
       this.testMockEnabled ||
+      !this.configured ||
       process.env.NODE_ENV === 'test'
     )
       return;
-    void this.warmUp();
+    try {
+      void this.warmUp().catch(() =>
+        this.logger.warn({
+          event: 'optional_ai_warmup_failed',
+          provider: 'ollama',
+        }),
+      );
+    } catch {
+      this.logger.warn({
+        event: 'optional_ai_warmup_failed',
+        provider: 'ollama',
+      });
+    }
   }
 
   async warmUp(): Promise<boolean> {
     if (this.testMockEnabled) return true;
+    if (!this.configured) return false;
     try {
       const response = await fetch(`${this.baseUrl}/api/chat`, {
         method: 'POST',
@@ -134,6 +156,7 @@ export class OllamaAiService implements MealPhotoProvider, OnModuleInit {
     jobSignal?: AbortSignal,
   ): Promise<IdentifiedMeal> {
     if (this.testMockEnabled) return IdentifiedMealSchema.parse(mockPhotoMeal);
+    if (!this.configured) throw new AiProviderFailure('UNAVAILABLE');
     let resized: Buffer;
     try {
       resized = await sharp(image, { limitInputPixels: 40_000_000 })

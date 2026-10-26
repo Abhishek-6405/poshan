@@ -19,6 +19,7 @@ export const FoodDataStatusSchema = z.enum([
   "ESTIMATED",
   "SOURCED",
   "EXPERT_VERIFIED",
+  "USER_ENTERED",
 ]);
 export type FoodDataStatus = z.infer<typeof FoodDataStatusSchema>;
 export function hasCompleteFoodMacros<
@@ -96,6 +97,9 @@ export type ServingUnit = z.infer<typeof ServingUnitSchema>;
 export const FoodSummarySchema = z.object({
   id: z.string().uuid(),
   nameEn: z.string(),
+  iconId: z.string().nullable().optional(),
+  foodGroup: z.string().nullable().optional(),
+  isMyFood: z.boolean().optional(),
   nameHi: z.string().nullable(),
   nameMr: z.string().nullable(),
   aliases: z.array(z.string()),
@@ -139,6 +143,21 @@ export type FoodSearchResponse = z.infer<typeof FoodSearchResponseSchema>;
 
 export const FoodDetailResponseSchema = z.object({ food: FoodDetailSchema });
 export type FoodDetailResponse = z.infer<typeof FoodDetailResponseSchema>;
+
+export const MyFoodsResponseSchema = z.object({
+  items: z.array(FoodDetailSchema),
+});
+export const FoodHistoryEntrySchema = z.object({
+  food: FoodSummarySchema,
+  quantity: z.number(),
+  unitName: z.string(),
+});
+export const FoodHistorySchema = z.object({
+  recent: z.array(FoodHistoryEntrySchema),
+  picks: z.array(FoodHistoryEntrySchema),
+  hour: z.number(),
+});
+export type FoodHistory = z.infer<typeof FoodHistorySchema>;
 
 /** EAN-8, UPC-A (12), EAN-13 or GTIN-14. */
 export const BarcodeSchema = z

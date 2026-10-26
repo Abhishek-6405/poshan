@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   daysBetween,
+  foodIcon,
   hasCompleteFoodMacros,
   katoriGrams,
   localDateOf,
@@ -49,6 +50,8 @@ type ItemData = {
   foodId: string | null;
   recipeId: string | null;
   nameSnapshot: string;
+  iconSnapshot?: string | null;
+  isQuickAdd?: boolean;
   quantity: number;
   unitName: string;
   gramsTotal: number;
@@ -296,8 +299,8 @@ export class MealsService {
         localDate: toDbDate(localDate),
         notes: source.notes,
         items: {
-          create: source.items.map((item) =>
-            itemData(
+          create: source.items.map((item) => ({
+            ...itemData(
               {
                 foodId: item.foodId,
                 recipeId: item.recipeId,
@@ -307,7 +310,9 @@ export class MealsService {
               },
               itemSnapshot(item),
             ),
-          ),
+            iconSnapshot: item.iconSnapshot,
+            isQuickAdd: item.isQuickAdd,
+          })),
         },
       },
       include: mealInclude,
@@ -360,6 +365,7 @@ export class MealsService {
           where: {
             id: { in: foodIds },
             deletedAt: null,
+            OR: [{ ownerId: null }, { ownerId: userId }],
           },
           include: { nutrients: true, servingUnits: true },
         })
@@ -368,6 +374,22 @@ export class MealsService {
 
     const items: ItemData[] = [];
     for (const input of inputs) {
+      if ('quickAdd' in input) {
+        items.push({
+          foodId: null,
+          recipeId: null,
+          nameSnapshot: input.name || 'Quick add',
+          isQuickAdd: true,
+          quantity: 1,
+          unitName: 'serving',
+          gramsTotal: 0,
+          energyKcal: input.energyKcal,
+          proteinG: input.proteinG,
+          carbsG: input.carbsG,
+          fatG: input.fatG,
+        });
+        continue;
+      }
       if ('recipeId' in input) {
         const recipe = await this.recipes.forLogging(userId, input.recipeId);
         items.push(
@@ -385,14 +407,15 @@ export class MealsService {
         continue;
       }
       const food = byId.get(input.foodId);
-      if (!food) throw new NotFoundException('Food not found');
+      if (!food || (food.ownerId && food.ownerId !== userId))
+        throw new NotFoundException('Food not found');
       if (!hasCompleteFoodMacros(food.nutrients))
         throw new BadRequestException(
           `${food.nameEn} has incomplete nutrition data and cannot be logged yet`,
         );
       const baseGrams = gramsPerUnitFor(food.servingUnits, input.unitName);
       let gramsPerUnit =
-        baseGrams !== null && input.unitName === 'katori'
+        baseGrams !== null && input.unitName === 'katori' && !food.ownerId
           ? katoriGrams(baseGrams, size)
           : baseGrams;
       if (input.unitName === 'glass' && input.glassSizeMl !== undefined) {
@@ -417,8 +440,8 @@ export class MealsService {
         snapshot.energyKcal += input.addedFatGrams * 9;
         snapshot.fatG += input.addedFatGrams;
       }
-      items.push(
-        itemData(
+      items.push({
+        ...itemData(
           {
             foodId: food.id,
             recipeId: null,
@@ -430,7 +453,8 @@ export class MealsService {
           },
           snapshot,
         ),
-      );
+        iconSnapshot: foodIcon(food),
+      });
     }
     return items;
   }

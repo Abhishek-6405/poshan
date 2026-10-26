@@ -1,4 +1,5 @@
 import { errorMessage } from "../../i18n/index.ts";
+import { FoodIcon } from "../../components/FoodIcon.tsx";
 import { foodName } from "../../i18n/index.ts";
 import { t, useLocale } from "../../i18n/index.ts";
 import { useEffect, useRef, useState } from "react";
@@ -32,64 +33,6 @@ export type AddToLogInput = {
   mealType: MealType;
 };
 
-function FoodIllustration({ name }: { name: string }) {
-  useLocale();
-  const bread = /roti|paratha|bhakri|thepla|dosa/i.test(name);
-  return (
-    <svg
-      width="150"
-      height="104"
-      viewBox="0 0 160 110"
-      role="img"
-      aria-label={
-        bread ? t("Flatbread illustration") : t("Serving bowl illustration")
-      }
-    >
-      {bread ? (
-        <>
-          <ellipse cx="80" cy="85" rx="65" ry="16" fill="#E9E3D8" />
-          <ellipse
-            cx="80"
-            cy="67"
-            rx="56"
-            ry="26"
-            fill="#E3B879"
-            stroke="#BF8746"
-            strokeWidth="2"
-          />
-          {[
-            [53, 62],
-            [85, 50],
-            [103, 70],
-            [70, 78],
-          ].map(([cx, cy]) => (
-            <ellipse key={cx} cx={cx} cy={cy} rx="5" ry="3" fill="#996837" />
-          ))}
-        </>
-      ) : (
-        <>
-          <path
-            d="M62 30C56 22 68 18 62 8M82 28C76 20 88 16 82 6M102 30C96 22 108 18 102 8"
-            fill="none"
-            stroke="#D8CBB6"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <ellipse cx="80" cy="102" rx="28" ry="5" fill="#C9C0B2" />
-          <path
-            d="M18 50H142C142 82 114 100 80 100C46 100 18 82 18 50Z"
-            fill="#D5CDC0"
-          />
-          <ellipse cx="80" cy="50" rx="62" ry="12" fill="#E9E3D8" />
-          <ellipse cx="80" cy="51" rx="54" ry="9" fill="#E9B53A" />
-          <circle cx="66" cy="49" r="2.6" fill="#B23A1E" />
-          <circle cx="92" cy="53" r="2.4" fill="#B23A1E" />
-          <path d="M100 47l5-3 1 5zM56 54l5-2 0 5z" fill="#3E9B5F" />
-        </>
-      )}
-    </svg>
-  );
-}
 export function FoodDetailSheet({
   food,
   onClose,
@@ -221,7 +164,11 @@ export function FoodDetailSheet({
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-1">
           <Card className="flex flex-col items-center gap-1 text-center">
-            <FoodIllustration name={food.nameEn} />
+            <FoodIcon
+              food={food}
+              size={160}
+              label={t("{{name}} illustration", { name: foodName(food) })}
+            />
             <h1 id="food-sheet-title" className="text-[28px] font-extrabold">
               {foodName(food)}
             </h1>
