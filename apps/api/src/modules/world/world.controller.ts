@@ -17,6 +17,7 @@ import {
   WaterLogSchema,
   type GameAnswer,
   type GameKind,
+  type ThaliTheme,
 } from '@poshan/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import {
@@ -67,9 +68,13 @@ export class WorldController {
   }
   @Post('games') @Throttle({ default: { limit: 120, ttl: 60000 } }) startGame(
     @CurrentUser() user: AuthRequestUser,
-    @Body(new ZodValidationPipe(StartGameSchema)) body: { kind: GameKind },
+    @Body(new ZodValidationPipe(StartGameSchema))
+    body: { kind: GameKind; theme?: ThaliTheme },
   ) {
-    return this.khel.start(user.userId, body.kind);
+    return this.khel.start(user.userId, body.kind, body.theme);
+  }
+  @Get('games/bests') bestScores(@CurrentUser() user: AuthRequestUser) {
+    return this.khel.bestScores(user.userId);
   }
   @Get('games/:id') game(
     @CurrentUser() user: AuthRequestUser,

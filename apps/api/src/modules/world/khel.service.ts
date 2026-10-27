@@ -8,6 +8,10 @@ import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import {
   WORLD_RULES,
+  ThaliThemeSchema,
+  bestThaliScores,
+  themeMatchesFood,
+  type ThaliTheme,
   hasCompleteFoodMacros,
   GameFoodSchema,
   MissionSchema,
@@ -37,6 +41,7 @@ const PortionSchema = GameFoodSchema.required({
 });
 type Portion = z.infer<typeof PortionSchema>;
 const PayloadSchema = z.object({
+  theme: ThaliThemeSchema.default('CLASSIC'),
   rounds: z
     .array(
       z.object({
@@ -70,7 +75,11 @@ export class KhelService {
     private readonly world: WorldService,
   ) {}
 
-  async start(userId: string, kind: GameKind): Promise<GameView> {
+  async start(
+    userId: string,
+    kind: GameKind,
+    theme: ThaliTheme = 'CLASSIC',
+  ): Promise<GameView> {
     const { date, now, timezone } = await this.world.context(userId);
     const size = await getKatoriSize(this.prisma, userId);
     const session = await this.world.withUser(userId, async (tx) => {
@@ -127,8 +136,10 @@ export class KhelService {
         include: { nutrients: true, servingUnits: true },
       });
       const foods: Portion[] = rows
-        .filter((food) =>
-          matchesDiet(food, profile?.dietType ?? 'NON_VEGETARIAN'),
+        .filter(
+          (food) =>
+            matchesDiet(food, profile?.dietType ?? 'NON_VEGETARIAN') &&
+            (kind !== 'THALI' || themeMatchesFood(food, theme)),
         )
         .flatMap((food) => {
           const unit =
@@ -191,13 +202,44 @@ export class KhelService {
         });
         if (!target)
           throw new BadRequestException('Please finish onboarding first');
-        payload = PayloadSchema.parse({ foods, mission: thaliMission(target) });
+        payload = PayloadSchema.parse({
+          foods,
+          mission: thaliMission(target),
+          theme,
+        });
       }
       return tx.khelSession.create({
         data: { userId, kind, localDate: toDbDate(date), payload },
       });
     });
-    return this.view(session, session.completedAt !== null);
+    return this.withBests(session, session.completedAt !== null);
+  }
+
+  async bestScores(userId: string) {
+    const rows = await this.prisma.$queryRaw<
+      { theme: string; score: number }[]
+    >`
+      SELECT COALESCE("payload"->>'theme', 'CLASSIC') AS "theme", MAX("score") AS "score"
+      FROM "KhelSession"
+      WHERE "userId" = ${userId} AND "kind" = 'THALI' AND "completedAt" IS NOT NULL
+      GROUP BY COALESCE("payload"->>'theme', 'CLASSIC')
+    `;
+    return bestThaliScores(
+      rows.map((row) => ({ score: row.score, payload: { theme: row.theme } })),
+    );
+  }
+
+  private async withBests(
+    session: KhelSession,
+    reveal: boolean,
+  ): Promise<GameView> {
+    return {
+      ...this.view(session, reveal),
+      bestScores:
+        session.kind === 'THALI'
+          ? await this.bestScores(session.userId)
+          : undefined,
+    };
   }
 
   async get(userId: string, id: string): Promise<GameView> {
@@ -205,7 +247,7 @@ export class KhelService {
       where: { id, userId },
     });
     if (!session) throw new NotFoundException('Game not found');
-    return this.view(session, session.completedAt !== null);
+    return this.withBests(session, session.completedAt !== null);
   }
 
   private view(session: KhelSession, reveal: boolean): GameView {
@@ -243,6 +285,7 @@ export class KhelService {
     return {
       id: session.id,
       kind,
+      theme: payload.theme,
       round,
       rounds: kind === 'WHICH_MORE' ? 10 : 1,
       score: session.score,
@@ -372,7 +415,7 @@ export class KhelService {
         data: { answers, score, coins, completedAt: complete ? now : null },
       });
     });
-    return this.view(session, true);
+    return this.withBests(session, true);
   }
 
   private async rewardGame(

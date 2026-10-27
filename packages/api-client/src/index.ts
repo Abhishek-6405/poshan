@@ -22,6 +22,8 @@ import {
   FoodStorySchema,
   StoryHistorySchema,
   type GameKind,
+  type ThaliTheme,
+  ThaliBestScoresSchema,
   type GameAnswer,
   type WorldState,
   type GameView,
@@ -842,14 +844,21 @@ export class PoshanApiClient {
       ).json(),
     );
   }
-  async startGame(kind: GameKind): Promise<GameView> {
+  async startGame(kind: GameKind, theme?: ThaliTheme): Promise<GameView> {
     return GameViewSchema.parse(
       await (
         await this.request("/world/games", {
           method: "POST",
-          body: { kind },
+          body: { kind, theme },
           auth: true,
         })
+      ).json(),
+    );
+  }
+  async thaliBestScores() {
+    return ThaliBestScoresSchema.parse(
+      await (
+        await this.request("/world/games/bests", { method: "GET", auth: true })
       ).json(),
     );
   }

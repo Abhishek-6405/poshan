@@ -1,7 +1,8 @@
 import { t, useLocale } from "../i18n/index.ts";
 import type { ReactNode } from "react";
 import { BUDDIES, type BuddyType } from "@poshan/shared";
-export type BuddyMood = "happy" | "proud" | "sleepy" | "celebrating";
+export type BuddyMood =
+  "happy" | "proud" | "sleepy" | "celebrating" | "surprised" | "thinking";
 function Mango() {
   useLocale();
   return (
@@ -185,19 +186,33 @@ export function BuddyAvatar({
           </g>
         ) : (
           <g fill={face}>
-            <ellipse cx="48" cy="74" rx="4.5" ry="6" />
-            <ellipse cx="74" cy="74" rx="4.5" ry="6" />
+            <ellipse
+              cx="48"
+              cy="74"
+              rx="4.5"
+              ry={mood === "surprised" ? 8 : 6}
+            />
+            <ellipse
+              cx="74"
+              cy={mood === "thinking" ? 71 : 74}
+              rx="4.5"
+              ry="6"
+            />
           </g>
         )}
         <circle cx="38" cy="86" r="6" fill="#F07B6A" opacity=".65" />
         <circle cx="84" cy="86" r="6" fill="#F07B6A" opacity=".65" />
         <path
           d={
-            mood === "celebrating"
-              ? "M50 86Q62 105 74 86Z"
-              : mood === "sleepy"
-                ? "M55 90Q61 93 67 90"
-                : "M52 86Q61 97 70 86"
+            mood === "surprised"
+              ? "M56 92a6 7 0 1 0 12 0a6 7 0 1 0-12 0"
+              : mood === "thinking"
+                ? "M54 93Q63 88 70 91"
+                : mood === "celebrating"
+                  ? "M50 86Q62 105 74 86Z"
+                  : mood === "sleepy"
+                    ? "M55 90Q61 93 67 90"
+                    : "M52 86Q61 97 70 86"
           }
           fill={mood === "celebrating" ? face : "none"}
           stroke={face}

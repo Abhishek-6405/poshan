@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview",
-    "test": "node --test src/i18n/*.test.mjs"
+    "test": "node --test src/i18n/*.test.mjs src/features/world/*.test.mjs"
   },
   "dependencies": {
     "@fontsource/baloo-2": "^5.3.0",

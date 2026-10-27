@@ -1,0 +1,319 @@
+.khel-play {
+  --khel-green: #1f7a6b;
+  --khel-gold: #e3b230;
+}
+body:has(.khel-play[data-game-active="true"]) .bottom-nav {
+  display: none;
+}
+.khel-stage {
+  position: relative;
+  background: var(--color-cream);
+  padding-block: 4px 8px;
+}
+.khel-stage-body {
+  position: relative;
+}
+.khel-stage-body .khel-thali {
+  width: 78%;
+}
+.khel-stage-body .khel-buddy {
+  position: absolute;
+  right: 0;
+  top: 12%;
+  width: 25%;
+  flex-direction: column;
+  gap: 4px;
+}
+.khel-stage-body .khel-buddy > svg {
+  width: 56px;
+  height: 61px;
+}
+.khel-stage-body .khel-bubble {
+  width: 100%;
+  padding: 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.khel-thali {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 400/330;
+  isolation: isolate;
+}
+.khel-steel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.khel-plated-food {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  z-index: 2;
+}
+.khel-plated-food button {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  position: relative;
+}
+.khel-count {
+  position: absolute;
+  right: -2px;
+  bottom: 0;
+  border-radius: 50%;
+  background: #1f7a6b;
+  color: white;
+  min-width: 22px;
+  height: 22px;
+  padding: 2px 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.khel-landing-spark {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  color: #bf9020;
+  pointer-events: none;
+}
+.khel-clock {
+  width: 58px;
+  height: 58px;
+  position: relative;
+  color: #1f7a6b;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.khel-clock svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.khel-clock strong {
+  font-size: 18px;
+}
+.khel-clock--urgent {
+  color: #c23d3d;
+}
+.khel-meter {
+  border: 1px solid #dbe5da;
+  border-radius: 8px;
+  padding: 10px;
+  background: #fff;
+}
+.khel-meter--inside {
+  background: #e9f5e9;
+  box-shadow: 0 0 0 2px #b8dbc3;
+}
+.khel-meter-track {
+  height: 12px;
+  position: relative;
+  margin-top: 8px;
+  border-radius: 4px;
+  background: #e9ede3;
+  overflow: hidden;
+}
+.khel-sweet-spot {
+  position: absolute;
+  inset-block: 0;
+  border-inline: 2px solid #3c8a65;
+  background: #a9d4b1;
+  opacity: 0.7;
+}
+.khel-meter-fill {
+  position: absolute;
+  inset: 0;
+  background: #1f7a6b;
+  opacity: 0.8;
+  border-radius: 4px;
+}
+.khel-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.khel-checklist > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #dbe5da;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  background: white;
+}
+.khel-checklist > .khel-check--met {
+  border-color: #8ebc9c;
+  background: #e9f5e9;
+  color: #1f7a6b;
+}
+.khel-check-mark {
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+}
+.khel-buddy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 84px;
+  gap: 12px;
+}
+.khel-bubble {
+  max-width: 230px;
+  border: 1px solid #d8e5d3;
+  border-radius: 8px;
+  background: #f1f7ed;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.khel-food-card {
+  position: relative;
+  min-width: 0;
+  min-height: 142px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px;
+  border: 1px solid #dce5d7;
+  border-radius: 8px !important;
+  background: #fff;
+}
+.khel-food-card strong {
+  font-size: 12px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.khel-food-card[aria-pressed="true"] {
+  border-color: #1f7a6b;
+  background: #edf6eb;
+}
+.khel-food-card .khel-count {
+  top: 5px;
+  bottom: auto;
+  right: 5px;
+}
+.khel-celebration {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.khel-celebration i {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  width: 7px;
+  height: 11px;
+  border-radius: 2px;
+}
+.khel-flying-coins {
+  position: fixed;
+  left: 50%;
+  top: 65%;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #bf9020;
+  font-weight: 800;
+  z-index: 50;
+  opacity: 0;
+}
+.khel-result {
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+  border-block: 1px solid #d8e5d3;
+  padding: 22px 10px;
+  background: #f0f7e9;
+}
+.khel-stars {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.khel-result-score {
+  font-size: 44px;
+  font-weight: 800;
+  color: #1f7a6b;
+  margin: 6px 0;
+}
+.khel-result-score > span:last-child {
+  font-size: 18px;
+  color: #657465;
+}
+.khel-breakdown {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 18px;
+  text-align: left;
+}
+.khel-breakdown > div {
+  border-bottom: 1px solid #d6e2ce;
+  padding: 7px 4px;
+}
+.khel-breakdown dt {
+  font-size: 12px;
+  color: #657465;
+}
+.khel-breakdown dd {
+  font-weight: 700;
+  margin-top: 2px;
+}
+.khel-compare-card {
+  min-width: 0;
+  min-height: 210px;
+  border: 1px solid #d8e5d3;
+  border-radius: 8px !important;
+  background: #fff;
+  padding: 12px;
+}
+.khel-compare-card h3 {
+  overflow-wrap: anywhere;
+}
+.khel-compare-card[data-answer="correct"] {
+  border-color: #549c75;
+  background: #edf7ed;
+}
+.khel-compare-card[data-answer="incorrect"] {
+  border-color: #bf9b4c;
+  background: #fff7df;
+}
+.khel-theme-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.khel-theme-picker button {
+  min-height: 60px;
+  border: 1px solid #d8e5d3;
+  border-radius: 8px !important;
+  padding: 8px 5px;
+  font-size: 12px;
+  font-weight: 700;
+  background: white;
+}
+.khel-theme-picker button[aria-pressed="true"] {
+  border-color: #1f7a6b;
+  background: #e5f2e6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .khel-celebration i {
+    display: none;
+  }
+}

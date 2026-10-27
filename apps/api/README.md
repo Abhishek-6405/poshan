@@ -31,6 +31,9 @@
 On a cold launch, wait for `Poshan API listening on http://localhost:3000`
 before logging in; the web server can become ready while Nest is compiling.
 The API watch command preserves its complete startup output for diagnosis.
+Watch builds use `tsconfig.dev.json` and the ignored `.dev` directory, with
+their own incremental cache. Production builds keep using `dist`, so a build
+cannot delete modules underneath the running development API.
 
 Optional provider initialization and Ollama warm-up failures only produce safe
 warnings and disable the affected feature; they do not block auth or health.

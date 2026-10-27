@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { MacroAmounts, NutritionSnapshot } from "./nutrition";
 import { localDateOf } from "./dates";
 import { FoodDataStatusSchema } from "./foods";
+import { ThaliThemeSchema } from "./khel";
 
 export const WORLD_RULES = {
   mealCoins: 10,
@@ -228,6 +229,8 @@ export const GameViewSchema = z.object({
   score: z.number(),
   coins: z.number(),
   completed: z.boolean(),
+  theme: ThaliThemeSchema.optional(),
+  bestScores: z.record(ThaliThemeSchema, z.number()).optional(),
   question: z.string(),
   foods: z.array(GameFoodSchema),
   choices: z.array(z.string()),
@@ -237,7 +240,10 @@ export const GameViewSchema = z.object({
   share: z.string().nullable(),
 });
 export type GameView = z.infer<typeof GameViewSchema>;
-export const StartGameSchema = z.object({ kind: GameKindSchema });
+export const StartGameSchema = z.object({
+  kind: GameKindSchema,
+  theme: ThaliThemeSchema.optional(),
+});
 export const GameAnswerSchema = z
   .object({
     round: z.number().int().min(0).max(10).optional(),

@@ -58,6 +58,22 @@ pnpm db:studio
 pnpm db:reset
 ```
 
+## Khel Games
+
+Thali Challenge uses shared food icons on a steel thali, a countdown ring,
+animated target meters and buddy reactions. Pick a regional theme before
+starting; theme food pools come from the existing database and respect the
+user's diet. Best scores are saved per user/theme in existing completed game
+sessions, so no migration is required. Which has more uses the same icons and
+reveals the server's answer after each choice.
+
+Sounds are off by default and use three small local WAV assets. Regenerate them
+with `node scripts/generate-khel-audio.cjs`. Reduced motion replaces flights,
+confetti and shakes with fades. Game scoring, the first-five-game coin cap and
+the no-game-XP rule are unchanged. The result's time bonus remains zero because
+the existing scoring rules do not award a time bonus. Decorative streak coins
+never change the real coin balance.
+
 ## Personal Food Logging
 
 The Foods screen provides Scan (SnapLog and barcode), Search, AI describe/voice,

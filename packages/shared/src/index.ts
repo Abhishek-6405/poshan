@@ -24,3 +24,4 @@ export * from "./parivaar";
 export * from "./planning";
 export * from "./food-icons";
 export * from "./my-foods";
+export * from "./khel";

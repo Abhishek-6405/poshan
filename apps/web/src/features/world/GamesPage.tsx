@@ -2,34 +2,90 @@ import { foodName, errorMessage } from "../../i18n/index.ts";
 import { t, useLocale } from "../../i18n/index.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Check, Clock, Share2, Utensils, X } from "lucide-react";
-import type { GameAnswer, GameFood, GameKind, GameView } from "@poshan/shared";
+import {
+  ArrowLeft,
+  Check,
+  Share2,
+  Utensils,
+  X,
+  Wheat,
+  Bean,
+  Carrot,
+  Plus,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  THALI_THEMES,
+  THALI_THEME_LABELS,
+  type ThaliTheme,
+  type GameAnswer,
+  type GameFood,
+  type GameKind,
+  type GameView,
+} from "@poshan/shared";
 import { api } from "../../lib/api.ts";
 import { useWorld } from "../../lib/world.ts";
-import { Button, Card, ProgressBar } from "../../components/ui.tsx";
+import { Button, Card } from "../../components/ui.tsx";
 import { CoinChip } from "./WorldPages.tsx";
-import { FoodArt } from "./WorldArt.tsx";
+import { FoodIcon } from "../../components/FoodIcon.tsx";
+import {
+  SteelThali,
+  Countdown,
+  TargetMeter,
+  Checklist,
+  GameBuddy,
+  GameResult,
+  Celebration,
+} from "./KhelExperience.tsx";
+import { gameCategory, thaliSlot } from "./khel-layout.ts";
+import {
+  gameFeedback,
+  readGameSoundPreference,
+  saveGameSoundPreference,
+} from "./game-feedback.ts";
 import { FoodDataBadge } from "../foods/FoodBits.tsx";
+import { unitLabel } from "../../lib/labels.ts";
+
+function servingLabel(value: string) {
+  const parts = /^(\d+(?:\.\d+)?)\s+(.+)$/.exec(value);
+  return parts ? `${parts[1]} ${unitLabel(parts[2])}` : t(value);
+}
 
 const categories = ["Grains", "Protein", "Vegetables", "Extras"] as const;
-function categoryOf(food: GameFood) {
-  if (food.vegetable) return t("Vegetables");
-  if (
-    /rice|roti|paratha|bhakri|thepla|poha|upma|idli|dosa|khichdi/i.test(
-      food.name,
-    )
-  )
-    return t("Grains");
-  if (
-    /dal|rajma|chole|paneer|curd|milk|egg|chicken|fish|sprouts/i.test(food.name)
-  )
-    return t("Protein");
-  return t("Extras");
-}
+const categoryIcons = {
+  Grains: Wheat,
+  Protein: Bean,
+  Vegetables: Carrot,
+  Extras: Plus,
+};
 
 export function GamesPage({ kind }: { kind: GameKind }) {
   useLocale();
   const { world, refresh } = useWorld();
+  const reduced = useReducedMotion();
+  const [theme, setTheme] = useState<ThaliTheme>("CLASSIC");
+  const [bests, setBests] = useState<Partial<Record<ThaliTheme, number>>>({});
+  const [sound, setSound] = useState(readGameSoundPreference);
+  const [roundCorrect, setRoundCorrect] = useState<boolean | null>(null);
+  const [reaction, setReaction] = useState("Your next tasty adventure!");
+  const [mood, setMood] = useState<
+    "happy" | "thinking" | "surprised" | "celebrating"
+  >("happy");
+  const [streak, setStreak] = useState(0);
+  const [celebration, setCelebration] = useState("");
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [flights, setFlights] = useState<
+    Record<string, { x: number; y: number }>
+  >({});
+  useEffect(() => {
+    if (kind === "THALI")
+      void api
+        .thaliBestScores()
+        .then(setBests)
+        .catch(() => {});
+  }, [kind]);
   const [game, setGame] = useState<GameView | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -41,15 +97,36 @@ export function GamesPage({ kind }: { kind: GameKind }) {
   const timedOutSession = useRef<string | null>(null);
   const submitting = useRef(false);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    if (!game?.endsAt || game.completed) return;
+    const deadline = Date.parse(game.endsAt);
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNow((previous) =>
+        Math.ceil((deadline - previous) / 1000) ===
+        Math.ceil((deadline - current) / 1000)
+          ? previous
+          : current,
+      );
+    }, 250);
     return () => window.clearInterval(timer);
-  }, []);
-  async function start() {
+  }, [game?.endsAt, game?.completed]);
+  async function start(nextTheme = theme) {
     setBusy(true);
     setError("");
     setItems({});
     try {
-      setGame(await api.startGame(kind));
+      const result = await api.startGame(
+        kind,
+        kind === "THALI" ? nextTheme : undefined,
+      );
+      setGame(result);
+      setTheme(result.theme ?? nextTheme);
+      setBests((previous) => result.bestScores ?? previous);
+      setStreak(0);
+      setRoundCorrect(null);
+      setCelebration("");
+      setReaction("Your next tasty adventure!");
+      setMood("happy");
       setNow(Date.now());
     } catch (err) {
       setError(
@@ -67,6 +144,22 @@ export function GamesPage({ kind }: { kind: GameKind }) {
     try {
       const result = await api.answerGame(game.id, body);
       setGame(result);
+      if (result.bestScores) setBests(result.bestScores);
+      if (kind === "WHICH_MORE") {
+        const correct = result.score > game.score;
+        setRoundCorrect(correct);
+        const nextStreak = correct ? streak + 1 : 0;
+        setStreak(nextStreak);
+        setMood(correct ? "celebrating" : "thinking");
+        setReaction(
+          correct
+            ? "A food fact worth celebrating!"
+            : "Another food fact for next time!",
+        );
+        gameFeedback(correct ? "pop" : "tap", sound);
+        setCelebration(nextStreak >= 2 ? `${game.id}-${game.round}` : "");
+      }
+      if (result.completed) gameFeedback("success", sound);
       if (result.completed) await refresh();
     } catch (err) {
       setError(
@@ -106,6 +199,8 @@ export function GamesPage({ kind }: { kind: GameKind }) {
     setBusy(true);
     try {
       setGame(await api.getGame(game.id));
+      setRoundCorrect(null);
+      setCelebration("");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : t("Could not load the next round"),
@@ -140,17 +235,122 @@ export function GamesPage({ kind }: { kind: GameKind }) {
         ? t("Thali Challenge")
         : t("Daily Puzzle");
   const active = game && !game.completed;
+  const comparisonFeedback =
+    game?.feedback && kind === "WHICH_MORE"
+      ? `${t(roundCorrect ? "Correct!" : "Nice try!")} ${game.foods.map((food) => t("{{name}}: about {{amount}} {{unit}}", { name: foodName(food), amount: Math.round(game.question.includes("protein") ? (food.protein ?? 0) : (food.calories ?? 0)), unit: game.question.includes("protein") ? t(" g protein").trim() : t("kcal") })).join("; ")}. ${t("Portions and recipes can vary. Neither food is good or bad.")}`
+      : "";
+  function removeFood(food: GameFood) {
+    setItems((previous) => {
+      const nextItems = { ...previous };
+      delete nextItems[food.id];
+      return nextItems;
+    });
+    setReaction("Room for another favourite.");
+    setMood("thinking");
+    gameFeedback("pop", sound);
+  }
+  function pickFood(food: GameFood, element: HTMLButtonElement) {
+    const rectangle = boardRef.current?.getBoundingClientRect();
+    const origin = element.getBoundingClientRect();
+    const slot = thaliSlot(
+      food,
+      game?.foods.filter(
+        (entry) => items[entry.id] || entry.id === food.id,
+      ) ?? [food],
+    );
+    if (rectangle)
+      setFlights((previous) => ({
+        ...previous,
+        [food.id]: {
+          x:
+            origin.left +
+            origin.width / 2 -
+            rectangle.left -
+            (rectangle.width * parseFloat(slot.left)) / 100,
+          y:
+            origin.top +
+            origin.height / 2 -
+            rectangle.top -
+            (rectangle.height * parseFloat(slot.top)) / 100,
+        },
+      }));
+    setItems((previous) => ({
+      ...previous,
+      [food.id]: Math.min(3, (previous[food.id] ?? 0) + 1),
+    }));
+    setReaction(
+      selections.length % 2
+        ? "A new flavour joins the team!"
+        : "Your thali is taking shape.",
+    );
+    setMood(selections.length % 2 ? "surprised" : "happy");
+    gameFeedback("tap", sound);
+  }
   return (
-    <main className="app-page">
-      <header className="flex items-center justify-between gap-2">
+    <main
+      className="app-page khel-play"
+      data-game-active={Boolean(active && kind !== "PUZZLE")}
+    >
+      <header className="flex items-center justify-between gap-2 py-2">
         <Link className="icon-button" to="/khel" aria-label={t("Back to Khel")}>
           <ArrowLeft size={22} />
         </Link>
         <h1 className="flex-1 text-center text-2xl font-bold">{title}</h1>
-        <CoinChip balance={world?.balance ?? 0} />
+        <span id="khel-coin-counter">
+          <CoinChip balance={world?.balance ?? 0} />
+        </span>
       </header>
+      {kind !== "PUZZLE" && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-muted">
+            {kind === "THALI"
+              ? t(THALI_THEME_LABELS[theme])
+              : t("Which has more?")}
+            {kind === "THALI" && bests[theme] !== undefined
+              ? ` · ${t("Best score: {{score}}", { score: bests[theme] })}`
+              : ""}
+          </span>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("Game sounds")}
+            aria-pressed={sound}
+            title={t("Game sounds")}
+            onClick={() => {
+              const enabled = !sound;
+              setSound(enabled);
+              saveGameSoundPreference(enabled);
+            }}
+          >
+            {sound ? <Volume2 size={20} /> : <VolumeX size={20} />}
+          </button>
+        </div>
+      )}
       {!game && (
         <>
+          {kind === "THALI" && (
+            <div
+              className="khel-theme-picker"
+              role="group"
+              aria-label={t("Thali theme")}
+            >
+              {THALI_THEMES.map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={theme === value}
+                  onClick={() => setTheme(value)}
+                >
+                  {t(THALI_THEME_LABELS[value])}
+                  <span className="block text-xs font-normal text-muted">
+                    {bests[value] !== undefined
+                      ? t("Best score: {{score}}", { score: bests[value] })
+                      : t("New challenge")}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
           <Card>
             <div className="flex justify-center">
               <Utensils size={64} className="text-mint" />
@@ -204,23 +404,51 @@ export function GamesPage({ kind }: { kind: GameKind }) {
             </span>
           </div>
           <h2 className="text-center text-2xl font-bold">{t(game.question)}</h2>
+          <GameBuddy message={t(reaction)} mood={mood} />
+          {celebration && (
+            <div className="relative h-4">
+              <Celebration burst={celebration} streak />
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             {game.foods.map((food, index) => (
-              <button
+              <motion.button
                 key={food.id}
                 disabled={busy || !!game.feedback || game.completed}
                 aria-label={t("Choose {{value1}}", { value1: foodName(food) })}
-                className="!rounded-[24px] bg-white p-3 shadow-ledge disabled:cursor-default"
+                className="khel-compare-card disabled:cursor-default"
+                data-answer={
+                  game.feedback
+                    ? roundCorrect
+                      ? "correct"
+                      : "incorrect"
+                    : undefined
+                }
+                animate={
+                  !reduced && game.feedback
+                    ? roundCorrect
+                      ? { y: [0, -5, 0], x: 0 }
+                      : { x: [0, -4, 4, -2, 2, 0], y: 0 }
+                    : { y: 0, x: 0 }
+                }
                 onClick={() =>
                   void answer({ round: game.round, choice: index })
                 }
               >
-                <div className="flex justify-center">
-                  <FoodArt food={food} />
-                </div>
+                <motion.div
+                  className="flex justify-center"
+                  animate={
+                    !reduced && game.feedback
+                      ? { rotateY: [0, 90, 0], opacity: [1, 0.3, 1] }
+                      : { rotateY: 0, opacity: 1 }
+                  }
+                  transition={{ duration: 0.4 }}
+                >
+                  <FoodIcon food={food} size={104} />
+                </motion.div>
                 <h3 className="mt-3 text-lg font-bold">{foodName(food)}</h3>
                 <p className="mt-1 text-sm text-muted">
-                  {food.unit} {t(" · about ")}
+                  {servingLabel(food.unit)} {t(" · about ")}
                   {Math.round(food.grams)} {t(" g")}
                 </p>
                 <FoodDataBadge food={food} />
@@ -231,7 +459,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
                     {Math.round(food.protein ?? 0)} {t(" g protein")}
                   </p>
                 )}
-              </button>
+              </motion.button>
             ))}
           </div>
           {!game.feedback && !game.completed && (
@@ -245,7 +473,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
           )}
           {game.feedback && (
             <Card className="!bg-mint-wash">
-              <p className="font-semibold text-protein">{t(game.feedback)}</p>
+              <p className="font-semibold text-protein">{comparisonFeedback}</p>
             </Card>
           )}
           {game.feedback && !game.completed && (
@@ -292,113 +520,62 @@ export function GamesPage({ kind }: { kind: GameKind }) {
           )}
         </>
       )}
-      {game && kind === "THALI" && game.mission && (
+      {game && kind === "THALI" && game.mission && !game.completed && (
         <>
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold">
-              {t("Build a balanced lunch thali")}
-            </h2>
-            <span className="flex items-center gap-1 rounded-full bg-white px-3 py-1 font-bold">
-              <Clock size={18} />
-              {seconds}
-              {t("s")}
-            </span>
-          </div>
-          <div className="thali-game-board">
-            <svg
-              viewBox="0 0 350 195"
-              className="w-full"
-              role="img"
-              aria-label={t("Your thali: {{value1}}", {
-                value1: selections.length
-                  ? selections.map((food) => foodName(food)).join(", ")
-                  : "empty plate",
-              })}
-            >
-              <ellipse
-                cx="175"
-                cy="110"
-                rx="150"
-                ry="78"
-                fill="#E4DED4"
-                stroke="#C7BFB3"
-                strokeWidth="5"
+          <div className="khel-stage">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-bold">
+                {t("Build a balanced lunch thali")}
+              </h2>
+              <Countdown seconds={seconds} />
+            </div>
+            <div className="khel-stage-body">
+              <SteelThali
+                foods={game.foods}
+                items={items}
+                disabled={!active || busy}
+                onRemove={removeFood}
+                boardRef={boardRef}
+                flights={flights}
               />
-              <ellipse cx="175" cy="104" rx="138" ry="68" fill="#F6F1E8" />
-              {selections.map((food, index) => (
-                <g
-                  key={food.id}
-                  transform={`translate(${58 + (index % 4) * 65} ${70 + Math.floor(index / 4) * 45})`}
-                >
-                  <ellipse
-                    rx="27"
-                    ry="18"
-                    fill={
-                      food.vegetable
-                        ? "#B6D667"
-                        : /rice|milk|curd|roti/i.test(foodName(food))
-                          ? "#E6CBA0"
-                          : "#F6CE62"
-                    }
-                  />
-                  <text textAnchor="middle" y="5" fontSize="12" fill="#2A1B0D">
-                    {index + 1}
-                  </text>
-                </g>
-              ))}
-            </svg>
-            <p className="text-center text-sm text-muted">
-              {t("Enough food, a protein source and vegetables")}
-            </p>
+              <GameBuddy message={t(reaction)} mood={mood} />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2 text-sm">
-            <div className="rounded-[16px] bg-mango-wash p-3">
-              <strong>
-                {t("About ")}
-                {Math.round(totals.calories)} {t(" kcal")}
-              </strong>
-              <p>
-                {t("Goal ")}
-                {game.mission.minCalories}–{game.mission.maxCalories}{" "}
-                {t(" kcal")}
-              </p>
-              <ProgressBar
-                value={totals.calories}
-                max={game.mission.maxCalories}
-                color="#E8841F"
-                label={t("Thali energy")}
-              />
-            </div>
-            <div className="rounded-[16px] bg-mint-wash p-3">
-              <strong>
-                {t("About ")}
-                {Math.round(totals.protein)} {t(" g protein")}
-              </strong>
-              <p>
-                {t("Goal at least ")}
-                {game.mission.proteinMin} {t(" g")}
-              </p>
-              <ProgressBar
-                value={totals.protein}
-                max={game.mission.proteinMin}
-                color="#1F7A6B"
-                label={t("Thali protein")}
-              />
-            </div>
+            <TargetMeter
+              label={t("Thali energy")}
+              value={totals.calories}
+              min={game.mission.minCalories}
+              max={game.mission.maxCalories}
+              unit={t("kcal")}
+            />
+            <TargetMeter
+              label={t("Thali protein")}
+              value={totals.protein}
+              min={game.mission.proteinMin}
+              max={game.mission.proteinMin * 1.5}
+              unit={t("g")}
+            />
           </div>
+          <Checklist
+            checks={[
+              [t("Veggies"), selections.some((food) => food.vegetable)],
+              [t("Protein"), totals.protein >= game.mission.proteinMin],
+              [t("Carbs"), totals.carbs >= game.mission.carbsMin],
+              [t("Healthy fat"), totals.fat >= game.mission.fatMin],
+            ]}
+          />
           <p className="text-sm text-muted">
             {t("At least 3 foods including vegetables, ")}
             {game.mission.carbsMin} {t(" g carbs and ")}
             {game.mission.fatMin} {t(" g fat. All food values are estimates.")}
           </p>
-          {selections.map((food, index) => (
+          {selections.map((food) => (
             <div
               className="flex items-center gap-2 rounded-[16px] bg-white p-3"
               key={food.id}
             >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-mango-wash font-bold">
-                {index + 1}
-              </span>
+              <FoodIcon food={food} size={32} />
               <span className="min-w-0 flex-1 text-sm font-semibold">
                 {foodName(food)}
               </span>
@@ -432,11 +609,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
                   aria-label={t("Remove {{value1}}", {
                     value1: foodName(food),
                   })}
-                  onClick={() => {
-                    const updated = { ...items };
-                    delete updated[food.id];
-                    setItems(updated);
-                  }}
+                  onClick={() => removeFood(food)}
                 >
                   <X size={18} />
                 </button>
@@ -451,43 +624,55 @@ export function GamesPage({ kind }: { kind: GameKind }) {
                 aria-label={t("Food groups")}
                 className="grid grid-cols-4 gap-1 rounded-full bg-white p-1"
               >
-                {categories.map((value) => (
-                  <button
-                    key={value}
-                    role="tab"
-                    aria-selected={category === value}
-                    className={`px-1 text-sm font-semibold ${category === value ? "bg-mango text-ink" : "text-muted"}`}
-                    onClick={() => setCategory(value)}
-                  >
-                    {t(value)}
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {game.foods
-                  .filter((food) => categoryOf(food) === category)
-                  .map((food) => (
+                {categories.map((value) => {
+                  const Icon = categoryIcons[value];
+                  return (
                     <button
+                      key={value}
+                      role="tab"
+                      aria-selected={category === value}
+                      className={`flex min-h-11 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold ${category === value ? "bg-mango text-ink" : "text-muted"}`}
+                      onClick={() => setCategory(value)}
+                    >
+                      <Icon size={18} />
+                      {t(value === "Vegetables" ? "Veggies" : value)}
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                className="grid max-h-80 grid-cols-3 gap-2 overflow-y-auto p-1"
+                aria-label={t("Choose your foods")}
+              >
+                {game.foods
+                  .filter((food) => gameCategory(food) === category)
+                  .map((food) => (
+                    <motion.button
                       key={food.id}
                       disabled={
-                        busy || !!items[food.id] || selections.length >= 8
+                        busy ||
+                        (items[food.id] ?? 0) >= 3 ||
+                        (!items[food.id] && selections.length >= 8)
                       }
                       aria-label={t("Add {{value1}}", {
                         value1: foodName(food),
                       })}
-                      className="!rounded-[16px] bg-white p-2 text-sm shadow-ledge disabled:opacity-50"
-                      onClick={() => setItems({ ...items, [food.id]: 1 })}
+                      className="khel-food-card disabled:opacity-50"
+                      aria-pressed={Boolean(items[food.id])}
+                      whileTap={reduced ? undefined : { scale: 0.96 }}
+                      onClick={(event) => pickFood(food, event.currentTarget)}
                     >
-                      <div className="flex justify-center [&_svg]:h-14 [&_svg]:w-16">
-                        <FoodArt food={food} />
-                      </div>
+                      <FoodIcon food={food} size={58} />
+                      {items[food.id] > 0 && (
+                        <span className="khel-count">×{items[food.id]}</span>
+                      )}
                       <strong>{foodName(food)}</strong>
-                      <p>{t(food.unit)}</p>
+                      <p>{servingLabel(food.unit)}</p>
                       <span className="text-xs text-muted">
                         {t("About ")}
                         {Math.round(food.calories ?? 0)} {t(" kcal")}
                       </span>
-                    </button>
+                    </motion.button>
                   ))}
               </div>
               <Button
@@ -513,19 +698,22 @@ export function GamesPage({ kind }: { kind: GameKind }) {
           )}
         </>
       )}
+      {game?.completed && kind !== "PUZZLE" && (
+        <GameResult game={game} totals={totals} variety={selections.length} />
+      )}
       {game?.completed && (
         <Card className="!bg-mango-wash">
-          <h2 className="text-2xl font-bold">
-            {kind === "WHICH_MORE"
-              ? t("{{value1}} / 10 food-smart guesses", { value1: game.score })
-              : kind === "THALI"
-                ? t("Thali served")
-                : t("Today’s puzzle is complete")}
-          </h2>
-          <p className="my-2 font-semibold">
-            {game.coins} {t(" coins earned")}
-            {game.coins === 0 ? t(" · a little practice still counts") : ""}
-          </p>
+          {kind === "PUZZLE" && (
+            <>
+              <h2 className="text-2xl font-bold">
+                {t("Today’s puzzle is complete")}
+              </h2>
+              <p className="my-2 font-semibold">
+                {game.coins} {t(" coins earned")}
+                {game.coins === 0 ? t(" · a little practice still counts") : ""}
+              </p>
+            </>
+          )}
           {world?.swapCards.length ? (
             <Link
               className="block min-h-11 py-2 font-semibold text-mango-deep"
@@ -546,6 +734,28 @@ export function GamesPage({ kind }: { kind: GameKind }) {
             >
               {t("Play again")}
             </Button>
+          )}
+          {kind === "THALI" && (
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void start(
+                  THALI_THEMES[
+                    (THALI_THEMES.indexOf(theme) + 1) % THALI_THEMES.length
+                  ],
+                )
+              }
+            >
+              {t("Next challenge")}
+            </Button>
+          )}
+          {kind === "WHICH_MORE" && (
+            <Link
+              className="block min-h-11 py-2 font-semibold"
+              to="/khel/thali"
+            >
+              {t("Next challenge")}
+            </Link>
           )}
         </Card>
       )}

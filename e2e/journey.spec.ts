@@ -679,7 +679,7 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
   // --- Balanced thali mission and shared first-five-game cap ---
   await page.goto("/khel/thali");
   await page.getByRole("button", { name: "Start 60-second challenge" }).click();
-  await page.getByRole("tab", { name: "Vegetables", exact: true }).click();
+  await page.getByRole("tab", { name: "Veggies", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Add Cucumber (raw)", exact: true }),
   ).toBeVisible();
