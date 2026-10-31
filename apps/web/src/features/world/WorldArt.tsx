@@ -10,7 +10,7 @@ export function ItemArt({ item }: { item: ShopItem }) {
       height="40"
       viewBox="0 0 40 40"
       role="img"
-      aria-label={item.name}
+      aria-label={t(item.name)}
     >
       {item.slot === "outfit" ? (
         <>
@@ -19,6 +19,47 @@ export function ItemArt({ item }: { item: ShopItem }) {
             fill={item.color}
           />
           <path d="M20 12V34" stroke="#2A1B0D" strokeWidth="2" />
+        </>
+      ) : item.slot === "hat" ? (
+        <>
+          <path d="M8 24Q7 7 22 7Q34 7 33 24Z" fill={item.color} />
+          <path
+            d="M5 26H37"
+            stroke={item.color}
+            strokeWidth="6"
+            strokeLinecap="round"
+          />
+        </>
+      ) : item.slot === "accessory" ? (
+        <g fill={item.color} stroke="#24343B" strokeWidth="2">
+          <path d="M4 13H17V23Q10 30 4 23ZM23 13H36V23Q29 30 23 23Z" />
+          <path d="M17 16H23" />
+        </g>
+      ) : item.slot === "sofa" ? (
+        <>
+          <rect x="5" y="10" width="30" height="22" rx="5" fill={item.color} />
+          <path
+            d="M4 22V31H36V22M11 33V37M29 33V37"
+            fill="none"
+            stroke="#436E6D"
+            strokeWidth="4"
+          />
+        </>
+      ) : item.slot === "bed" ? (
+        <>
+          <rect x="3" y="14" width="34" height="19" rx="3" fill={item.color} />
+          <rect x="5" y="16" width="10" height="11" rx="3" fill="#FAFAF2" />
+          <path d="M4 32V38M36 32V38" stroke="#697587" strokeWidth="3" />
+        </>
+      ) : item.slot === "bookshelf" ? (
+        <>
+          <rect x="6" y="3" width="28" height="35" rx="2" fill={item.color} />
+          <path
+            d="M10 7V17M15 7V17M22 7V17M28 7V17M10 23V32M17 23V32M24 23V32"
+            stroke="#F1D471"
+            strokeWidth="3"
+          />
+          <path d="M7 20H33" stroke="#FFEEE4" strokeWidth="2" />
         </>
       ) : item.slot === "lamp" ? (
         <>

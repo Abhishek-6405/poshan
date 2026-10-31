@@ -27,6 +27,7 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { WorldService } from './world.service';
 import { KhelService } from './khel.service';
+import { BuddyRoomService } from './buddy-room.service';
 
 @Controller('world')
 @UseGuards(JwtAuthGuard)
@@ -34,9 +35,13 @@ export class WorldController {
   constructor(
     private readonly world: WorldService,
     private readonly khel: KhelService,
+    private readonly room: BuddyRoomService,
   ) {}
   @Get() state(@CurrentUser() user: AuthRequestUser) {
     return this.world.state(user.userId);
+  }
+  @Get('room') roomContext(@CurrentUser() user: AuthRequestUser) {
+    return this.room.context(user.userId);
   }
   @Post('shop/buy') buy(
     @CurrentUser() user: AuthRequestUser,

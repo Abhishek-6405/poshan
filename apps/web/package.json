@@ -16,6 +16,8 @@
     "@fontsource/mukta": "^5.3.0",
     "@poshan/api-client": "workspace:*",
     "@poshan/shared": "workspace:*",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "framer-motion": "^13.4.4",
@@ -26,9 +28,11 @@
     "react-i18next": "^17.0.19",
     "react-router-dom": "^7.18.4",
     "recharts": "^3.10.1",
+    "three": "^0.186.1",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
     "@tailwindcss/vite": "^4.0.14",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",

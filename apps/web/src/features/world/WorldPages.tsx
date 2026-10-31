@@ -1,6 +1,6 @@
 import { errorMessage } from "../../i18n/index.ts";
 import { t, useLocale } from "../../i18n/index.ts";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -15,7 +15,7 @@ import {
 import { api, useAuthStore } from "../../lib/api.ts";
 import { useWorld } from "../../lib/world.ts";
 import { Button, Card, ProgressBar } from "../../components/ui.tsx";
-import { BuddyRoom, ItemArt } from "./WorldArt.tsx";
+import { ItemArt } from "./WorldArt.tsx";
 import { StreakWeek } from "../../components/StreakWeek.tsx";
 import { BadgeRow } from "../../components/BadgeRow.tsx";
 import type {
@@ -23,6 +23,8 @@ import type {
   FamilyHighScores,
   WorldState,
 } from "@poshan/shared";
+
+const LivingBuddyRoom = lazy(() => import("./LivingBuddyRoom.tsx"));
 
 export function CoinChip({ balance }: { balance: number }) {
   useLocale();
@@ -157,11 +159,13 @@ export function BuddyHomePage() {
         <CoinChip balance={world.balance} />
       </header>
       <section className="overflow-hidden rounded-[28px] bg-white shadow-ledge">
-        <BuddyRoom items={world.shop} />
+        <Suspense fallback={<div className="aspect-[24/17]" />}>
+          <LivingBuddyRoom world={world} />
+        </Suspense>
         <div className="flex items-center justify-between px-4 py-3">
           <p>
             {t("Wearing: ")}
-            {outfit?.name ?? t("Natural fruit style")}
+            {outfit ? t(outfit.name) : t("Natural fruit style")}
           </p>
           <a
             href="#shop"
@@ -285,8 +289,8 @@ export function BuddyHomePage() {
               <button
                 aria-label={
                   item.owned
-                    ? `${item.equipped ? t("Remove") : t("Place")} ${item.name}`
-                    : t("Buy {{value1}}", { value1: item.name })
+                    ? `${item.equipped ? t("Remove") : t("Place")} ${t(item.name)}`
+                    : t("Buy {{value1}}", { value1: t(item.name) })
                 }
                 className={`min-h-11 w-full px-1 text-sm font-bold ${item.equipped ? "bg-ink text-cream" : "bg-mango-wash text-ink"} disabled:opacity-50`}
                 disabled={busy || (!item.owned && world.balance < item.price)}
@@ -303,7 +307,7 @@ export function BuddyHomePage() {
                 {item.owned
                   ? item.equipped
                     ? t("Remove")
-                    : item.slot === "outfit"
+                    : ["outfit", "hat", "accessory"].includes(item.slot)
                       ? t("Wear")
                       : t("Place")
                   : t("Buy")}

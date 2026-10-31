@@ -13,6 +13,7 @@ import {
   type LifestyleSettings,
   type Insights,
   WorldStateSchema,
+  BuddyRoomContextSchema,
   GameViewSchema,
   PhotoLoggingStatusSchema,
   PhotoScanJobSchema,
@@ -26,6 +27,7 @@ import {
   ThaliBestScoresSchema,
   type GameAnswer,
   type WorldState,
+  type BuddyRoomContext,
   type GameView,
   type PhotoLoggingStatus,
   type PhotoScanResponse,
@@ -789,6 +791,14 @@ export class PoshanApiClient {
         await this.request("/world", { method: "GET", auth: true })
       ).json(),
     );
+  }
+
+  async getBuddyRoom(): Promise<BuddyRoomContext> {
+    const response = await this.request("/world/room", {
+      method: "GET",
+      auth: true,
+    });
+    return BuddyRoomContextSchema.parse(await response.json());
   }
   async buyWorldItem(itemId: string): Promise<WorldState> {
     return WorldStateSchema.parse(

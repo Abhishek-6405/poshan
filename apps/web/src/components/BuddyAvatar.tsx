@@ -1,5 +1,6 @@
 import { t, useLocale } from "../i18n/index.ts";
 import type { ReactNode } from "react";
+import { motion } from "framer-motion";
 import { BUDDIES, type BuddyType } from "@poshan/shared";
 export type BuddyMood =
   "happy" | "proud" | "sleepy" | "celebrating" | "surprised" | "thinking";
@@ -151,12 +152,14 @@ export function BuddyAvatar({
   mood = "happy",
   size = 84,
   crown = false,
+  blink = false,
 }: {
   type?: BuddyType;
   name?: string;
   mood?: BuddyMood;
   size?: number;
   crown?: boolean;
+  blink?: boolean;
 }) {
   useLocale();
   const Fruit = FRUITS[type];
@@ -185,7 +188,16 @@ export function BuddyAvatar({
             <path d="M42 74Q48 66 54 74M68 74Q74 66 80 74" />
           </g>
         ) : (
-          <g fill={face}>
+          <motion.g
+            fill={face}
+            animate={blink ? { scaleY: [1, 1, 0.08, 1, 1] } : undefined}
+            transition={{
+              duration: 4.8,
+              times: [0, 0.88, 0.91, 0.94, 1],
+              repeat: Infinity,
+            }}
+            style={{ transformOrigin: "61px 74px" }}
+          >
             <ellipse
               cx="48"
               cy="74"
@@ -198,7 +210,7 @@ export function BuddyAvatar({
               rx="4.5"
               ry="6"
             />
-          </g>
+          </motion.g>
         )}
         <circle cx="38" cy="86" r="6" fill="#F07B6A" opacity=".65" />
         <circle cx="84" cy="86" r="6" fill="#F07B6A" opacity=".65" />

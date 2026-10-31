@@ -14,6 +14,13 @@ const SHOP = [
   ['mint-wall', 'Mint wall', 'wall', 60, '#DDF1E6'],
   ['terracotta-floor', 'Terracotta floor', 'floor', 60, '#C99173'],
   ['wood-floor', 'Wood floor', 'floor', 80, '#E9C9A0'],
+  ['buddy-cap', 'Buddy cap', 'hat', 60, '#D34463'],
+  ['dupatta', 'Dupatta', 'outfit', 80, '#DE5E99'],
+  ['cricket-jersey', 'Cricket jersey', 'outfit', 120, '#328CB8'],
+  ['sunglasses', 'Sunglasses', 'accessory', 80, '#304249'],
+  ['cosy-sofa', 'Cosy sofa', 'sofa', 90, '#36958B'],
+  ['cloud-bed', 'Cloud bed', 'bed', 90, '#769BCC'],
+  ['little-bookshelf', 'Little bookshelf', 'bookshelf', 70, '#B37562'],
 ] as const;
 const QUESTS = [
   ['daily-log', 'Log a meal', 'MEALS', 1],

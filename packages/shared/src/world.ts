@@ -21,6 +21,11 @@ export const RoomSlotSchema = z.enum([
   "lamp",
   "rug",
   "outfit",
+  "hat",
+  "accessory",
+  "sofa",
+  "bed",
+  "bookshelf",
 ]);
 export type RoomSlot = z.infer<typeof RoomSlotSchema>;
 export const QuestMetricSchema = z.enum([
@@ -167,6 +172,47 @@ export const ShopItemSchema = z.object({
   equipped: z.boolean(),
 });
 export type ShopItem = z.infer<typeof ShopItemSchema>;
+export const BuddyAppearanceSchema = z
+  .object({
+    buddyName: z.string(),
+    buddyType: z.enum([
+      "MANGO",
+      "KELA",
+      "CHIKOO",
+      "AMROOD",
+      "JAMUN",
+      "NARIYAL",
+      "SANTRA",
+      "ANAAR",
+    ]),
+    clothes: z.array(
+      z
+        .object({ code: z.string(), slot: RoomSlotSchema, color: z.string() })
+        .strict(),
+    ),
+  })
+  .strict();
+export type BuddyAppearance = z.infer<typeof BuddyAppearanceSchema>;
+export const BuddyRoomContextSchema = z
+  .object({
+    meals: z.array(
+      z
+        .object({
+          id: z.string(),
+          at: z.string(),
+          food: z
+            .object({ name: z.string(), iconId: z.string().nullable() })
+            .strict(),
+        })
+        .strict(),
+    ),
+    water: z.array(z.object({ id: z.string(), at: z.string() }).strict()),
+    walks: z.array(z.object({ id: z.string(), at: z.string() }).strict()),
+    streak: z.number().int().nonnegative(),
+    visitors: z.array(BuddyAppearanceSchema),
+  })
+  .strict();
+export type BuddyRoomContext = z.infer<typeof BuddyRoomContextSchema>;
 export const PostcardSchema = z.object({
   id: z.string(),
   place: z.string(),

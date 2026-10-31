@@ -7,12 +7,12 @@ AI-powered nutrition & fitness tracking — eat smarter without feeling like hom
 
 ## Stack
 
-| Layer | Tech |
-|-------|------|
-| Web | React + Vite + TypeScript + Tailwind |
-| API | NestJS + Prisma + PostgreSQL |
-| Shared | Zod schemas & constants (`@poshan/shared`) |
-| Monorepo | pnpm workspaces + Turborepo |
+| Layer    | Tech                                       |
+| -------- | ------------------------------------------ |
+| Web      | React + Vite + TypeScript + Tailwind       |
+| API      | NestJS + Prisma + PostgreSQL               |
+| Shared   | Zod schemas & constants (`@poshan/shared`) |
+| Monorepo | pnpm workspaces + Turborepo                |
 
 ## Prerequisites
 
@@ -74,6 +74,47 @@ the no-game-XP rule are unchanged. The result's time bonus remains zero because
 the existing scoring rules do not award a time bonus. Decorative streak coins
 never change the real coin balance.
 
+## Living Buddy Room
+
+Open `/buddy` for an articulated fruit buddy, room activities, device-time lighting,
+streak plant growth and positive meal/water/steps reactions. Reduced motion keeps
+the buddy stationary with fades. Outfits and furniture use the existing server
+coin ledger and ownership checks; room interactions never award XP or coins.
+Apply the additive `20261027130000_buddy_living_room_catalog` migration for the
+new catalog items. No reset or reseed is needed for an existing database.
+
+Festival windows for 2026/2027 and monsoon months live in
+`apps/web/src/features/world/buddy-life.ts`; update the explicit lunar-festival
+date windows each year for your region rather than repeating Gregorian dates.
+Parivaar visitors expose only buddy name, type and equipped cosmetics. Photo mode
+renders a separate cosmetic scene with a fixed decorative plant, never logs,
+streaks, XP or health values. Share uses the device share sheet where supported,
+with PNG download as fallback.
+
+Run `pnpm e2e -- e2e/buddy-room.spec.ts` for desktop/mobile room workflows,
+screenshots and `room-performance.json` frame-p95 samples in `test-results`.
+
+## Orange 3D Buddy
+
+The Santra buddy uses `apps/web/public/buddies/orange/orange.glb`; other buddy
+types keep the SVG renderer. The GLB is built locally from Mixamo FBX sources,
+kept outside this repository. With Blender 5.2 installed, run from the repo root:
+
+```powershell
+& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b --python scripts/build-orange-buddy.py -- 'D:\Development\poshan-assets' 'apps/web/public/buddies/orange/orange.glb'
+pnpm --dir apps/web exec gltf-transform optimize public/buddies/orange/orange.glb public/buddies/orange/orange-final.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify true --simplify-ratio 0.8 --simplify-error 0.001 --meshopt-level high
+Move-Item apps/web/public/buddies/orange/orange-final.glb apps/web/public/buddies/orange/orange.glb -Force
+```
+
+The room lazy-loads the 3D renderer/model, keeps the illustrated buddy visible
+until the model is ready, and falls back when WebGL2 is unavailable, the browser
+reports a software renderer, or reduced motion is enabled. Integrated laptop
+GPUs are not rejected by a memory heuristic. In development,
+`/buddy?preview3d=1` forces the 3D preview on software WebGL; this flag is
+disabled in production. A development-only line reports buddy id, model-file
+availability, renderer name, and the active/fallback reason. `buddy-room.spec.ts`
+records model transfer time and sampled frame p95 for desktop and mobile.
+
 ## Personal Food Logging
 
 The Foods screen provides Scan (SnapLog and barcode), Search, AI describe/voice,
@@ -109,11 +150,11 @@ after applying migrations. The entire `data/` directory is ignored by Git;
 source workbooks, the original-value baseline and review reports stay local.
 No model calls or external data requests are used by this command.
 
-| Workbook | Columns | Data rows | Contents |
-|----------|---------|-----------|----------|
-| `INDB.xlsx` | 82 | 1,014 | Per-100 g and unit-serving recipe nutrients |
-| `recipes_names.xlsx` | 5 | 1,014 | Original and standardized recipe names/codes |
-| `recipes_servingsize.xlsx` | 13 | 1,014 | Batch serving counts, sizes, labels and remarks |
+| Workbook                   | Columns | Data rows | Contents                                        |
+| -------------------------- | ------- | --------- | ----------------------------------------------- |
+| `INDB.xlsx`                | 82      | 1,014     | Per-100 g and unit-serving recipe nutrients     |
+| `recipes_names.xlsx`       | 5       | 1,014     | Original and standardized recipe names/codes    |
+| `recipes_servingsize.xlsx` | 13      | 1,014     | Batch serving counts, sizes, labels and remarks |
 
 All nutrient codes join the recipe metadata: **0 raw foods and 1,014 unique
 recipes**. Primary sources are `asc_manual` (490), `bfp_manual` (376) and
