@@ -939,6 +939,39 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
             </Suspense>
           </Buddy3DErrorBoundary>
         )}
+        {modelReady && !reduced && webgl2 && modelPath && fileFound && !modelFailed && (
+          <svg
+            className="buddy-room-foreground"
+            viewBox="0 0 480 340"
+            aria-hidden="true"
+            focusable="false"
+          >
+            {choice.action === "sit" && choice.spot === "sofa" && (
+              // Clip the original shapes below the floor zone's top (y=245).
+              <svg x="0" y="246" width="480" height="16" viewBox="0 246 480 16" overflow="hidden">
+                <rect x="35" y="232" width="102" height="19" rx="5" fill="#9AD0BA" />
+                <path
+                  d="M146 223V254"
+                  stroke="#3D867E"
+                  strokeWidth="14"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
+            {choice.action === "sleep" && choice.spot === "bed" && (
+              <svg x="0" y="302" width="480" height="7" viewBox="0 302 480 7" overflow="hidden">
+                <rect
+                  x="346"
+                  y="268"
+                  width="120"
+                  height="41"
+                  rx="7"
+                  fill={world.shop.find((item) => item.slot === "bed" && item.equipped)?.color ?? "#7B9AC1"}
+                />
+              </svg>
+            )}
+          </svg>
+        )}
         {modelReady && food && choice.action === "eat" && !photo && (
           <div
             className="buddy-room-food"
