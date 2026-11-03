@@ -6,14 +6,26 @@ import {
   LoopOnce,
   LoopRepeat,
   MathUtils,
+  CanvasTexture,
+  SRGBColorSpace,
   type AnimationAction,
   type Group,
+  type Mesh,
   type Object3D,
 } from "three";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import type { BuddyAppearance } from "@poshan/shared";
 import type { BuddyAction, RoomSpot } from "./buddy-life.ts";
 import { buddy3DModelFor } from "./buddy-3d-support.ts";
+import {
+  floorExitPoint,
+  isFloorWalkPoint,
+  roomPointToWorld,
+  roomSpotPoint,
+  roomWalkRoute,
+  worldPointToRoom,
+  type WorldPoint,
+} from "./buddy-room-layout.ts";
 
 const CLIP_FOR_ACTION: Record<BuddyAction, string> = {
   idle: "idle",
@@ -32,16 +44,6 @@ const CLIP_FOR_ACTION: Record<BuddyAction, string> = {
   read: "sit",
   window: "idle",
 };
-const SPOTS: Record<RoomSpot, [number, number]> = {
-  centre: [-0.38, -0.5],
-  sofa: [-1.6, -0.6],
-  plant: [1.1, -0.6],
-  window: [0.14, 0.12],
-  bookshelf: [1.8, -0.45],
-  bed: [1.6, -1.25],
-  door: [-3, -1],
-};
-
 function prepareAction(action: AnimationAction): void {
   action.enabled = true;
   action.clampWhenFinished = false;
@@ -65,6 +67,7 @@ function SharedModel({
   isVisitor?: boolean;
 }) {
   const root = useRef<Group>(null);
+  const shadow = useRef<Mesh>(null);
   const gltf = useGLTF(modelPath);
   const outfitColor = appearance.clothes.find(
     (item) => item.slot === "outfit",
@@ -101,7 +104,28 @@ function SharedModel({
   }, [gltf.scene, outfitColor]);
   const { actions, mixer } = useAnimations(gltf.animations, root);
   const previous = useRef<AnimationAction | null>(null);
-  const target = SPOTS[spot];
+  const route = useRef<WorldPoint[]>([]);
+  const routeIndex = useRef(0);
+  const risingFromSeat = useRef(false);
+  const target = roomPointToWorld(roomSpotPoint(spot, action));
+  const initialPosition = roomPointToWorld(roomSpotPoint("centre", "idle"));
+  const shadowTexture = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const context = canvas.getContext("2d");
+    if (context) {
+      const gradient = context.createRadialGradient(32, 32, 2, 32, 32, 31);
+      gradient.addColorStop(0, "rgba(48, 36, 34, 0.3)");
+      gradient.addColorStop(0.55, "rgba(48, 36, 34, 0.13)");
+      gradient.addColorStop(1, "rgba(48, 36, 34, 0)");
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, 64, 64);
+    }
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    return texture;
+  }, []);
 
   useEffect(() => {
     onLoaded?.();
@@ -127,6 +151,12 @@ function SharedModel({
     if (oneShot) {
       oneShot.setLoop(LoopOnce, 1);
       oneShot.clampWhenFinished = true;
+    } else if (
+      action === "walk" &&
+      previous.current === actions.sit &&
+      actions.standToSit
+    ) {
+      return undefined;
     } else if (
       action === "sit" &&
       previous.current !== actions.sit &&
@@ -159,22 +189,95 @@ function SharedModel({
     return undefined;
   }, [action, actions, mixer]);
 
+  useEffect(() => {
+    routeIndex.current = 0;
+    if (action !== "walk") {
+      route.current = [];
+      return;
+    }
+    const current = root.current
+      ? worldPointToRoom([root.current.position.x, root.current.position.y])
+      : roomSpotPoint("centre", "idle");
+    if (previous.current === actions.sit && actions.standToSit) {
+      risingFromSeat.current = true;
+      const stand = actions.standToSit;
+      stand.enabled = true;
+      stand.reset();
+      stand.setLoop(LoopOnce, 1);
+      stand.time = stand.getClip().duration;
+      stand.timeScale = -1;
+      stand.clampWhenFinished = true;
+      stand.crossFadeFrom(actions.sit, 0.22, true).play();
+      previous.current = stand;
+      const onFinished = (event: { action: AnimationAction }) => {
+        if (event.action !== stand) return;
+        mixer.removeEventListener("finished", onFinished);
+        const origin = root.current
+          ? worldPointToRoom([root.current.position.x, root.current.position.y])
+          : current;
+        const exit = floorExitPoint(origin);
+        const worldExit = roomPointToWorld(exit);
+        root.current?.position.set(worldExit[0], worldExit[1], 0);
+        route.current = roomWalkRoute(exit, spot).map(roomPointToWorld);
+        routeIndex.current = 0;
+        risingFromSeat.current = false;
+        const walk = actions.walk;
+        if (walk) {
+          prepareAction(walk);
+          walk.crossFadeFrom(stand, 0.25, true).play();
+          previous.current = walk;
+        }
+      };
+      mixer.addEventListener("finished", onFinished);
+      return () => {
+        mixer.removeEventListener("finished", onFinished);
+        risingFromSeat.current = false;
+      };
+    }
+    const start = isFloorWalkPoint(current) ? current : floorExitPoint(current);
+    if (!isFloorWalkPoint(current) && root.current) {
+      const worldStart = roomPointToWorld(start);
+      root.current.position.set(worldStart[0], worldStart[1], 0);
+    }
+    route.current = roomWalkRoute(start, spot).map(roomPointToWorld);
+  }, [action, actions, mixer, spot]);
+
   useFrame((_, delta) => {
     if (!root.current) return;
-    const speed = action === "walk" ? 3.2 : action === "sleep" ? 1.4 : 2.2;
+    if (risingFromSeat.current) return;
+    const speed = action === "walk" ? 4.5 : 2.2;
+    const waypoint =
+      action === "walk" && route.current.length
+        ? route.current[Math.min(routeIndex.current, route.current.length - 1)]
+        : target;
     root.current.position.x = MathUtils.damp(
       root.current.position.x,
-      target[0],
+      waypoint[0],
       speed,
       delta,
     );
     root.current.position.y = MathUtils.damp(
       root.current.position.y,
-      target[1],
+      waypoint[1],
       speed,
       delta,
     );
-    const scale = isVisitor ? 0.34 : 1.1;
+    if (
+      action === "walk" &&
+      Math.hypot(
+        root.current.position.x - waypoint[0],
+        root.current.position.y - waypoint[1],
+      ) < 0.06 &&
+      routeIndex.current < route.current.length - 1
+    )
+      routeIndex.current += 1;
+    if (shadow.current) {
+      shadow.current.position.x = root.current.position.x;
+      shadow.current.position.y = root.current.position.y - 0.03;
+      const material = shadow.current.material as import("three").MeshBasicMaterial;
+      material.opacity = action === "jump" || action === "giggle" ? 0.07 : 0.22;
+    }
+    const scale = isVisitor ? 0.34 : 1.3;
     root.current.scale.setScalar(scale);
   });
 
@@ -186,13 +289,29 @@ function SharedModel({
     appearance.clothes.find((item) => item.slot === "accessory")?.color ??
     "#304249";
   return (
-    <group
-      ref={root}
-      position={[SPOTS.centre[0], SPOTS.centre[1], isVisitor ? 0.3 : 0]}
-      rotation={[0, 0, 0]}
-      scale={isVisitor ? 0.34 : 1.1}
-    >
-      <primitive object={model} />
+    <group>
+      <mesh
+        ref={shadow}
+        position={[initialPosition[0], initialPosition[1] - 0.03, -0.15]}
+        scale={[0.72, 0.26, 1]}
+        renderOrder={1}
+      >
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial
+          map={shadowTexture}
+          transparent
+          opacity={action === "jump" || action === "giggle" ? 0.07 : 0.22}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </mesh>
+      <group
+        ref={root}
+        position={[initialPosition[0], initialPosition[1], isVisitor ? 0.3 : 0]}
+        rotation={[0, 0, 0]}
+        scale={isVisitor ? 0.34 : 1.3}
+      >
+        <primitive object={model} />
       {hat && (
         <mesh position={[0, 0, 1.37]} castShadow>
           <sphereGeometry
@@ -229,6 +348,7 @@ function SharedModel({
           </mesh>
         </group>
       )}
+      </group>
     </group>
   );
 }

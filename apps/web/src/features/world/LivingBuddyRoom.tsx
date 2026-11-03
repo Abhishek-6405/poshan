@@ -504,13 +504,15 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
   const reduced = useSyncExternalStore(subscribeMotion, motionSnapshot);
   const userId = me?.user.id ?? "";
   const buddyType = me?.companion.buddyType ?? "MANGO";
+  const nightAtOpen = daylightAt(new Date()) === "night";
   const modelPath = buddy3DModelFor(buddyType);
   const preview3d = preview3DRequested(import.meta.env.DEV, location.search);
   const [context, setContext] = useState<BuddyRoomContext | null>(null);
   const [choice, setChoice] = useState<LifeChoice>({
-    action: "wave",
-    spot: "centre",
+    action: nightAtOpen ? "sleep" : reduced ? "wave" : "walk",
+    spot: nightAtOpen ? "bed" : reduced ? "centre" : "door",
   });
+  const [entryGreeting, setEntryGreeting] = useState(!nightAtOpen && !reduced);
   const [now, setNow] = useState(() => new Date());
   const [sleepyWake, setSleepyWake] = useState(false);
   const [visitor, setVisitor] = useState<BuddyAppearance | null>(null);
@@ -550,6 +552,21 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
   const photoScene = useRef<SVGSVGElement>(null);
   const [modelStarted] = useState(() => performance.now());
   const contextRef = useRef(context);
+  useEffect(() => {
+    if (!entryGreeting) return;
+    const arrive = window.setTimeout(
+      () => setChoice({ action: "wave", spot: "centre" }),
+      1600,
+    );
+    const finishGreeting = window.setTimeout(
+      () => setEntryGreeting(false),
+      4500,
+    );
+    return () => {
+      window.clearTimeout(arrive);
+      window.clearTimeout(finishGreeting);
+    };
+  }, [entryGreeting]);
   useEffect(() => {
     if (!modelPath) return;
     let active = true;
@@ -727,7 +744,7 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
       }
       setSleepyWake(false);
     };
-    const entry = window.setTimeout(tick, 4200);
+    const entry = window.setTimeout(tick, 6000);
     const interval = window.setInterval(tick, 10000);
     return () => {
       window.clearTimeout(entry);
@@ -834,10 +851,15 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
         download();
     }
   };
-  const message = sleepyWake
+  const greeting = t("Hi, {{name}}!", {
+    name: me?.profile.displayName ?? t("friend"),
+  });
+  const message = entryGreeting
+    ? greeting
+    : sleepyWake
     ? t("A cosy stretch, then back to my dreams!")
     : choice.action === "wave"
-      ? t("Hi, {{name}}!", { name: me?.profile.displayName ?? t("friend") })
+      ? greeting
       : choice.action === "eat"
         ? t("A little meal together!")
         : choice.action === "drink"
