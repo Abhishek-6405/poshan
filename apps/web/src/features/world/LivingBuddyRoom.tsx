@@ -27,6 +27,7 @@ import {
   daylightAt,
   plantStage,
   roomSeason,
+  type BuddyAction,
   type LifeChoice,
   type LifeEvent,
   type RoomSpot,
@@ -71,6 +72,23 @@ const SPOTS: Record<RoomSpot, { x: number; y: number }> = {
   bed: { x: 323, y: 176 },
   door: { x: -110, y: 120 },
 };
+const DEBUG_ACTIVITIES: { action: BuddyAction; label: string }[] = [
+  { action: "idle", label: "Stand / idle" },
+  { action: "walk", label: "Walk" },
+  { action: "sit", label: "Sit" },
+  { action: "sleep", label: "Sleep" },
+  { action: "wave", label: "Wave" },
+  { action: "high-five", label: "Clap / high-five" },
+  { action: "dance", label: "Dance" },
+  { action: "jump", label: "Jump" },
+  { action: "eat", label: "Eat" },
+  { action: "drink", label: "Drink" },
+  { action: "stretch", label: "Stretch" },
+  { action: "giggle", label: "Giggle" },
+  { action: "water-plant", label: "Water plant" },
+  { action: "read", label: "Read" },
+  { action: "window", label: "Window" },
+];
 type SceneProps = {
   appearance: BuddyAppearance;
   items: WorldState["shop"];
@@ -513,6 +531,8 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
     spot: nightAtOpen ? "bed" : reduced ? "centre" : "door",
   });
   const [entryGreeting, setEntryGreeting] = useState(!nightAtOpen && !reduced);
+  const [debugAction, setDebugAction] = useState<BuddyAction | null>(null);
+  const choiceBeforeDebug = useRef<LifeChoice | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [sleepyWake, setSleepyWake] = useState(false);
   const [visitor, setVisitor] = useState<BuddyAppearance | null>(null);
@@ -540,6 +560,14 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
   const modelReady = Boolean(
     modelPath && readyModelPath === modelPath && webgl2 && fileFound,
   );
+  const debugAvailable = import.meta.env.DEV && modelReady && !reduced && !modelFailed;
+  const debugPaused = debugAvailable && debugAction !== null;
+  useEffect(() => {
+    if (debugAvailable || debugAction === null) return;
+    if (choiceBeforeDebug.current) setChoice(choiceBeforeDebug.current);
+    choiceBeforeDebug.current = null;
+    setDebugAction(null);
+  }, [debugAvailable, debugAction]);
   const [modelDiagnostic, setModelDiagnostic] = useState("");
   const [modelLoadMs, setModelLoadMs] = useState<number | null>(null);
   const [modelCanvas, setModelCanvas] = useState<HTMLCanvasElement | null>(
@@ -672,6 +700,7 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
     };
   }, [visiting, photo]);
   useEffect(() => {
+    if (debugPaused) return;
     const pending = new Set<number>();
     const tick = () => {
       if (document.hidden || Date.now() < manualUntil.current) return;
@@ -751,7 +780,7 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
       window.clearInterval(interval);
       pending.forEach(window.clearTimeout);
     };
-  }, [reduced, userId, openedAt]);
+  }, [reduced, userId, openedAt, debugPaused]);
   useEffect(() => {
     if (!visitor) return;
     const timer = window.setTimeout(() => setVisitor(null), 12000);
@@ -1027,6 +1056,48 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
           <span>{t("{{name}} is visiting!", { name: visitor.buddyName })}</span>
         )}
       </div>
+      {debugAvailable && (
+        <div className="buddy-activity-debug" role="group" aria-label="3D activity testing">
+          <p>
+            {entryGreeting ? "Activity testing: waiting for entrance greeting." :
+              debugAction ? `Activity testing: ${debugAction} (auto paused)` :
+                "Activity testing: auto"}
+          </p>
+          {DEBUG_ACTIVITIES.map(({ action, label }) => (
+            <button
+              key={action}
+              type="button"
+              disabled={entryGreeting}
+              aria-pressed={debugAction === action}
+              onClick={() => {
+                if (debugAction === null) choiceBeforeDebug.current = choice;
+                setDebugAction(action);
+                setSleepyWake(false);
+                setChoice({
+                  action,
+                  spot: action === "sit" ? "sofa" : action === "sleep" ? "bed" :
+                    action === "water-plant" ? "plant" : action === "read" ? "bookshelf" :
+                      action === "window" ? "window" : "centre",
+                });
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={debugAction === null}
+            onClick={() => {
+              if (choiceBeforeDebug.current) setChoice(choiceBeforeDebug.current);
+              choiceBeforeDebug.current = null;
+              manualUntil.current = 0;
+              setDebugAction(null);
+            }}
+          >
+            Resume auto
+          </button>
+        </div>
+      )}
       {import.meta.env.DEV && (
         <p className="buddy-3d-debug" data-testid="buddy-3d-debug">
           {t("Buddy ID: {{id}}", { id: buddyType })} ·{" "}
