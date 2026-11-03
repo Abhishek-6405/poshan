@@ -35,6 +35,8 @@ export const BED_SLEEP_SPOT = { x: 405, y: 287 } as const;
 
 export function isFloorWalkPoint(point: RoomPoint): boolean {
   if (
+    !Number.isFinite(point.x) ||
+    !Number.isFinite(point.y) ||
     point.x < FLOOR_WALK_ZONE.left ||
     point.x > FLOOR_WALK_ZONE.right ||
     point.y < FLOOR_WALK_ZONE.top ||
@@ -48,6 +50,32 @@ export function isFloorWalkPoint(point: RoomPoint): boolean {
       point.y >= bounds.top &&
       point.y <= bounds.bottom,
   );
+}
+
+export function isFloorWalkSegment(from: RoomPoint, to: RoomPoint): boolean {
+  if (!isFloorWalkPoint(from) || !isFloorWalkPoint(to)) return false;
+  // OrangeBuddy3D advances waypoints within 0.06 world units (5.76 room
+  // pixels). Reserve 6 pixels so its corner cutting also clears furniture.
+  const clearance = 6;
+  return !Object.values(FURNITURE_BOUNDS).some((bounds) => {
+    let enter = 0;
+    let exit = 1;
+    for (const [origin, delta, minimum, maximum] of [
+      [from.x, to.x - from.x, bounds.left - clearance, bounds.right + clearance],
+      [from.y, to.y - from.y, bounds.top - clearance, bounds.bottom + clearance],
+    ]) {
+      if (delta === 0) {
+        if (origin < minimum || origin > maximum) return false;
+      } else {
+        const first = (minimum - origin) / delta;
+        const last = (maximum - origin) / delta;
+        enter = Math.max(enter, Math.min(first, last));
+        exit = Math.min(exit, Math.max(first, last));
+        if (enter > exit) return false;
+      }
+    }
+    return enter <= exit;
+  });
 }
 
 export function roomSpotPoint(spot: RoomSpot, action: BuddyAction): RoomPoint {
@@ -83,8 +111,17 @@ export function floorExitPoint(from: RoomPoint): RoomPoint {
 }
 
 export function roomWalkRoute(from: RoomPoint, target: RoomSpot): RoomPoint[] {
-  const start = isFloorWalkPoint(from) ? from : floorExitPoint(from);
+  const floorStart = isFloorWalkPoint(from) ? from : floorExitPoint(from);
+  const start = isFloorWalkPoint(floorStart) ? floorStart : FLOOR_SPOTS.centre;
   const destination = FLOOR_SPOTS[target];
   const corridor = { x: destination.x, y: FLOOR_CORRIDOR_Y };
-  return [start, corridor, destination].filter(isFloorWalkPoint);
+  const route = [start, corridor, destination];
+  if (
+    route.every(isFloorWalkPoint) &&
+    route.slice(1).every((point, index) => isFloorWalkSegment(route[index], point))
+  )
+    return route;
+  // Keep a nonempty route: the caller moves directly to its target when the
+  // route is empty. Hold at the safe start rather than bypassing an obstacle.
+  return [start];
 }
