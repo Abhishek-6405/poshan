@@ -57,6 +57,7 @@ function SharedModel({
   action,
   spot,
   onLoaded,
+  onArrived,
   isVisitor = false,
 }: {
   appearance: BuddyAppearance;
@@ -64,6 +65,7 @@ function SharedModel({
   action: BuddyAction;
   spot: RoomSpot;
   onLoaded?: () => void;
+  onArrived?: (spot: RoomSpot) => void;
   isVisitor?: boolean;
 }) {
   const root = useRef<Group>(null);
@@ -107,6 +109,21 @@ function SharedModel({
   const route = useRef<WorldPoint[]>([]);
   const routeIndex = useRef(0);
   const risingFromSeat = useRef(false);
+  const arrivalCallback = useRef(onArrived);
+  const arrivalReported = useRef(false);
+  const arrivalMounted = useRef(false);
+  useEffect(() => {
+    arrivalCallback.current = onArrived;
+  });
+  useEffect(() => {
+    arrivalMounted.current = true;
+    return () => {
+      arrivalMounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    arrivalReported.current = false;
+  }, [action, spot]);
   const target = roomPointToWorld(roomSpotPoint(spot, action));
   const initialPosition = roomPointToWorld(roomSpotPoint("centre", "idle"));
   const shadowTexture = useMemo(() => {
@@ -279,6 +296,21 @@ function SharedModel({
     }
     const scale = isVisitor ? 0.34 : 1.3;
     root.current.scale.setScalar(scale);
+    if (
+      arrivalMounted.current &&
+      !isVisitor &&
+      action === "walk" &&
+      !arrivalReported.current &&
+      route.current.length > 0 &&
+      routeIndex.current === route.current.length - 1 &&
+      Math.hypot(
+        root.current.position.x - target[0],
+        root.current.position.y - target[1],
+      ) < 0.06
+    ) {
+      arrivalReported.current = true;
+      arrivalCallback.current?.(spot);
+    }
   });
 
   const hat = appearance.clothes.some((item) => item.slot === "hat");
@@ -361,6 +393,7 @@ export default function OrangeBuddy3D({
   visitor,
   onReady,
   onCanvas,
+  onArrived,
 }: {
   appearance: BuddyAppearance;
   modelPath: string;
@@ -369,6 +402,7 @@ export default function OrangeBuddy3D({
   visitor?: BuddyAppearance | null;
   onReady: () => void;
   onCanvas: (canvas: HTMLCanvasElement) => void;
+  onArrived?: (spot: RoomSpot) => void;
 }) {
   return (
     <Canvas
@@ -403,6 +437,7 @@ export default function OrangeBuddy3D({
           action={action}
           spot={spot}
           onLoaded={onReady}
+          onArrived={onArrived}
         />
         {visitor && buddy3DModelFor(visitor.buddyType) && (
           <SharedModel

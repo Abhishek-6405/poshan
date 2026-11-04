@@ -528,9 +528,12 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
   const [context, setContext] = useState<BuddyRoomContext | null>(null);
   const [choice, setChoice] = useState<LifeChoice>({
     action: nightAtOpen ? "sleep" : reduced ? "wave" : "walk",
-    spot: nightAtOpen ? "bed" : reduced ? "centre" : "door",
+    spot: nightAtOpen ? "bed" : "centre",
   });
   const [entryGreeting, setEntryGreeting] = useState(!nightAtOpen && !reduced);
+  const [entryArrived, setEntryArrived] = useState(false);
+  const greetingOpen = useRef(entryGreeting);
+  const entranceWaved = useRef(false);
   const [debugAction, setDebugAction] = useState<BuddyAction | null>(null);
   const choiceBeforeDebug = useRef<LifeChoice | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -582,19 +585,33 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
   const contextRef = useRef(context);
   useEffect(() => {
     if (!entryGreeting) return;
-    const arrive = window.setTimeout(
-      () => setChoice({ action: "wave", spot: "centre" }),
-      1600,
-    );
     const finishGreeting = window.setTimeout(
-      () => setEntryGreeting(false),
-      4500,
+      () => {
+        greetingOpen.current = false;
+        setEntryGreeting(false);
+        setChoice((current) =>
+          current.spot === "centre" &&
+          (current.action === "walk" || current.action === "wave")
+            ? { action: "idle", spot: "centre" }
+            : current,
+        );
+      },
+      entryArrived ? 4500 : 6000,
     );
     return () => {
-      window.clearTimeout(arrive);
       window.clearTimeout(finishGreeting);
     };
-  }, [entryGreeting]);
+  }, [entryGreeting, entryArrived]);
+  const onModelArrived = useCallback((spot: RoomSpot) => {
+    if (
+      !mounted.current || !greetingOpen.current || entranceWaved.current ||
+      !entryGreeting || reduced || modelFailed ||
+      choice.action !== "walk" || spot !== "centre"
+    ) return;
+    entranceWaved.current = true;
+    setEntryArrived(true);
+    setChoice({ action: "wave", spot: "centre" });
+  }, [entryGreeting, reduced, modelFailed, choice.action]);
   useEffect(() => {
     if (!modelPath) return;
     let active = true;
@@ -700,7 +717,7 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
     };
   }, [visiting, photo]);
   useEffect(() => {
-    if (debugPaused) return;
+    if (debugPaused || (entryGreeting && !reduced)) return;
     const pending = new Set<number>();
     const tick = () => {
       if (document.hidden || Date.now() < manualUntil.current) return;
@@ -780,7 +797,7 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
       window.clearInterval(interval);
       pending.forEach(window.clearTimeout);
     };
-  }, [reduced, userId, openedAt, debugPaused]);
+  }, [reduced, userId, openedAt, debugPaused, entryGreeting]);
   useEffect(() => {
     if (!visitor) return;
     const timer = window.setTimeout(() => setVisitor(null), 12000);
@@ -964,6 +981,7 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
                 visitor={visitor}
                 onReady={onModelReady}
                 onCanvas={onModelCanvas}
+                onArrived={onModelArrived}
               />
             </Suspense>
           </Buddy3DErrorBoundary>
