@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Suspense } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrthographicCamera, useAnimations, useGLTF } from "@react-three/drei";
+import { Html, useAnimations, useGLTF } from "@react-three/drei";
 import {
   LoopOnce,
   LoopRepeat,
@@ -14,17 +14,18 @@ import {
   type Object3D,
 } from "three";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
-import type { BuddyAppearance } from "@poshan/shared";
+import type { BuddyAppearance, WorldState } from "@poshan/shared";
+import { FoodIcon } from "../../components/FoodIcon.tsx";
+import RoomScene3D from "./RoomScene3D.tsx";
 import type { BuddyAction, RoomSpot } from "./buddy-life.ts";
 import { buddy3DModelFor } from "./buddy-3d-support.ts";
 import {
   floorExitPoint,
   isFloorWalkPoint,
-  roomPointToWorld,
+  roomPointToWorld3D,
   roomSpotPoint,
   roomWalkRoute,
   worldPointToRoom,
-  type WorldPoint,
 } from "./buddy-room-layout.ts";
 
 const CLIP_FOR_ACTION: Record<BuddyAction, string> = {
@@ -58,6 +59,7 @@ function SharedModel({
   spot,
   onLoaded,
   onArrived,
+  food,
   isVisitor = false,
 }: {
   appearance: BuddyAppearance;
@@ -66,6 +68,7 @@ function SharedModel({
   spot: RoomSpot;
   onLoaded?: () => void;
   onArrived?: (spot: RoomSpot) => void;
+  food?: { name: string; iconId: string | null };
   isVisitor?: boolean;
 }) {
   const root = useRef<Group>(null);
@@ -106,7 +109,7 @@ function SharedModel({
   }, [gltf.scene, outfitColor]);
   const { actions, mixer } = useAnimations(gltf.animations, root);
   const previous = useRef<AnimationAction | null>(null);
-  const route = useRef<WorldPoint[]>([]);
+  const route = useRef<[number, number, number][]>([]);
   const routeIndex = useRef(0);
   const risingFromSeat = useRef(false);
   const arrivalCallback = useRef(onArrived);
@@ -124,8 +127,8 @@ function SharedModel({
   useEffect(() => {
     arrivalReported.current = false;
   }, [action, spot]);
-  const target = roomPointToWorld(roomSpotPoint(spot, action));
-  const initialPosition = roomPointToWorld(roomSpotPoint("centre", "idle"));
+  const target = roomPointToWorld3D(roomSpotPoint(spot, action));
+  const initialPosition = roomPointToWorld3D(roomSpotPoint("centre", "idle"));
   const shadowTexture = useMemo(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 64;
@@ -213,7 +216,7 @@ function SharedModel({
       return;
     }
     const current = root.current
-      ? worldPointToRoom([root.current.position.x, root.current.position.y])
+      ? worldPointToRoom([root.current.position.x, -root.current.position.z])
       : roomSpotPoint("centre", "idle");
     if (previous.current === actions.sit && actions.standToSit) {
       risingFromSeat.current = true;
@@ -230,12 +233,12 @@ function SharedModel({
         if (event.action !== stand) return;
         mixer.removeEventListener("finished", onFinished);
         const origin = root.current
-          ? worldPointToRoom([root.current.position.x, root.current.position.y])
+          ? worldPointToRoom([root.current.position.x, -root.current.position.z])
           : current;
         const exit = floorExitPoint(origin);
-        const worldExit = roomPointToWorld(exit);
-        root.current?.position.set(worldExit[0], worldExit[1], 0);
-        route.current = roomWalkRoute(exit, spot).map(roomPointToWorld);
+        const worldExit = roomPointToWorld3D(exit);
+        root.current?.position.set(worldExit[0], 0.025, worldExit[2]);
+        route.current = roomWalkRoute(exit, spot).map(roomPointToWorld3D);
         routeIndex.current = 0;
         risingFromSeat.current = false;
         const walk = actions.walk;
@@ -253,10 +256,10 @@ function SharedModel({
     }
     const start = isFloorWalkPoint(current) ? current : floorExitPoint(current);
     if (!isFloorWalkPoint(current) && root.current) {
-      const worldStart = roomPointToWorld(start);
-      root.current.position.set(worldStart[0], worldStart[1], 0);
+      const worldStart = roomPointToWorld3D(start);
+      root.current.position.set(worldStart[0], 0.025, worldStart[2]);
     }
-    route.current = roomWalkRoute(start, spot).map(roomPointToWorld);
+    route.current = roomWalkRoute(start, spot).map(roomPointToWorld3D);
   }, [action, actions, mixer, spot]);
 
   useFrame((_, delta) => {
@@ -273,9 +276,9 @@ function SharedModel({
       speed,
       delta,
     );
-    root.current.position.y = MathUtils.damp(
-      root.current.position.y,
-      waypoint[1],
+    root.current.position.z = MathUtils.damp(
+      root.current.position.z,
+      waypoint[2],
       speed,
       delta,
     );
@@ -283,14 +286,14 @@ function SharedModel({
       action === "walk" &&
       Math.hypot(
         root.current.position.x - waypoint[0],
-        root.current.position.y - waypoint[1],
+        root.current.position.z - waypoint[2],
       ) < 0.06 &&
       routeIndex.current < route.current.length - 1
     )
       routeIndex.current += 1;
     if (shadow.current) {
       shadow.current.position.x = root.current.position.x;
-      shadow.current.position.y = root.current.position.y - 0.03;
+      shadow.current.position.z = root.current.position.z;
       const material = shadow.current.material as import("three").MeshBasicMaterial;
       material.opacity = action === "jump" || action === "giggle" ? 0.07 : 0.22;
     }
@@ -305,7 +308,7 @@ function SharedModel({
       routeIndex.current === route.current.length - 1 &&
       Math.hypot(
         root.current.position.x - target[0],
-        root.current.position.y - target[1],
+        root.current.position.z - target[2],
       ) < 0.06
     ) {
       arrivalReported.current = true;
@@ -324,7 +327,8 @@ function SharedModel({
     <group>
       <mesh
         ref={shadow}
-        position={[initialPosition[0], initialPosition[1] - 0.03, -0.15]}
+        position={[initialPosition[0], 0.02, initialPosition[2]]}
+        rotation={[-Math.PI / 2, 0, 0]}
         scale={[0.72, 0.26, 1]}
         renderOrder={1}
       >
@@ -339,11 +343,18 @@ function SharedModel({
       </mesh>
       <group
         ref={root}
-        position={[initialPosition[0], initialPosition[1], isVisitor ? 0.3 : 0]}
+        position={[initialPosition[0], 0.025, initialPosition[2]]}
         rotation={[0, 0, 0]}
         scale={isVisitor ? 0.34 : 1.3}
       >
         <primitive object={model} />
+      {action === "eat" && food && (
+        <Html position={[0, 0.6, 0.3]} center style={{ pointerEvents: "none" }}>
+          <span className="buddy-food-plate">
+            <FoodIcon food={food} size={36} label={food.name} />
+          </span>
+        </Html>
+      )}
       {hat && (
         <mesh position={[0, 0, 1.37]} castShadow>
           <sphereGeometry
@@ -394,6 +405,9 @@ export default function OrangeBuddy3D({
   onReady,
   onCanvas,
   onArrived,
+  items,
+  now,
+  food,
 }: {
   appearance: BuddyAppearance;
   modelPath: string;
@@ -403,6 +417,9 @@ export default function OrangeBuddy3D({
   onReady: () => void;
   onCanvas: (canvas: HTMLCanvasElement) => void;
   onArrived?: (spot: RoomSpot) => void;
+  items: WorldState["shop"];
+  now: Date;
+  food?: { name: string; iconId: string | null };
 }) {
   return (
     <Canvas
@@ -416,20 +433,7 @@ export default function OrangeBuddy3D({
       }}
       onCreated={({ gl }) => onCanvas(gl.domElement)}
     >
-      <OrthographicCamera
-        makeDefault
-        left={-3.4}
-        right={3.4}
-        top={2.4}
-        bottom={-2.4}
-        near={0.1}
-        far={50}
-        position={[0, 0, 12]}
-        zoom={1.36}
-      />
-      <ambientLight intensity={1.65} />
-      <hemisphereLight args={["#FFF1D8", "#627062", 0.7]} />
-      <directionalLight position={[-3, 5, 6]} intensity={2.2} />
+      <RoomScene3D items={items} now={now} />
       <Suspense fallback={null}>
         <SharedModel
           appearance={appearance}
@@ -438,6 +442,7 @@ export default function OrangeBuddy3D({
           spot={spot}
           onLoaded={onReady}
           onArrived={onArrived}
+          food={food}
         />
         {visitor && buddy3DModelFor(visitor.buddyType) && (
           <SharedModel

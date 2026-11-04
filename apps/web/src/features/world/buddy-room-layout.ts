@@ -91,6 +91,11 @@ export function roomPointToWorld(point: RoomPoint): WorldPoint {
   ];
 }
 
+export function roomPointToWorld3D(point: RoomPoint): [number, number, number] {
+  const [x, y] = roomPointToWorld(point);
+  return [x, 0, -y];
+}
+
 export function worldPointToRoom(point: WorldPoint): RoomPoint {
   return {
     x: point[0] * 96 + ROOM_VIEWBOX.width / 2,

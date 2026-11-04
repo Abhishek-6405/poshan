@@ -28,6 +28,22 @@
 .buddy-3d-canvas canvas {
   display: block;
 }
+.buddy-room-stage[data-room-3d="false"] > .buddy-3d-canvas {
+  visibility: hidden;
+}
+.buddy-room-stage[data-room-3d="true"] > .buddy-room-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  height: 100%;
+  pointer-events: none;
+}
+.buddy-room-stage[data-room-3d="true"] > .buddy-room-scene > :not([data-room-visitor]) {
+  visibility: hidden;
+}
+.buddy-room-stage[data-room-3d="true"] > .buddy-room-foreground {
+  display: none;
+}
 .buddy-room-foreground {
   position: absolute;
   inset: 0;

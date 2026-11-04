@@ -456,7 +456,7 @@ function RoomScene({
         </motion.g>
       )}
       {visitor && !(modelVisitor && buddy3DModelFor(visitor.buddyType)) && (
-        <g transform="translate(148 167) scale(.6)">
+        <g data-room-visitor transform="translate(148 167) scale(.6)">
           <BuddyCharacter
             appearance={visitor}
             action="wave"
@@ -563,6 +563,7 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
   const modelReady = Boolean(
     modelPath && readyModelPath === modelPath && webgl2 && fileFound,
   );
+  const room3DActive = modelReady && !reduced && !modelFailed;
   const debugAvailable = import.meta.env.DEV && modelReady && !reduced && !modelFailed;
   const debugPaused = debugAvailable && debugAction !== null;
   useEffect(() => {
@@ -581,6 +582,7 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
   const [openedAt] = useState(Date.now);
   const mounted = useRef(true);
   const photoScene = useRef<SVGSVGElement>(null);
+  const liveScene = useRef<SVGSVGElement>(null);
   const [modelStarted] = useState(() => performance.now());
   const contextRef = useRef(context);
   useEffect(() => {
@@ -835,12 +837,18 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
     });
   };
   const capture = async () => {
-    if (!photoScene.current) return;
+    const source = room3DActive ? liveScene.current : photoScene.current;
+    if (!source) return;
     setCapturing(true);
     setError("");
     let objectUrl = "";
     try {
-      const clone = photoScene.current.cloneNode(true) as SVGSVGElement;
+      const clone = source.cloneNode(true) as SVGSVGElement;
+      if (room3DActive) {
+        Array.from(clone.children).forEach((child) => {
+          if (!child.hasAttribute("data-room-visitor")) child.remove();
+        });
+      }
       clone
         .querySelectorAll("[data-room-buddy]")
         .forEach((buddy) => buddy.remove());
@@ -862,9 +870,9 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
       canvas.height = 680;
       const drawing = canvas.getContext("2d");
       if (!drawing) throw new Error("Canvas unavailable");
-      drawing.drawImage(image, 0, 0, 960, 680);
-      if (modelReady && modelCanvas)
+      if (room3DActive && modelCanvas)
         drawing.drawImage(modelCanvas, 0, 0, 960, 680);
+      drawing.drawImage(image, 0, 0, 960, 680);
       if (mounted.current) setPhoto(canvas.toDataURL("image/png"));
     } catch {
       if (mounted.current)
@@ -957,8 +965,9 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
       data-model-error={modelDiagnostic || undefined}
       data-buddy-id={buddyType}
     >
-      <div className="buddy-room-stage">
+      <div className="buddy-room-stage" data-room-3d={room3DActive}>
         <RoomScene
+          sceneRef={liveScene}
           appearance={appearance}
           items={world.shop}
           choice={choice}
@@ -982,6 +991,9 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
                 onReady={onModelReady}
                 onCanvas={onModelCanvas}
                 onArrived={onModelArrived}
+                items={world.shop}
+                now={now}
+                food={!photo ? food : undefined}
               />
             </Suspense>
           </Buddy3DErrorBoundary>
@@ -1018,19 +1030,6 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
               </svg>
             )}
           </svg>
-        )}
-        {modelReady && food && choice.action === "eat" && !photo && (
-          <div
-            className="buddy-room-food"
-            style={{
-              left: `${(SPOTS[choice.spot].x / 480) * 100}%`,
-              top: `${(SPOTS[choice.spot].y / 340) * 100}%`,
-            }}
-          >
-            <span className="buddy-food-plate">
-              <FoodIcon food={food} size={36} label={food.name} />
-            </span>
-          </div>
         )}
         <button
           type="button"
