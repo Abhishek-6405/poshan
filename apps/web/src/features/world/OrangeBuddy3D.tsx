@@ -16,7 +16,7 @@ import {
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import type { BuddyAppearance, WorldState } from "@poshan/shared";
 import { FoodIcon } from "../../components/FoodIcon.tsx";
-import RoomScene3D from "./RoomScene3D.tsx";
+import RoomScene3D, { BED_MATTRESS_CENTRE } from "./RoomScene3D.tsx";
 import type { BuddyAction, RoomSpot } from "./buddy-life.ts";
 import { buddy3DModelFor } from "./buddy-3d-support.ts";
 import {
@@ -45,6 +45,14 @@ const CLIP_FOR_ACTION: Record<BuddyAction, string> = {
   read: "sit",
   window: "idle",
 };
+// The sleep clip rolls around an offset origin. Centre its measured envelope
+// over the mattress and keep its length inside the bed without resizing idle.
+const SLEEP_POSE_SCALE = 0.6;
+const SLEEP_POSE_OFFSET: [number, number, number] = [
+  0.07 * SLEEP_POSE_SCALE,
+  0.22 * SLEEP_POSE_SCALE,
+  -0.065 * SLEEP_POSE_SCALE,
+];
 function prepareAction(action: AnimationAction): void {
   action.enabled = true;
   action.clampWhenFinished = false;
@@ -107,7 +115,21 @@ function SharedModel({
     });
     return clone;
   }, [gltf.scene, outfitColor]);
-  const { actions, mixer } = useAnimations(gltf.animations, root);
+  const animations = useMemo(() => gltf.animations.map((clip) => {
+    if (clip.name !== "eat" && clip.name !== "sleep") return clip;
+    const inPlace = clip.clone();
+    const hips = inPlace.tracks.find((track) => track.name === "mixamorigHips.position");
+    if (hips) {
+      // This rig rotates local X/Y into world X/Z. Preserve vertical animation
+      // and joint motion while removing the clips' baked travel across the room.
+      for (let index = 0; index < hips.values.length; index += 3) {
+        hips.values[index] = hips.values[0];
+        hips.values[index + 1] = hips.values[1];
+      }
+    }
+    return inPlace;
+  }), [gltf.animations]);
+  const { actions, mixer } = useAnimations(animations, root);
   const previous = useRef<AnimationAction | null>(null);
   const route = useRef<[number, number, number][]>([]);
   const routeIndex = useRef(0);
@@ -127,7 +149,9 @@ function SharedModel({
   useEffect(() => {
     arrivalReported.current = false;
   }, [action, spot]);
-  const target = roomPointToWorld3D(roomSpotPoint(spot, action));
+  const sleeping = !isVisitor && action === "sleep" && spot === "bed";
+  const wasSleeping = useRef(false);
+  const target = sleeping ? BED_MATTRESS_CENTRE : roomPointToWorld3D(roomSpotPoint(spot, action));
   const initialPosition = roomPointToWorld3D(roomSpotPoint("centre", "idle"));
   const shadowTexture = useMemo(() => {
     const canvas = document.createElement("canvas");
@@ -150,6 +174,20 @@ function SharedModel({
   useEffect(() => {
     onLoaded?.();
   }, [onLoaded]);
+
+  useEffect(() => {
+    if (!root.current) return;
+    if (sleeping) {
+      root.current.position.set(...BED_MATTRESS_CENTRE);
+    } else if (wasSleeping.current) {
+      const exit = floorExitPoint(worldPointToRoom([
+        root.current.position.x, -root.current.position.z,
+      ]));
+      const floor = roomPointToWorld3D(exit);
+      root.current.position.set(floor[0], 0.025, floor[2]);
+    }
+    wasSleeping.current = sleeping;
+  }, [sleeping]);
 
   useEffect(() => {
     const play = (clipName: string, from?: AnimationAction | null) => {
@@ -347,6 +385,8 @@ function SharedModel({
         rotation={[0, 0, 0]}
         scale={isVisitor ? 0.34 : 1.3}
       >
+        <group position={sleeping ? SLEEP_POSE_OFFSET : [0, 0, 0]}
+          scale={sleeping ? SLEEP_POSE_SCALE : 1}>
         <primitive object={model} />
       {action === "eat" && food && (
         <Html position={[0, 0.6, 0.3]} center style={{ pointerEvents: "none" }}>
@@ -380,7 +420,7 @@ function SharedModel({
         </group>
       )}
       {action === "eat" && (
-        <group position={[0, -0.34, 0.57]}>
+        <group position={[0, 0.55, 0.25]}>
           <mesh>
             <cylinderGeometry args={[0.23, 0.18, 0.035, 32]} />
             <meshStandardMaterial color="#FFF9E8" roughness={0.28} />
@@ -391,6 +431,7 @@ function SharedModel({
           </mesh>
         </group>
       )}
+        </group>
       </group>
     </group>
   );
