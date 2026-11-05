@@ -41,17 +41,6 @@
 .buddy-room-stage[data-room-3d="true"] > .buddy-room-scene > :not([data-room-visitor]) {
   visibility: hidden;
 }
-.buddy-room-stage[data-room-3d="true"] > .buddy-room-foreground {
-  display: none;
-}
-.buddy-room-foreground {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
 .buddy-room-touch {
   position: absolute;
   inset: 0;
@@ -86,14 +75,6 @@
 .buddy-room-bubble p {
   margin: 0;
   overflow-wrap: anywhere;
-}
-.buddy-room-food {
-  position: absolute;
-  z-index: 4;
-  width: 42px;
-  height: 42px;
-  transform: translate(-12%, -25%);
-  pointer-events: none;
 }
 .buddy-food-plate {
   display: grid;
