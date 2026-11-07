@@ -8,9 +8,12 @@ import {
   MathUtils,
   CanvasTexture,
   SRGBColorSpace,
+  Mesh,
+  SkinnedMesh,
   type AnimationAction,
   type Group,
-  type Mesh,
+  type Material,
+  type Skeleton,
   type Object3D,
 } from "three";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
@@ -115,6 +118,21 @@ function SharedModel({
     });
     return clone;
   }, [gltf.scene, outfitColor]);
+  useEffect(() => {
+    const materials = new Set<Material>();
+    const skeletons = new Set<Skeleton>();
+    model.traverse((object) => {
+      if (object instanceof Mesh) {
+        const meshMaterials = Array.isArray(object.material) ? object.material : [object.material];
+        meshMaterials.forEach((material) => materials.add(material));
+      }
+      if (object instanceof SkinnedMesh) skeletons.add(object.skeleton);
+    });
+    return () => {
+      materials.forEach((material) => material.dispose());
+      skeletons.forEach((skeleton) => skeleton.dispose());
+    };
+  }, [model]);
   const animations = useMemo(() => gltf.animations.map((clip) => {
     if (clip.name !== "eat" && clip.name !== "sleep") return clip;
     const inPlace = clip.clone();
@@ -170,6 +188,7 @@ function SharedModel({
     texture.colorSpace = SRGBColorSpace;
     return texture;
   }, []);
+  useEffect(() => () => shadowTexture.dispose(), [shadowTexture]);
 
   useEffect(() => {
     onLoaded?.();
