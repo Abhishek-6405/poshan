@@ -196,8 +196,12 @@ function SharedModel({
 
   useEffect(() => {
     if (!root.current) return;
+    // Leaving the sofa plays the stand-up first; its finished handler places
+    // the buddy on the mattress, so skip the immediate teleport here.
+    const exitingSofa =
+      previous.current === actions.sit && Boolean(actions.standToSit);
     if (sleeping) {
-      root.current.position.set(...BED_MATTRESS_CENTRE);
+      if (!exitingSofa) root.current.position.set(...BED_MATTRESS_CENTRE);
     } else if (wasSleeping.current) {
       const exit = floorExitPoint(worldPointToRoom([
         root.current.position.x, -root.current.position.z,
@@ -224,7 +228,13 @@ function SharedModel({
       action === "giggle" ||
       action === "high-five";
     const targetClip = CLIP_FOR_ACTION[action];
-    const oneShot = isOneShot ? play(targetClip, previous.current) : null;
+    // Any exit from the sofa must stand up before the next activity plays.
+    const exitingSit =
+      action !== "sit" &&
+      previous.current === actions.sit &&
+      Boolean(actions.standToSit);
+    const oneShot =
+      isOneShot && !exitingSit ? play(targetClip, previous.current) : null;
     if (oneShot) {
       oneShot.setLoop(LoopOnce, 1);
       oneShot.clampWhenFinished = true;
@@ -251,6 +261,54 @@ function SharedModel({
         mixer.addEventListener("finished", onFinished);
         return () => mixer.removeEventListener("finished", onFinished);
       }
+    } else if (exitingSit && actions.standToSit) {
+      // Stand up from the sofa, land on a valid spot, then start the
+      // deferred activity. The sit -> walk case is handled above.
+      const stand = actions.standToSit;
+      risingFromSeat.current = true;
+      stand.enabled = true;
+      stand.reset();
+      stand.setLoop(LoopOnce, 1);
+      stand.time = stand.getClip().duration;
+      stand.timeScale = -1;
+      stand.clampWhenFinished = true;
+      if (actions.sit) stand.crossFadeFrom(actions.sit, 0.22, true);
+      stand.play();
+      previous.current = stand;
+      let followUp: AnimationAction | null = null;
+      const onStood = (event: { action: AnimationAction }) => {
+        if (followUp && event.action === followUp) {
+          mixer.removeEventListener("finished", onStood);
+          play("idle", followUp);
+          return;
+        }
+        if (event.action !== stand) return;
+        risingFromSeat.current = false;
+        if (root.current) {
+          if (sleeping) {
+            root.current.position.set(...BED_MATTRESS_CENTRE);
+          } else {
+            const exit = floorExitPoint(worldPointToRoom([
+              root.current.position.x, -root.current.position.z,
+            ]));
+            const floor = roomPointToWorld3D(exit);
+            root.current.position.set(floor[0], 0.025, floor[2]);
+          }
+        }
+        const settled = play(targetClip, stand);
+        if (settled && isOneShot) {
+          settled.setLoop(LoopOnce, 1);
+          settled.clampWhenFinished = true;
+          followUp = settled;
+        } else {
+          mixer.removeEventListener("finished", onStood);
+        }
+      };
+      mixer.addEventListener("finished", onStood);
+      return () => {
+        mixer.removeEventListener("finished", onStood);
+        risingFromSeat.current = false;
+      };
     } else {
       play(targetClip, previous.current);
     }
