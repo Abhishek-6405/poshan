@@ -174,3 +174,113 @@ test("only the matching sit/sofa and sleep/bed pairs select furniture destinatio
     }
   }
 });
+
+test("floorExitPoint exits each side onto the floor and keeps valid points unchanged", () => {
+  const { left, right, top, bottom } = layout.FLOOR_WALK_ZONE;
+  const corridor = layout.FLOOR_CORRIDOR_Y;
+  // Out-of-range X exits onto the corridor at the nearest side.
+  assert.deepEqual(layout.floorExitPoint({ x: left - 40, y: 280 }), { x: left, y: corridor });
+  assert.deepEqual(layout.floorExitPoint({ x: right + 40, y: 280 }), { x: right, y: corridor });
+  // Out-of-range Y clamps to the nearest edge, keeping X.
+  assert.deepEqual(layout.floorExitPoint({ x: 240, y: top - 50 }), { x: 240, y: top });
+  assert.deepEqual(layout.floorExitPoint({ x: 240, y: bottom + 20 }), { x: 240, y: bottom });
+  // The furniture spots leave onto the corridor.
+  assert.deepEqual(layout.floorExitPoint(layout.SOFA_SEAT), { x: left, y: corridor });
+  assert.deepEqual(layout.floorExitPoint(layout.BED_SLEEP_SPOT), { x: right, y: corridor });
+  // Already-valid points, including the zone corners, are returned unchanged.
+  for (const point of [
+    { x: 240, y: 280 }, { x: left, y: top }, { x: right, y: bottom },
+    { x: left, y: corridor }, { x: 260, y: bottom },
+  ]) {
+    assert.deepEqual(layout.floorExitPoint(point), point, JSON.stringify(point));
+  }
+  // Far out-of-range values still land exactly on the zone.
+  assert.deepEqual(layout.floorExitPoint({ x: -1e6, y: 1e6 }), { x: left, y: corridor });
+  assert.deepEqual(layout.floorExitPoint({ x: 1e6, y: -1e6 }), { x: right, y: corridor });
+  assert.deepEqual(layout.floorExitPoint({ x: 240, y: 1e6 }), { x: 240, y: bottom });
+  // Any in-range or out-of-range finite start resolves to a valid floor point.
+  for (const x of [-1000, 0, 84, left, 240, 260, right, 400, 1000]) {
+    for (const y of [-1000, 0, 170, 231, top, 287, corridor, bottom, 340, 1000]) {
+      const exit = layout.floorExitPoint({ x, y });
+      assert.equal(layout.isFloorWalkPoint(exit), true, JSON.stringify({ x, y, exit }));
+    }
+  }
+});
+
+test("roomWalkRoute recovers from furniture, out-of-zone and non-finite starts", async () => {
+  const { left } = layout.FLOOR_WALK_ZONE;
+  const corridor = layout.FLOOR_CORRIDOR_Y;
+  // Starting on the sofa seat exits onto the corridor first.
+  const fromSofa = layout.roomWalkRoute(layout.SOFA_SEAT, "centre");
+  assert.deepEqual(fromSofa[0], { x: left, y: corridor });
+  assert.deepEqual(fromSofa.at(-1), layout.roomSpotPoint("centre", "walk"));
+  assert.ok(fromSofa.every(layout.isFloorWalkPoint));
+  // Starting outside the zone clamps onto the zone edge first.
+  const fromOutside = layout.roomWalkRoute({ x: 240, y: 100 }, "plant");
+  assert.deepEqual(fromOutside[0], { x: 240, y: layout.FLOOR_WALK_ZONE.top });
+  assert.deepEqual(fromOutside.at(-1), layout.roomSpotPoint("plant", "walk"));
+  assert.ok(fromOutside.every(layout.isFloorWalkPoint));
+  // A non-finite start falls back to the centre spot.
+  for (const start of [{ x: NaN, y: NaN }, { x: 240, y: NaN }, { x: NaN, y: 280 }]) {
+    const route = layout.roomWalkRoute(start, "door");
+    assert.deepEqual(route[0], layout.roomSpotPoint("centre", "walk"), JSON.stringify(start));
+    assert.ok(route.every(layout.isFloorWalkPoint), JSON.stringify(start));
+  }
+  // A start on in-zone furniture cannot be clamped out; it uses the centre
+  // fallback, and an unreachable destination holds at the safe start.
+  await withFloorObstacle((fixture) => {
+    const onObstacle = { x: 255, y: 280 };
+    assert.equal(fixture.isFloorWalkPoint(onObstacle), false);
+    const route = fixture.roomWalkRoute(onObstacle, "door");
+    assert.deepEqual(route[0], fixture.roomSpotPoint("centre", "walk"));
+    const blockedStart = { x: 240, y: 270 };
+    assert.deepEqual(fixture.roomWalkRoute(blockedStart, "plant"), [blockedStart]);
+  });
+});
+
+test("the exported sofa seat and bed mattress constants match the drawn top surfaces", async () => {
+  // RoomScene3D.tsx cannot be imported directly here (JSX plus bare module
+  // imports). Compile its pre-component prelude, which defines the exported
+  // constants, together with the layout source it depends on.
+  const sceneSource = await readFile(new URL("./RoomScene3D.tsx", import.meta.url), "utf8");
+  const preludeEnd = sceneSource.indexOf("function Block(");
+  assert.ok(preludeEnd > 0, "RoomScene3D.tsx must keep its constants above the components");
+  const prelude = sceneSource
+    .slice(0, preludeEnd)
+    .replace(/^import .*$/gm, "");
+  const combined = ts.transpileModule(
+    `${source}\n${prelude}\nexport const __SOFA_FOOTPRINT = sofa;\nexport const __BED_FOOTPRINT = bed;\n`,
+    { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
+  ).outputText;
+  const scene = await import(`data:text/javascript;base64,${Buffer.from(combined).toString("base64")}`);
+  // Approved heights: the buddy rests on Y 0.48 (sofa) and Y 0.46 (bed).
+  assert.equal(scene.SOFA_SEAT_HEIGHT, 0.48);
+  assert.equal(scene.BED_MATTRESS_HEIGHT, 0.46);
+  assert.equal(scene.SOFA_SEAT_CENTRE[1], scene.SOFA_SEAT_HEIGHT);
+  assert.equal(scene.BED_MATTRESS_CENTRE[1], scene.BED_MATTRESS_HEIGHT);
+  // The centres sit on the furniture footprints derived from the room bounds.
+  assert.equal(scene.SOFA_SEAT_CENTRE[0], scene.__SOFA_FOOTPRINT.x);
+  assert.equal(scene.SOFA_SEAT_CENTRE[2], scene.__SOFA_FOOTPRINT.z + 0.06);
+  assert.equal(scene.BED_MATTRESS_CENTRE[0], scene.__BED_FOOTPRINT.x);
+  assert.equal(scene.BED_MATTRESS_CENTRE[2], scene.__BED_FOOTPRINT.z);
+  // Both centres map back inside their furniture bounds in room coordinates.
+  const sofaRoom = scene.worldPointToRoom([scene.SOFA_SEAT_CENTRE[0], -scene.SOFA_SEAT_CENTRE[2]]);
+  const bedRoom = scene.worldPointToRoom([scene.BED_MATTRESS_CENTRE[0], -scene.BED_MATTRESS_CENTRE[2]]);
+  const within = (point, bounds) =>
+    point.x >= bounds.left && point.x <= bounds.right &&
+    point.y >= bounds.top && point.y <= bounds.bottom;
+  assert.ok(within(sofaRoom, scene.FURNITURE_BOUNDS.sofa), JSON.stringify(sofaRoom));
+  assert.ok(within(bedRoom, scene.FURNITURE_BOUNDS.bed), JSON.stringify(bedRoom));
+  // The drawn seat cushion and mattress blocks top out exactly at the
+  // exported heights: centre Y offset equals half the block height.
+  const seat = sceneSource.match(
+    /size=\{\[sofa\.width - 0\.26, ([0-9.]+), seatDepth\]\}\s*position=\{\[SOFA_SEAT_CENTRE\[0\], SOFA_SEAT_HEIGHT - ([0-9.]+), SOFA_SEAT_CENTRE\[2\]\]\}/,
+  );
+  assert.ok(seat, "sofa seat cushion block must anchor to SOFA_SEAT_HEIGHT");
+  assert.equal(Number(seat[1]) / 2, Number(seat[2]));
+  const mattress = sceneSource.match(
+    /size=\{\[bed\.width - 0\.08, ([0-9.]+), bed\.depth - 0\.05\]\}\s*position=\{\[BED_MATTRESS_CENTRE\[0\], BED_MATTRESS_HEIGHT - ([0-9.]+), BED_MATTRESS_CENTRE\[2\]\]\}/,
+  );
+  assert.ok(mattress, "bed mattress block must anchor to BED_MATTRESS_HEIGHT");
+  assert.equal(Number(mattress[1]) / 2, Number(mattress[2]));
+});

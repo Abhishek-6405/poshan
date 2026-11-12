@@ -985,7 +985,16 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
               <OrangeBuddy3D
                 appearance={appearance}
                 modelPath={modelPath}
-                action={visible ? choice.action : "idle"}
+                action={
+                  // Keep the one-shot entrance wave stable across tab hide /
+                  // show so it plays exactly once per room entry.
+                  visible ||
+                  (entranceWaved.current &&
+                    entryGreeting &&
+                    choice.action === "wave")
+                    ? choice.action
+                    : "idle"
+                }
                 spot={visible ? choice.spot : "centre"}
                 visitor={visitor}
                 onReady={onModelReady}
