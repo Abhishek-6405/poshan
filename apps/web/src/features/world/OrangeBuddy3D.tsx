@@ -60,6 +60,8 @@ function prepareAction(action: AnimationAction): void {
   action.enabled = true;
   action.clampWhenFinished = false;
   action.setLoop(LoopRepeat, Infinity);
+  // The reverse stand-up sets timeScale -1; always restore forward playback.
+  action.timeScale = 1;
   action.reset();
 }
 
@@ -228,19 +230,29 @@ function SharedModel({
       action === "giggle" ||
       action === "high-five";
     const targetClip = CLIP_FOR_ACTION[action];
+    // A stand-up already in progress (e.g. the room's settle timer changed
+    // the action mid-clip) must finish before anything else plays.
+    const midStand = Boolean(
+      actions.standToSit &&
+        previous.current === actions.standToSit &&
+        actions.standToSit.timeScale < 0 &&
+        actions.standToSit.isRunning(),
+    );
     // Any exit from the sofa must stand up before the next activity plays.
     const exitingSit =
       action !== "sit" &&
       previous.current === actions.sit &&
       Boolean(actions.standToSit);
     const oneShot =
-      isOneShot && !exitingSit ? play(targetClip, previous.current) : null;
+      isOneShot && !exitingSit && !midStand
+        ? play(targetClip, previous.current)
+        : null;
     if (oneShot) {
       oneShot.setLoop(LoopOnce, 1);
       oneShot.clampWhenFinished = true;
     } else if (
       action === "walk" &&
-      previous.current === actions.sit &&
+      (previous.current === actions.sit || midStand) &&
       actions.standToSit
     ) {
       return undefined;
@@ -261,20 +273,23 @@ function SharedModel({
         mixer.addEventListener("finished", onFinished);
         return () => mixer.removeEventListener("finished", onFinished);
       }
-    } else if (exitingSit && actions.standToSit) {
+    } else if ((exitingSit || midStand) && actions.standToSit) {
       // Stand up from the sofa, land on a valid spot, then start the
-      // deferred activity. The sit -> walk case is handled above.
+      // deferred activity. The sit -> walk case is handled above. A stand-up
+      // already in progress keeps playing to its end instead of restarting.
       const stand = actions.standToSit;
       risingFromSeat.current = true;
-      stand.enabled = true;
-      stand.reset();
-      stand.setLoop(LoopOnce, 1);
-      stand.time = stand.getClip().duration;
-      stand.timeScale = -1;
-      stand.clampWhenFinished = true;
-      if (actions.sit) stand.crossFadeFrom(actions.sit, 0.22, true);
-      stand.play();
-      previous.current = stand;
+      if (!midStand) {
+        stand.enabled = true;
+        stand.reset();
+        stand.setLoop(LoopOnce, 1);
+        stand.time = stand.getClip().duration;
+        stand.timeScale = -1;
+        stand.clampWhenFinished = true;
+        if (actions.sit) stand.crossFadeFrom(actions.sit, 0.22, true);
+        stand.play();
+        previous.current = stand;
+      }
       let followUp: AnimationAction | null = null;
       const onStood = (event: { action: AnimationAction }) => {
         if (followUp && event.action === followUp) {
@@ -333,17 +348,26 @@ function SharedModel({
     const current = root.current
       ? worldPointToRoom([root.current.position.x, -root.current.position.z])
       : roomSpotPoint("centre", "idle");
-    if (previous.current === actions.sit && actions.standToSit) {
+    // A walk requested mid-stand-up waits for the clip instead of teleporting.
+    const midStand = Boolean(
+      actions.standToSit &&
+        previous.current === actions.standToSit &&
+        actions.standToSit.timeScale < 0 &&
+        actions.standToSit.isRunning(),
+    );
+    if ((previous.current === actions.sit || midStand) && actions.standToSit) {
       risingFromSeat.current = true;
       const stand = actions.standToSit;
-      stand.enabled = true;
-      stand.reset();
-      stand.setLoop(LoopOnce, 1);
-      stand.time = stand.getClip().duration;
-      stand.timeScale = -1;
-      stand.clampWhenFinished = true;
-      stand.crossFadeFrom(actions.sit, 0.22, true).play();
-      previous.current = stand;
+      if (!midStand) {
+        stand.enabled = true;
+        stand.reset();
+        stand.setLoop(LoopOnce, 1);
+        stand.time = stand.getClip().duration;
+        stand.timeScale = -1;
+        stand.clampWhenFinished = true;
+        stand.crossFadeFrom(actions.sit!, 0.22, true).play();
+        previous.current = stand;
+      }
       const onFinished = (event: { action: AnimationAction }) => {
         if (event.action !== stand) return;
         mixer.removeEventListener("finished", onFinished);
