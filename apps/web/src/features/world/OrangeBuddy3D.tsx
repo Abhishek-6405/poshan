@@ -172,7 +172,10 @@ function SharedModel({
   const sleeping = !isVisitor && action === "sleep" && spot === "bed";
   const wasSleeping = useRef(false);
   const target = sleeping ? BED_MATTRESS_CENTRE : roomPointToWorld3D(roomSpotPoint(spot, action));
-  const initialPosition = roomPointToWorld3D(roomSpotPoint("centre", "idle"));
+  // The main buddy enters at the door and walks in; visitors appear at centre.
+  const initialPosition = roomPointToWorld3D(
+    roomSpotPoint(isVisitor ? "centre" : "door", "idle"),
+  );
   const shadowTexture = useMemo(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 64;
