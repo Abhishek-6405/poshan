@@ -4,12 +4,10 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import {
-  Area,
   CartesianGrid,
   ComposedChart,
   Line,
   ResponsiveContainer,
-  Scatter,
   Tooltip,
   XAxis,
   YAxis,
@@ -163,36 +161,50 @@ export function ProgressPage() {
     ? trend.filter((point) => point.date >= addDays(today, -(rangeDays - 1)))
     : trend;
   const sparse = points.length < 2;
-  const axis = sparse
-    ? null
-    : weightAxis(
-        points.flatMap((point) =>
-          point.weightKg === null
-            ? [point.trendKg]
-            : [point.trendKg, point.weightKg],
-        ),
-      );
-  const last = trend.at(-1);
-  const weekAgo = addDays(today, -7);
-  const pastWeek = trend.filter((point) => point.date <= weekAgo).at(-1);
-  const weekChange =
-    last && pastWeek && trend.length >= 2
-      ? last.trendKg - pastWeek.trendKg
+  const axisValues = points.flatMap((point) =>
+    point.weightKg === null
+      ? [point.trendKg]
+      : [point.trendKg, point.weightKg],
+  );
+  const axis = weightAxis(axisValues.length ? axisValues : [60, 70]);
+  const signed = (value: number) =>
+    `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
+  const lastPoint = trend.at(-1);
+  const changeOver = (days: number): number | null => {
+    if (!lastPoint) return null;
+    const past = trend
+      .filter((point) => point.date <= addDays(lastPoint.date, -days))
+      .at(-1);
+    return past ? lastPoint.trendKg - past.trendKg : null;
+  };
+  const ratePoints = trend.slice(-20);
+  const rateFirst = ratePoints[0];
+  const rateDays =
+    rateFirst && lastPoint
+      ? Math.round(
+          (Date.parse(lastPoint.date) - Date.parse(rateFirst.date)) / 86400000,
+        )
+      : 0;
+  const changeRate =
+    rateFirst && lastPoint && rateDays >= 2
+      ? ((lastPoint.trendKg - rateFirst.trendKg) / rateDays) * 7
       : null;
-  const changeText =
-    weekChange === null
-      ? null
-      : `${weekChange >= 0 ? "+" : ""}${weekChange.toFixed(1)}`;
+  const scaleWeights = points
+    .map((point) => point.weightKg)
+    .filter((value): value is number => value !== null);
+  const rangeAverage = scaleWeights.length
+    ? (
+        scaleWeights.reduce((sum, value) => sum + value, 0) /
+        scaleWeights.length
+      ).toFixed(1)
+    : "—";
   const recentLogs = [...(data?.logs ?? [])].reverse().slice(0, 10);
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
-      <Link to="/stories" className="min-h-11 py-2 font-bold text-mango-deep">
-        {t("My stories")}
-      </Link>
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
-          {t("Progress")}
+          {t("Weight trend")}
         </h1>
         <Link
           to="/"
@@ -202,184 +214,162 @@ export function ProgressPage() {
         </Link>
       </div>
 
-      <section className="rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
-        <div className="flex items-end justify-between gap-2">
-          <div>
-            <p className="text-sm font-semibold text-stone-500">{t("Trend")}</p>
-            <p className="font-heading text-4xl font-extrabold leading-tight text-stone-900">
-              {data?.latestTrendKg ?? "—"}
-              <span className="text-lg font-bold text-stone-500">
-                {t(" kg")}
-              </span>
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          { label: t("3 Days"), value: changeOver(3) },
+          { label: t("7 Days"), value: changeOver(7) },
+          { label: t("14 Days"), value: changeOver(14) },
+        ].map((tile) => (
+          <div
+            key={tile.label}
+            className="rounded-3xl bg-white/85 p-3 text-center shadow-sm ring-1 ring-amber-100"
+          >
+            <p className="text-xs font-semibold text-stone-500">{tile.label}</p>
+            <p className="font-heading text-lg font-extrabold text-stone-900">
+              {tile.value === null ? "—" : `${signed(tile.value)} kg`}
             </p>
-            {changeText !== null && (
-              <p className="text-sm font-semibold text-emerald-600">
-                {t("{{value1}} kg this week", { value1: changeText })}
-              </p>
-            )}
+            <p className="text-xs text-stone-500">{t("Change")}</p>
           </div>
-          <p className="text-right text-sm text-stone-500">
-            {t("Dots are weigh-ins; the line is your smoothed trend.")}
+        ))}
+      </div>
+
+      <section className="rounded-3xl bg-white/85 p-4 shadow-sm ring-1 ring-amber-100">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+          <p className="text-sm font-semibold text-stone-900">
+            {points.length
+              ? `${shortDate(points[0].date)} – ${shortDate(points[points.length - 1].date)}`
+              : "—"}
+          </p>
+          <p className="text-sm font-semibold text-stone-500">
+            {t("Average: {{value1}} kg", { value1: rangeAverage })}
           </p>
         </div>
         <div
           role="group"
           aria-label={t("Range")}
-          className="mt-4 flex flex-wrap gap-2"
+          className="mt-3 flex flex-wrap gap-1.5"
         >
           {RANGES.map((entry) => (
             <Chip
               key={entry.key}
               selected={range === entry.key}
               onClick={() => setRange(entry.key)}
-              className="text-sm"
+              className="!min-h-9 !px-3 text-sm"
             >
               {t(entry.key)}
             </Chip>
           ))}
         </div>
         <div
-          className="mt-4 h-56"
+          className="relative mt-3 h-56"
           aria-label={t("Weight trend chart")}
           role="img"
         >
           {!data ? (
             <p className="text-stone-600">{t("Loading…")}</p>
-          ) : sparse ? (
-            <div className="relative h-full">
-              <svg
-                viewBox="0 0 320 150"
-                className="h-full w-full"
-                aria-hidden="true"
-                preserveAspectRatio="none"
-              >
-                <defs>
-                  <linearGradient id="ghost-fill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#2F8F6F" stopOpacity="0.1" />
-                    <stop offset="100%" stopColor="#2F8F6F" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M12 108 C 70 100, 110 84, 160 76 S 268 56, 308 48 L 308 150 L 12 150 Z"
-                  fill="url(#ghost-fill)"
-                />
-                <path
-                  d="M12 108 C 70 100, 110 84, 160 76 S 268 56, 308 48"
-                  fill="none"
-                  stroke="#CDE5D9"
-                  strokeWidth="3"
-                  strokeDasharray="7 7"
-                  strokeLinecap="round"
-                />
-                {points.length > 0 && (
-                  <circle cx="160" cy="76" r="5" fill="#F6A93B" />
-                )}
-              </svg>
-              <p className="absolute inset-x-4 top-1 text-center text-sm font-semibold text-stone-600">
-                {points.length === 0
-                  ? t("Add your first weigh-in to see your trend.")
-                  : t("Your trend appears after a few weigh-ins.")}
-              </p>
-            </div>
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart
-                data={points}
-                margin={{ top: 8, right: 8, bottom: 0, left: -8 }}
-              >
-                <defs>
-                  <linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#2F8F6F" stopOpacity="0.16" />
-                    <stop offset="100%" stopColor="#2F8F6F" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="#f5f5f4" vertical={false} />
-                <XAxis
-                  dataKey="date"
-                  tickFormatter={shortDate}
-                  tick={{ fontSize: 12, fill: "#78716c" }}
-                  minTickGap={24}
-                />
-                <YAxis
-                  domain={axis!.domain}
-                  ticks={axis!.ticks}
-                  tick={{ fontSize: 12, fill: "#78716c" }}
-                  tickFormatter={(v: number) => v.toFixed(axis!.decimals)}
-                  width={44}
-                />
-                <Tooltip
-                  labelFormatter={(label) => shortDate(String(label))}
-                  formatter={(value, key) => [
-                    `${Number(value).toFixed(1)} kg`,
-                    key === "trendKg" ? t("Trend") : t("Weigh-in"),
-                  ]}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="trendKg"
-                  stroke="none"
-                  fill="url(#trend-fill)"
-                  isAnimationActive={false}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="trendKg"
-                  stroke="#059669"
-                  strokeWidth={3}
-                  dot={false}
-                  isAnimationActive={false}
-                />
-                <Scatter dataKey="weightKg" fill="#f59e0b" fillOpacity={0.5} />
-              </ComposedChart>
-            </ResponsiveContainer>
+            <>
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart
+                  data={points}
+                  margin={{ top: 8, right: 0, bottom: 0, left: 8 }}
+                >
+                  <CartesianGrid stroke="#f5f5f4" vertical={false} />
+                  <XAxis
+                    dataKey="date"
+                    tickFormatter={shortDate}
+                    tick={{ fontSize: 12, fill: "#78716c" }}
+                    minTickGap={24}
+                  />
+                  <YAxis
+                    orientation="right"
+                    domain={axis.domain}
+                    ticks={axis.ticks}
+                    tick={{ fontSize: 12, fill: "#78716c" }}
+                    tickFormatter={(v: number) => v.toFixed(axis.decimals)}
+                    width={44}
+                  />
+                  <Tooltip
+                    labelFormatter={(label) => shortDate(String(label))}
+                    formatter={(value, key) => [
+                      `${Number(value).toFixed(1)} kg`,
+                      key === "trendKg" ? t("Trend") : t("Weigh-in"),
+                    ]}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="weightKg"
+                    stroke="#C9BCA4"
+                    strokeWidth={1.5}
+                    connectNulls
+                    dot={{ r: 2.5, fill: "#A89C86", strokeWidth: 0 }}
+                    isAnimationActive={false}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="trendKg"
+                    stroke="#059669"
+                    strokeWidth={3}
+                    dot={false}
+                    isAnimationActive={false}
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+              {sparse && (
+                <p className="absolute inset-x-4 top-2 text-center text-sm font-semibold text-stone-600">
+                  {t("Your trend appears after a few weigh-ins.")}
+                </p>
+              )}
+            </>
           )}
+        </div>
+        <div className="mt-2 flex justify-center gap-5 text-xs font-semibold text-stone-500">
+          <span className="flex items-center gap-1.5">
+            <span
+              className="h-0.5 w-5 rounded-full bg-[#A89C86]"
+              aria-hidden="true"
+            />
+            {t("Scale weight")}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span
+              className="h-1 w-5 rounded-full bg-[#059669]"
+              aria-hidden="true"
+            />
+            {t("Trend weight")}
+          </span>
         </div>
       </section>
 
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-3xl bg-white/85 p-4 shadow-sm ring-1 ring-amber-100">
-          <p className="text-sm font-semibold text-stone-500">{t("Trend")}</p>
-          <p className="font-heading text-2xl font-extrabold text-stone-900">
+          <p className="text-sm font-semibold text-stone-500">
+            {t("Current trend")}
+          </p>
+          <p className="font-heading text-3xl font-extrabold text-stone-900">
             {data?.latestTrendKg ?? "—"}
             <span className="text-sm font-bold text-stone-500">
               {t(" kg")}
             </span>
           </p>
+          <p className="text-xs text-stone-500">{t("Trend weight estimate")}</p>
         </div>
         <div className="rounded-3xl bg-white/85 p-4 shadow-sm ring-1 ring-amber-100">
-          <p className="text-sm font-semibold text-stone-500">{t("Change")}</p>
-          <p className="font-heading text-2xl font-extrabold text-stone-900">
-            {changeText ?? "—"}
+          <p className="text-sm font-semibold text-stone-500">
+            {t("Change rate")}
+          </p>
+          <p className="font-heading text-3xl font-extrabold text-stone-900">
+            {changeRate === null ? "—" : signed(changeRate)}
             <span className="text-sm font-bold text-stone-500">
               {t(" kg")}
             </span>
           </p>
-        </div>
-        <div className="rounded-3xl bg-white/85 p-4 shadow-sm ring-1 ring-amber-100">
-          <p className="text-sm font-semibold text-stone-500">
-            {t("Average calories")}
-          </p>
-          <p className="font-heading text-2xl font-extrabold text-stone-900">
-            {dash?.weekly?.estimate.avgDailyIntakeKcal?.toLocaleString(
-              locale(),
-            ) ?? "—"}
-            <span className="text-sm font-bold text-stone-500">
-              {t(" kcal")}
-            </span>
-          </p>
-        </div>
-        <div className="rounded-3xl bg-white/85 p-4 shadow-sm ring-1 ring-amber-100">
-          <p className="text-sm font-semibold text-stone-500">
-            {t("Estimated burn")}
-          </p>
-          <p className="font-heading text-2xl font-extrabold text-stone-900">
-            {dash?.weekly?.estimate.blendedTdee.toLocaleString(locale()) ??
-              "—"}
-            <span className="text-sm font-bold text-stone-500">
-              {" "}
-              {t("kcal/day")}
-            </span>
-          </p>
+          <p className="text-xs text-stone-500">{t("Weekly change")}</p>
+          {changeRate !== null && (
+            <p className="text-xs text-stone-500">
+              {t("Change over {{value1}} days", { value1: rateDays })}
+            </p>
+          )}
         </div>
       </div>
 
@@ -423,6 +413,34 @@ export function ProgressPage() {
           </ul>
         </section>
       ) : null}
+
+      <section className="rounded-3xl bg-white/85 p-4 shadow-sm ring-1 ring-amber-100">
+        <h2 className="text-sm font-semibold text-stone-500">{t("Energy")}</h2>
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <div>
+            <p className="text-xs text-stone-500">{t("Average calories")}</p>
+            <p className="font-heading text-xl font-extrabold text-stone-900">
+              {dash?.weekly?.estimate.avgDailyIntakeKcal?.toLocaleString(
+                locale(),
+              ) ?? "—"}
+              <span className="text-xs font-bold text-stone-500">
+                {t(" kcal")}
+              </span>
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-stone-500">{t("Estimated burn")}</p>
+            <p className="font-heading text-xl font-extrabold text-stone-900">
+              {dash?.weekly?.estimate.blendedTdee.toLocaleString(locale()) ??
+                "—"}
+              <span className="text-xs font-bold text-stone-500">
+                {" "}
+                {t("kcal/day")}
+              </span>
+            </p>
+          </div>
+        </div>
+      </section>
 
       {sheetOpen && (
         <div
