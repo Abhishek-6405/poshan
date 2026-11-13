@@ -1530,5 +1530,9 @@
   "December": "December",
   "Week · {{value1}}": "Week · {{value1}}",
   "Month · {{value1}}": "Month · {{value1}}",
-  "+{{value1}} XP for {{value2}}.": "+{{value1}} XP for {{value2}}."
+  "+{{value1}} XP for {{value2}}.": "+{{value1}} XP for {{value2}}.",
+  "Theme": "Theme",
+  "Light": "Light",
+  "Dark": "Dark",
+  "System": "System"
 }

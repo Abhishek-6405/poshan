@@ -70,7 +70,7 @@ export function SignupPage() {
           required
           hint={t("At least 8 characters")}
         />
-        <label className="flex items-start gap-3 text-sm text-stone-700">
+        <label className="flex items-start gap-3 text-sm text-label-stone-700">
           <input
             className="mt-1 size-4 accent-amber-700"
             type="checkbox"
@@ -90,7 +90,7 @@ export function SignupPage() {
             .
           </span>
         </label>
-        <label className="flex items-start gap-3 text-sm text-stone-700">
+        <label className="flex items-start gap-3 text-sm text-label-stone-700">
           <input
             className="mt-1 size-4 accent-amber-700"
             type="checkbox"
@@ -105,19 +105,19 @@ export function SignupPage() {
           </span>
         </label>
         {error ? (
-          <p className="text-sm text-red-700">{errorMessage(error)}</p>
+          <p className="text-sm text-label-red-700">{errorMessage(error)}</p>
         ) : null}
         <button
           type="submit"
           disabled={loading}
-          className="mt-2 rounded-2xl bg-amber-600 px-4 py-3 text-base font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
+          className="mt-2 rounded-2xl bg-indicator-amber-600 px-4 py-3 text-base font-semibold text-primary-foreground transition hover:bg-indicator-amber-700 disabled:opacity-60"
         >
           {loading ? t("Creating…") : t("Sign up")}
         </button>
       </form>
-      <p className="mt-6 text-center text-sm text-stone-600">
+      <p className="mt-6 text-center text-sm text-label-stone-600">
         {t("Already have an account?")}{" "}
-        <Link className="font-medium text-amber-800 underline" to="/login">
+        <Link className="font-medium text-label-amber-800 underline" to="/login">
           {t("Log in")}
         </Link>
       </p>
@@ -173,19 +173,19 @@ export function LoginPage() {
           required
         />
         {error ? (
-          <p className="text-sm text-red-700">{errorMessage(error)}</p>
+          <p className="text-sm text-label-red-700">{errorMessage(error)}</p>
         ) : null}
         <button
           type="submit"
           disabled={loading}
-          className="mt-2 rounded-2xl bg-amber-600 px-4 py-3 text-base font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
+          className="mt-2 rounded-2xl bg-indicator-amber-600 px-4 py-3 text-base font-semibold text-primary-foreground transition hover:bg-indicator-amber-700 disabled:opacity-60"
         >
           {loading ? t("Logging in…") : t("Log in")}
         </button>
       </form>
-      <p className="mt-6 text-center text-sm text-stone-600">
+      <p className="mt-6 text-center text-sm text-label-stone-600">
         {t("New here?")}{" "}
-        <Link className="font-medium text-amber-800 underline" to="/signup">
+        <Link className="font-medium text-label-amber-800 underline" to="/signup">
           {t("Create an account")}
         </Link>
       </p>
@@ -197,7 +197,7 @@ export function LoginPage() {
 function LegalLinks() {
   useLocale();
   return (
-    <p className="mt-4 text-center text-xs text-stone-500">
+    <p className="mt-4 text-center text-xs text-label-stone-500">
       <Link className="underline" to="/privacy">
         {t("Privacy Policy")}
       </Link>
@@ -221,14 +221,14 @@ function AuthShell({
   useLocale();
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center px-4 py-10">
-      <div className="rounded-3xl bg-white/80 p-8 shadow-sm ring-1 ring-amber-100 backdrop-blur">
-        <p className="text-sm font-semibold tracking-wide text-amber-700 uppercase">
+      <div className="rounded-3xl bg-surface/80 p-8 shadow-sm ring-1 ring-line-amber-100 backdrop-blur">
+        <p className="text-sm font-semibold tracking-wide text-label-amber-700 uppercase">
           {t("Poshan")}
         </p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-900">
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-label-stone-900">
           {title}
         </h1>
-        <p className="mt-2 text-stone-600">{subtitle}</p>
+        <p className="mt-2 text-label-stone-600">{subtitle}</p>
         <div className="mt-8">{children}</div>
       </div>
     </main>
@@ -257,9 +257,9 @@ function Field({
   useLocale();
   return (
     <label className="flex flex-col gap-1.5 text-left">
-      <span className="text-sm font-medium text-stone-700">{label}</span>
+      <span className="text-sm font-medium text-label-stone-700">{label}</span>
       <input
-        className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+        className="rounded-2xl border border-control-border bg-control px-4 py-3 text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -267,7 +267,7 @@ function Field({
         required={required}
         placeholder={placeholder}
       />
-      {hint ? <span className="text-xs text-stone-500">{hint}</span> : null}
+      {hint ? <span className="text-xs text-label-stone-500">{hint}</span> : null}
     </label>
   );
 }

@@ -75,21 +75,21 @@ export function FoodStoryPage({ period }: { period: FoodStoryPeriod }) {
   }
 
   return (
-    <main className="relative min-h-svh overflow-hidden bg-[#B8480B] px-5 pb-8 pt-5 text-[#FFF7E8]">
+    <main className="food-story-page relative min-h-svh overflow-hidden bg-story-surface px-5 pb-8 pt-5 text-story-foreground">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-20 top-28 size-60 rounded-full bg-[#C95A1A]"
+        className="pointer-events-none absolute -right-20 top-28 size-60 rounded-full bg-story-decoration"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-20 -left-20 size-56 rounded-full bg-[#A33F09]"
+        className="pointer-events-none absolute -bottom-20 -left-20 size-56 rounded-full bg-story-control"
       />
       <div className="relative mx-auto flex min-h-[calc(100svh-52px)] max-w-lg flex-col gap-5">
         <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
           {[0, 1, 2, 3, 4].map((item) => (
             <span
               key={item}
-              className={`h-1 rounded-full ${item < 2 ? "bg-[#FFF7E8]" : "bg-[#E08A55]"}`}
+              className={`h-1 rounded-full ${item < 2 ? "bg-story-foreground" : "bg-story-progress"}`}
             />
           ))}
         </div>
@@ -98,7 +98,7 @@ export function FoodStoryPage({ period }: { period: FoodStoryPeriod }) {
           <Link
             to="/"
             aria-label={t("Close story")}
-            className="flex size-11 items-center justify-center rounded-full bg-[#A33F09] text-white"
+            className="flex size-11 items-center justify-center rounded-full bg-story-control text-story-control-foreground"
           >
             <ArrowLeft size={21} />
           </Link>
@@ -111,20 +111,20 @@ export function FoodStoryPage({ period }: { period: FoodStoryPeriod }) {
               <Link
                 to="/story/week"
                 aria-current={period === "week" ? "page" : undefined}
-                className={`rounded-full px-4 py-2 text-sm font-bold ${period === "week" ? "bg-white text-ink" : "bg-[#A33F09] text-white"}`}
+                className={`rounded-full px-4 py-2 text-sm font-bold ${period === "week" ? "bg-surface text-ink" : "bg-story-control text-story-control-foreground"}`}
               >
                 {t("Week")}
               </Link>
               <Link
                 to="/story/month"
                 aria-current={period === "month" ? "page" : undefined}
-                className={`rounded-full px-4 py-2 text-sm font-bold ${period === "month" ? "bg-white text-ink" : "bg-[#A33F09] text-white"}`}
+                className={`rounded-full px-4 py-2 text-sm font-bold ${period === "month" ? "bg-surface text-ink" : "bg-story-control text-story-control-foreground"}`}
               >
                 {t("Month")}
               </Link>
             </div>
             <section className="space-y-1">
-              <p className="text-sm font-bold uppercase text-[#FFE4BC]">
+              <p className="text-sm font-bold uppercase text-story-highlight">
                 {t("Your ")}
                 {t(period)} {t(" Food Story · ")}
                 {t(story.periodLabel)}
@@ -184,7 +184,7 @@ export function FoodStoryPage({ period }: { period: FoodStoryPeriod }) {
                 </p>
               </Card>
             </section>
-            <section className="mt-auto flex items-center gap-4 rounded-[22px] bg-ink p-4">
+            <section className="mt-auto flex items-center gap-4 rounded-[22px] bg-inverse p-4">
               <span
                 aria-hidden="true"
                 className="flex size-14 items-center justify-center rounded-full bg-mango text-ink"
@@ -197,7 +197,7 @@ export function FoodStoryPage({ period }: { period: FoodStoryPeriod }) {
               </p>
             </section>
             <Button
-              className="min-h-14 bg-[#FFF7E8]! text-ink!"
+              className="min-h-14 bg-story-share! text-ink!"
               disabled={sharing}
               onClick={() => void shareStory()}
             >

@@ -34,9 +34,11 @@ import {
   labelFor,
 } from "../../lib/labels.ts";
 import { TargetGrid } from "../onboarding/OnboardingPage.tsx";
+import { setThemePreference, useThemePreference } from "../../lib/theme.ts";
 
 export function ProfilePage() {
   useLocale();
+  const theme = useThemePreference();
   const me = useAuthStore((s) => s.me);
   const navigate = useNavigate();
   const [dash, setDash] = useState<DashboardToday | null>(null);
@@ -148,14 +150,14 @@ export function ProfilePage() {
           title={t("Visit {{value1}}'s home", {
             value1: companion?.buddyName ?? "your buddy",
           })}
-          className="relative mx-auto flex size-28 cursor-pointer items-center justify-center rounded-full bg-white"
+          className="relative mx-auto flex size-28 cursor-pointer items-center justify-center rounded-full bg-surface"
         >
           <BuddyAvatar
             type={companion?.buddyType}
             name={companion?.buddyName}
             size={84}
           />
-          <span className="absolute -right-1 bottom-1 rounded-full bg-ink px-2 text-sm font-bold text-mango-wash">
+          <span className="absolute -right-1 bottom-1 rounded-full bg-inverse px-2 text-sm font-bold text-inverse-accent">
             {t("Lv ")}
             {companion?.stage ?? 1}
           </span>
@@ -174,7 +176,7 @@ export function ProfilePage() {
             { label: t("day streak"), value: dash?.streak.current ?? 0 },
             { label: "badges", value: stats.badges },
           ].map((stat) => (
-            <div key={t(stat.label)} className="rounded-2xl bg-white p-2">
+            <div key={t(stat.label)} className="rounded-2xl bg-surface p-2">
               <strong className="block font-heading text-xl">
                 {stat.value}
               </strong>
@@ -235,7 +237,7 @@ export function ProfilePage() {
           <Download size={18} />
         </button>
         <button
-          className="settings-row text-red-800"
+          className="settings-row text-label-red-800"
           onClick={() => void deleteAccount()}
         >
           <span>{t("Delete account")}</span>
@@ -243,6 +245,30 @@ export function ProfilePage() {
         </button>
       </Card>
       <Card title={t("Settings")}>
+        <div className="settings-row flex-wrap py-2">
+          <span id="theme-label">{t("Theme")}</span>
+          <div role="radiogroup" aria-labelledby="theme-label" className="theme-options flex gap-1 rounded-full border border-control-border p-1">
+            {([
+              { value: "light", label: t("Light") },
+              { value: "dark", label: t("Dark") },
+              { value: "system", label: t("System") },
+            ] as const).map((option) => (
+              <label key={option.value} className="relative cursor-pointer">
+                <input
+                  className="peer sr-only outline-none"
+                  type="radio"
+                  name="theme"
+                  value={option.value}
+                  checked={theme === option.value}
+                  onChange={() => setThemePreference(option.value)}
+                />
+                <span className="flex min-h-11 items-center rounded-full px-3 text-sm text-ink peer-checked:bg-inverse peer-checked:text-cream peer-focus-visible:outline-3 peer-focus-visible:outline-focus peer-focus-visible:outline-offset-2">
+                  {option.label}
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
         <button
           className="settings-row"
           onClick={() => {
@@ -288,17 +314,17 @@ export function ProfilePage() {
         {["Reminders", "Parivaar and privacy"].map((label) => (
           <div className="settings-row" key={label}>
             <span>{label}</span>
-            <span className="rounded-full bg-stone-100 px-2 text-sm text-muted">
+            <span className="rounded-full bg-tint-stone-100 px-2 text-sm text-muted">
               {t("Soon")}
             </span>
           </div>
         ))}
       </Card>
-      <p className="rounded-[20px] bg-stone-100 p-4 text-sm text-muted">
+      <p className="rounded-[20px] bg-tint-stone-100 p-4 text-sm text-muted">
         {t(MEDICAL_DISCLAIMER)}
       </p>
       {error && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="text-label-red-700">
           {errorMessage(error)}
         </p>
       )}
@@ -392,7 +418,7 @@ function GoalCard({ me }: { me: MeResponse }) {
   const target = me.currentTarget;
   return (
     <Card title={t("My goal")}>
-      <p className="text-stone-700">
+      <p className="text-label-stone-700">
         {t("Current goal:")}{" "}
         <strong>
           {me.activeGoal
@@ -423,7 +449,7 @@ function GoalCard({ me }: { me: MeResponse }) {
           onChange={setGoalType}
         />
         {age !== null && age < 18 ? (
-          <p className="text-sm text-stone-500">
+          <p className="text-sm text-label-stone-500">
             {t("Fat loss goals are available from age 18.")}
           </p>
         ) : null}
@@ -431,12 +457,12 @@ function GoalCard({ me }: { me: MeResponse }) {
           type="button"
           onClick={() => void onSave()}
           disabled={saving || goalType === me.activeGoal?.type}
-          className="min-h-12 rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
+          className="min-h-12 rounded-2xl bg-indicator-amber-600 px-4 py-3 font-semibold text-primary-foreground transition hover:bg-indicator-amber-700 disabled:opacity-50"
         >
           {saving ? t("Updating…") : t("Update goal")}
         </button>
         {message ? (
-          <p className="text-sm text-emerald-800">{t(message)}</p>
+          <p className="text-sm text-label-emerald-800">{t(message)}</p>
         ) : null}
         {error ? <ErrorText>{errorMessage(error)}</ErrorText> : null}
       </details>
@@ -545,7 +571,7 @@ function ProfileForm({ me }: { me: MeResponse }) {
           }))}
           onChange={setKatoriSize}
         />
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-label-stone-500">
           {t(
             "Changing these does not change this week&apos;s targets. Update your goal to recalculate.",
           )}
@@ -553,12 +579,12 @@ function ProfileForm({ me }: { me: MeResponse }) {
         <button
           type="submit"
           disabled={saving}
-          className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800 transition hover:bg-stone-50 disabled:opacity-50"
+          className="min-h-12 rounded-2xl border border-control-border bg-control px-4 py-3 font-semibold text-label-stone-800 transition hover:bg-tint-stone-50 disabled:opacity-50"
         >
           {saving ? t("Saving…") : t("Save details")}
         </button>
         {status ? (
-          <p className="text-sm text-emerald-800">{t(status)}</p>
+          <p className="text-sm text-label-emerald-800">{t(status)}</p>
         ) : null}
         {error ? <ErrorText>{errorMessage(error)}</ErrorText> : null}
       </form>
@@ -570,7 +596,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   useLocale();
   return (
     <Panel className="flex flex-col gap-3">
-      <h2 className="text-lg font-semibold text-stone-900">{title}</h2>
+      <h2 className="text-lg font-semibold text-label-stone-900">{title}</h2>
       {children}
     </Panel>
   );
@@ -579,7 +605,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 function ErrorText({ children }: { children: ReactNode }) {
   useLocale();
   return (
-    <p className="text-sm text-red-700" role="alert">
+    <p className="text-sm text-label-red-700" role="alert">
       {children}
     </p>
   );
@@ -599,10 +625,10 @@ function InputField({
   useLocale();
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-stone-700">{label}</span>
+      <span className="text-sm font-medium text-label-stone-700">{label}</span>
       <input
         aria-label={label}
-        className="min-h-11 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+        className="min-h-11 rounded-2xl border border-control-border bg-control px-4 py-2.5 text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -629,10 +655,10 @@ function SelectField<T extends string>({
   useLocale();
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-stone-700">{label}</span>
+      <span className="text-sm font-medium text-label-stone-700">{label}</span>
       <select
         aria-label={label}
-        className="min-h-11 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+        className="min-h-11 rounded-2xl border border-control-border bg-control px-4 py-2.5 text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value as T)}

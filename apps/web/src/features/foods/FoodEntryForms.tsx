@@ -23,7 +23,7 @@ const fields = [
   ["fiberG", "Fibre (g)"],
 ] as const;
 const inputClass =
-  "min-h-11 w-full rounded-lg border border-border bg-white px-3";
+  "min-h-11 w-full rounded-lg border border-border bg-surface px-3";
 const emptyFood: MyFoodInput = {
   name: "",
   iconId: "plate",
@@ -211,7 +211,7 @@ export function MyFoodsPage() {
         </Button>
       )}
       {error && (
-        <p role="alert" className="text-red-800">
+        <p role="alert" className="text-label-red-800">
           {errorMessage(error)}
         </p>
       )}
@@ -313,7 +313,7 @@ export function MyFoodsPage() {
             </div>
           </fieldset>
           {hasEnergyMismatch(draft) && (
-            <p role="status" className="text-sm text-amber-800">
+            <p role="status" className="text-sm text-label-amber-800">
               {t(
                 "Calories differ from the macros by over 15%. Check the values; you can still save.",
               )}

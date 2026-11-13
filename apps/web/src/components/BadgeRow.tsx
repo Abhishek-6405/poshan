@@ -25,9 +25,9 @@ export function BadgeRow({
           soon: false,
         },
       ].map(({ label, Icon, earned, soon }) => (
-        <div key={label} className="rounded-[20px] bg-white p-3 text-center">
+        <div key={label} className="rounded-[20px] bg-surface p-3 text-center">
           <span
-            className={`mx-auto flex size-11 items-center justify-center rounded-full ${earned ? "bg-mint-wash text-protein" : "bg-stone-100 text-muted"}`}
+            className={`mx-auto flex size-11 items-center justify-center rounded-full ${earned ? "bg-mint-wash text-protein" : "bg-tint-stone-100 text-muted"}`}
           >
             <Icon size={24} />
           </span>

@@ -206,7 +206,7 @@ export function ParivaarPage() {
         <label className="flex flex-col gap-1 text-sm font-semibold">
           {t("Choose a Parivaar")}
           <select
-            className="min-h-11 rounded-xl border border-border bg-white px-3"
+            className="min-h-11 rounded-xl border border-control-border bg-control px-3"
             value={selectedId}
             onChange={(event) => setSelectedId(event.target.value)}
           >
@@ -248,7 +248,7 @@ export function ParivaarPage() {
               </label>
               <input
                 id="parivaar-name"
-                className="min-h-11 rounded-xl border border-border bg-white px-3"
+                className="min-h-11 rounded-xl border border-control-border bg-control px-3"
                 maxLength={40}
                 value={createName}
                 onChange={(event) => setCreateName(event.target.value)}
@@ -272,7 +272,7 @@ export function ParivaarPage() {
               </label>
               <input
                 id="invite-code"
-                className="min-h-11 rounded-xl border border-border bg-white px-3 uppercase"
+                className="min-h-11 rounded-xl border border-control-border bg-control px-3 uppercase"
                 value={joinCode}
                 onChange={(event) =>
                   setJoinCode(event.target.value.toUpperCase())
@@ -286,12 +286,12 @@ export function ParivaarPage() {
         </>
       ) : (
         <>
-          <section className="rounded-[26px] bg-protein p-5 text-white">
+          <section className="rounded-[26px] bg-community-surface p-5 text-community-foreground">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-extrabold tracking-wide">
                 {t("TEAM QUEST · THIS WEEK")}
               </p>
-              <span className="rounded-full bg-white px-3 py-1 text-sm font-bold text-protein">
+              <span className="rounded-full bg-surface px-3 py-1 text-sm font-bold text-protein">
                 +{group.quest.rewardCoins} {t(" coins each")}
               </span>
             </div>
@@ -302,12 +302,12 @@ export function ParivaarPage() {
               {group.members.map((member) => (
                 <div
                   key={member.userId}
-                  className="rounded-2xl bg-white/10 p-3"
+                  className="rounded-2xl bg-community-overlay/10 p-3"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate font-bold">{member.displayName}</p>
-                      <p className="text-sm text-white/80">
+                      <p className="text-sm text-community-foreground/80">
                         {member.buddyName} · {member.currentStreak}
                         {t("-day streak · ")}
                         {member.checkInDays}
@@ -328,19 +328,19 @@ export function ParivaarPage() {
                       <span
                         key={index}
                         aria-label={`${WEEKDAYS[index]} ${done ? "done" : t("not done")}`}
-                        className={`flex aspect-square items-center justify-center rounded-lg ${done ? "bg-white text-protein" : "border border-dashed border-white/60"}`}
+                        className={`flex aspect-square items-center justify-center rounded-lg ${done ? "bg-community-tick text-community-tick-foreground" : "border border-dashed border-community-tick-edge"}`}
                       >
                         {done && <Check size={16} />}
                       </span>
                     ))}
                   </div>
-                  <div className="mt-1 grid grid-cols-7 text-center text-[11px] text-white/75">
+                  <div className="mt-1 grid grid-cols-7 text-center text-[11px] text-community-foreground/75">
                     {WEEKDAYS.map((day) => (
                       <span key={t(day)}>{t(day)}</span>
                     ))}
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-white/80">
+                    <span className="text-xs font-semibold text-community-foreground/80">
                       {t("Check-ins")}
                     </span>
                     {member.checkInTicks.map((done, index) => (
@@ -350,12 +350,12 @@ export function ParivaarPage() {
                           value1: WEEKDAYS[index],
                           value2: done ? "yes" : "no",
                         })}
-                        className={`size-3 rounded-full ${done ? "bg-white" : "bg-white/25"}`}
+                        className={`size-3 rounded-full ${done ? "bg-community-tick" : "bg-community-overlay/25"}`}
                       />
                     ))}
                     {member.userId !== group.ownerId && group.isOwner && (
                       <button
-                        className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-full bg-white/15 px-3 text-xs font-bold"
+                        className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-full bg-community-overlay/15 px-3 text-xs font-bold"
                         onClick={() => void removeMember(member.userId)}
                       >
                         <UserMinus size={14} /> {t(" Remove")}
@@ -365,7 +365,7 @@ export function ParivaarPage() {
                   {member.userId !== currentUserId && (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <button
-                        className="inline-flex min-h-9 items-center gap-1 rounded-full bg-white px-3 text-sm font-bold text-ink"
+                        className="inline-flex min-h-9 items-center gap-1 rounded-full bg-control px-3 text-sm font-bold text-ink"
                         onClick={() =>
                           setCheerTarget(
                             cheerTarget === member.userId ? "" : member.userId,
@@ -380,7 +380,7 @@ export function ParivaarPage() {
                             aria-label={t("Cheer for {{value1}}", {
                               value1: member.displayName,
                             })}
-                            className="min-h-9 rounded-lg border border-white/40 bg-white px-2 text-sm text-ink"
+                            className="min-h-9 rounded-lg border border-community-line/40 bg-control px-2 text-sm text-ink"
                             value={cheerKind}
                             onChange={(event) =>
                               setCheerKind(
@@ -395,7 +395,7 @@ export function ParivaarPage() {
                             ))}
                           </select>
                           <button
-                            className="min-h-9 rounded-full bg-ink px-3 text-sm font-bold"
+                            className="min-h-9 rounded-full bg-inverse px-3 text-sm font-bold text-inverse-foreground"
                             disabled={busy}
                             onClick={() => void sendCheer(member.userId)}
                           >
@@ -415,8 +415,8 @@ export function ParivaarPage() {
             )}
           </section>
 
-          <Card className="bg-sky-50!">
-            <p className="font-semibold text-sky-900">
+          <Card className="bg-tint-sky-50!">
+            <p className="font-semibold text-label-sky-900">
               {t(
                 "Weight, body measurements, calories, macros, goals and foods eaten are never shared with your Parivaar.",
               )}
@@ -434,7 +434,7 @@ export function ParivaarPage() {
               {group.nextQuests.map((quest) => (
                 <button
                   key={quest.code}
-                  className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-3 text-left ${group.myNextQuestVote === quest.code ? "border-protein bg-mint-wash" : "border-border bg-white"}`}
+                  className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-3 text-left ${group.myNextQuestVote === quest.code ? "border-protein bg-mint-wash" : "border-control-border bg-control"}`}
                   aria-pressed={group.myNextQuestVote === quest.code}
                   disabled={busy}
                   onClick={() => void vote(quest.code)}
@@ -481,7 +481,7 @@ export function ParivaarPage() {
         </p>
       )}
       {error && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-label-red-700">
           {errorMessage(error)}
         </p>
       )}

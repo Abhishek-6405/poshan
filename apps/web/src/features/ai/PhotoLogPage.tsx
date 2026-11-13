@@ -691,7 +691,7 @@ export function PhotoLogPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="photo-privacy-title"
-          className="snaplog-content rounded-2xl bg-white p-5 shadow-ledge"
+          className="snaplog-content rounded-2xl bg-surface p-5 shadow-ledge"
         >
           <h2 id="photo-privacy-title" className="text-xl font-bold">
             {t("Before your first scan")}
@@ -705,7 +705,7 @@ export function PhotoLogPage() {
             {t("OK")}
           </Button>
           {error && (
-            <p role="alert" className="mt-2 text-red-700">
+            <p role="alert" className="mt-2 text-label-red-700">
               {errorMessage(error)}
             </p>
           )}
@@ -751,7 +751,7 @@ export function PhotoLogPage() {
             />
           )}
           {error && scanJob?.status !== "failed" && (
-            <p role="alert" className="text-red-700">
+            <p role="alert" className="text-label-red-700">
               {errorMessage(error)}
             </p>
           )}
@@ -801,9 +801,9 @@ export function PhotoLogPage() {
                 </p>
                 <div className="snaplog-macro-bar" aria-hidden="true">
                   {[
-                    [totals.proteinG, 4, "#1f7a6b"],
-                    [totals.carbsG, 4, "#e3b230"],
-                    [totals.fatG, 9, "#8c4a6e"],
+                    [totals.proteinG, 4, "var(--color-protein)"],
+                    [totals.carbsG, 4, "var(--color-carbs)"],
+                    [totals.fatG, 9, "var(--color-fat)"],
                   ].map(([amount, factor, color], index) => (
                     <span
                       key={index}
@@ -837,7 +837,7 @@ export function PhotoLogPage() {
                   <div className="flex gap-2">
                     <input
                       aria-label={t("Search foods to add")}
-                      className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-white px-3"
+                      className="min-h-11 min-w-0 flex-1 rounded-xl border border-control-border bg-control px-3"
                       value={addFoodQuery}
                       onChange={(event) => setAddFoodQuery(event.target.value)}
                       onKeyDown={(event) => {
@@ -860,7 +860,7 @@ export function PhotoLogPage() {
                     <button
                       type="button"
                       key={food.id}
-                      className="flex min-h-11 w-full items-center justify-between border-b border-border py-2 text-left"
+                      className="flex min-h-11 w-full items-center justify-between border-b border-control-border py-2 text-left"
                       onClick={() => void addFood(food)}
                     >
                       <span>{foodName(food)}</span>
@@ -923,7 +923,7 @@ export function PhotoLogPage() {
                         onChange={(event) =>
                           update(row.id, { include: event.target.checked })
                         }
-                        className="mt-1 size-5 accent-amber-700"
+                        className="mt-1 size-5 accent-label-amber-700"
                       />
                       <button
                         type="button"
@@ -1068,7 +1068,7 @@ export function PhotoLogPage() {
                                       quantity <=
                                       (row.unitName === "piece" ? 1 : 0.25)
                                     }
-                                    className="inline-flex size-11 items-center justify-center rounded-full border border-border bg-white disabled:opacity-50"
+                                    className="inline-flex size-11 items-center justify-center rounded-full border border-control-border bg-control disabled:opacity-50"
                                     onClick={() =>
                                       update(row.id, {
                                         quantityText: String(
@@ -1102,7 +1102,7 @@ export function PhotoLogPage() {
                                         ? 10000
                                         : 20)
                                     }
-                                    className="inline-flex size-11 items-center justify-center rounded-full border border-border bg-white disabled:opacity-50"
+                                    className="inline-flex size-11 items-center justify-center rounded-full border border-control-border bg-control disabled:opacity-50"
                                     onClick={() =>
                                       update(row.id, {
                                         quantityText: String(
@@ -1128,7 +1128,7 @@ export function PhotoLogPage() {
                                 aria-label={t("Portion of {{value1}}", {
                                   value1: foodName(row.food),
                                 })}
-                                className="min-h-11 w-24 rounded-xl border border-border bg-white px-3 text-center"
+                                className="min-h-11 w-24 rounded-xl border border-control-border bg-control px-3 text-center"
                                 type="number"
                                 min="0.25"
                                 max={
@@ -1152,7 +1152,7 @@ export function PhotoLogPage() {
                                 aria-label={t("Unit for {{value1}}", {
                                   value1: foodName(row.food),
                                 })}
-                                className="min-h-11 w-fit min-w-36 shrink-0 rounded-xl border border-border bg-white px-2"
+                                className="min-h-11 w-fit min-w-36 shrink-0 rounded-xl border border-control-border bg-control px-2"
                                 value={row.unitName}
                                 onChange={(event) =>
                                   update(row.id, {
@@ -1168,7 +1168,7 @@ export function PhotoLogPage() {
                               </select>
                             </div>
                             {!row.unitMatched && (
-                              <p className="mt-1 text-sm text-amber-800">
+                              <p className="mt-1 text-sm text-label-amber-800">
                                 {t("Check the portion unit.")}
                               </p>
                             )}
@@ -1210,7 +1210,7 @@ export function PhotoLogPage() {
                                 aria-label={t("Search for {{value1}}", {
                                   value1: row.query,
                                 })}
-                                className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-white px-3"
+                                className="min-h-11 min-w-0 flex-1 rounded-xl border border-control-border bg-control px-3"
                                 value={row.searchText}
                                 onChange={(event) =>
                                   update(row.id, {
@@ -1241,7 +1241,7 @@ export function PhotoLogPage() {
                                   <button
                                     type="button"
                                     key={food.id}
-                                    className="flex min-h-11 w-full items-center justify-between border-b border-border py-2 text-left"
+                                    className="flex min-h-11 w-full items-center justify-between border-b border-control-border py-2 text-left"
                                     onClick={() =>
                                       void selectFood(row.id, food)
                                     }
@@ -1260,7 +1260,7 @@ export function PhotoLogPage() {
                               <button
                                 type="button"
                                 key={food.id}
-                                className="mt-2 flex min-h-11 w-full items-center justify-between border-b border-border py-2 text-left"
+                                className="mt-2 flex min-h-11 w-full items-center justify-between border-b border-control-border py-2 text-left"
                                 onClick={() => void selectFood(row.id, food)}
                               >
                                 <span>{foodName(food)}</span>
@@ -1344,7 +1344,7 @@ export function PhotoLogPage() {
                         type="button"
                         aria-pressed={oilGrams === option.grams}
                         onClick={() => setOilGrams(option.grams)}
-                        className={`min-h-12 rounded-xl border-2 px-1 text-sm font-bold ${oilGrams === option.grams ? "border-ink bg-ink text-cream" : "border-border bg-white"}`}
+                        className={`min-h-12 rounded-xl border-2 px-1 text-sm font-bold ${oilGrams === option.grams ? "border-inverse bg-inverse text-cream" : "border-control-border bg-control"}`}
                       >
                         {t(option.label)}
                         <span className="block text-xs font-normal">
@@ -1355,12 +1355,12 @@ export function PhotoLogPage() {
                   </div>
                 </section>
               )}
-              <section className="rounded-[26px] bg-ink p-4 text-cream">
+              <section className="rounded-[26px] bg-inverse p-4 text-cream">
                 <div className="flex items-baseline justify-between gap-2">
                   <h2 className="font-heading text-xl font-bold">
                     {t("This meal gives you")}
                   </h2>
-                  <span className="text-sm text-mango-wash">
+                  <span className="text-sm text-inverse-accent">
                     {hasCookedItems
                       ? t("incl. {{value1}} g oil", { value1: oilGrams })
                       : t("database nutrition")}
@@ -1371,7 +1371,7 @@ export function PhotoLogPage() {
                   className="my-2 font-heading text-4xl font-extrabold"
                 >
                   {Math.round(totals.energyKcal)}{" "}
-                  <span className="text-base font-semibold text-mango-wash">
+                  <span className="text-base font-semibold text-inverse-accent">
                     {t("kcal ·")}{" "}
                     {percentOfTarget(
                       totals.energyKcal,
@@ -1388,12 +1388,12 @@ export function PhotoLogPage() {
                       ["Fat", totals.fatG, scanMeta?.targets?.fatG],
                     ] as const
                   ).map(([label, value, target]) => (
-                    <div key={label} className="rounded-2xl bg-white/10 p-3">
-                      <p className="text-xs text-mango-wash">{t(label)}</p>
+                    <div key={label} className="rounded-2xl bg-surface/10 p-3">
+                      <p className="text-xs text-inverse-accent">{t(label)}</p>
                       <p className="font-heading text-xl font-bold">
                         {Math.round(value * 10) / 10} {t(" g")}
                       </p>
-                      <p className="text-xs text-mango-wash">
+                      <p className="text-xs text-inverse-accent">
                         {percentOfTarget(value, target) ?? "—"}
                         {t("% of today")}
                       </p>
@@ -1401,7 +1401,7 @@ export function PhotoLogPage() {
                   ))}
                 </div>
                 {totals.fiberG !== null && (
-                  <p className="mt-3 text-sm text-mango-wash">
+                  <p className="mt-3 text-sm text-inverse-accent">
                     {t("Fibre ")}
                     {Math.round(totals.fiberG * 10) / 10} {t(" g")}
                   </p>
@@ -1437,7 +1437,7 @@ export function PhotoLogPage() {
                 </Button>
               </div>
               {error && (
-                <p role="alert" className="text-red-700">
+                <p role="alert" className="text-label-red-700">
                   {errorMessage(error)}
                 </p>
               )}

@@ -41,18 +41,18 @@ export function TodayPage() {
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
+        <h1 className="text-3xl font-semibold tracking-tight text-label-stone-900">
           {t("Food log")}
         </h1>
         <Link
           to="/"
-          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
         >
           {t("← Home")}
         </Link>
       </div>
       <div
-        className="grid grid-cols-2 gap-1 rounded-2xl bg-white/70 p-1 ring-1 ring-amber-100"
+        className="grid grid-cols-2 gap-1 rounded-2xl bg-surface/70 p-1 ring-1 ring-line-amber-100"
         role="tablist"
       >
         {(
@@ -69,8 +69,8 @@ export function TodayPage() {
             onClick={() => setTab(id)}
             className={`min-h-11 rounded-xl text-sm font-semibold transition ${
               tab === id
-                ? "bg-amber-500 text-white"
-                : "text-stone-700 hover:bg-amber-50"
+                ? "bg-indicator-amber-500 text-primary-foreground"
+                : "text-label-stone-700 hover:bg-tint-amber-50"
             }`}
           >
             {t(label)}
@@ -188,16 +188,16 @@ function DayView({
 
   return (
     <>
-      <div className="flex items-center justify-between rounded-2xl bg-white/70 p-1 ring-1 ring-amber-100">
+      <div className="flex items-center justify-between rounded-2xl bg-surface/70 p-1 ring-1 ring-line-amber-100">
         <button
           type="button"
           onClick={() => setDate(addDays(date, -1))}
           aria-label={t("Previous day")}
-          className="size-11 rounded-xl text-lg text-stone-700 hover:bg-amber-50"
+          className="size-11 rounded-xl text-lg text-label-stone-700 hover:bg-tint-amber-50"
         >
           ‹
         </button>
-        <span className="font-semibold text-stone-900">
+        <span className="font-semibold text-label-stone-900">
           {formatDayLabel(date, today)}
         </span>
         <button
@@ -205,21 +205,21 @@ function DayView({
           onClick={() => setDate(addDays(date, 1))}
           disabled={date >= today}
           aria-label={t("Next day")}
-          className="size-11 rounded-xl text-lg text-stone-700 hover:bg-amber-50 disabled:opacity-30"
+          className="size-11 rounded-xl text-lg text-label-stone-700 hover:bg-tint-amber-50 disabled:opacity-30"
         >
           ›
         </button>
       </div>
 
       {error ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-label-red-700" role="alert">
           {errorMessage(error)}
         </p>
       ) : null}
 
-      <section className="rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
+      <section className="rounded-3xl bg-surface/85 p-5 shadow-sm ring-1 ring-line-amber-100">
         {!day ? (
-          <p className="text-stone-600">{t("Loading…")}</p>
+          <p className="text-label-stone-600">{t("Loading…")}</p>
         ) : (
           <DayProgress
             totals={day.totals}
@@ -228,7 +228,7 @@ function DayView({
           />
         )}
         {day && day.meals.length > 0 ? (
-          <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl bg-stone-50 px-3 py-2 text-sm text-stone-700 ring-1 ring-stone-200">
+          <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl bg-tint-stone-50 px-3 py-2 text-sm text-label-stone-700 ring-1 ring-line-stone-200">
             <input
               type="checkbox"
               className="size-5 accent-amber-600"
@@ -237,7 +237,7 @@ function DayView({
             />
             <span>
               {t("I forgot to log something this day")}
-              <span className="block text-xs text-stone-500">
+              <span className="block text-xs text-label-stone-500">
                 {t("We'll leave this day out when learning your energy needs.")}
               </span>
             </span>
@@ -262,20 +262,20 @@ function DayView({
             return (
               <section
                 key={type}
-                className="rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100"
+                className="rounded-3xl bg-surface/85 p-5 shadow-sm ring-1 ring-line-amber-100"
               >
                 <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-semibold text-stone-900">
+                  <h2 className="text-lg font-semibold text-label-stone-900">
                     {t(MEAL_TYPE_LABELS[type])}
                   </h2>
                   {rows.length > 0 ? (
-                    <span className="text-sm font-medium text-stone-600">
+                    <span className="text-sm font-medium text-label-stone-600">
                       {kcal} {t(" kcal")}
                     </span>
                   ) : null}
                 </div>
                 {rows.length === 0 ? (
-                  <p className="mt-2 text-sm text-stone-500">
+                  <p className="mt-2 text-sm text-label-stone-500">
                     {t("Nothing yet.")}
                   </p>
                 ) : (
@@ -297,13 +297,13 @@ function DayView({
 
       <Link
         to="/foods"
-        className="flex min-h-12 items-center justify-center rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700"
+        className="flex min-h-12 items-center justify-center rounded-2xl bg-indicator-amber-600 px-4 py-3 font-semibold text-primary-foreground transition hover:bg-indicator-amber-700"
       >
         {t("+ Add food")}
       </Link>
       <Link
         to="/recipes"
-        className="flex min-h-12 items-center justify-center rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800"
+        className="flex min-h-12 items-center justify-center rounded-2xl border border-control-border bg-surface px-4 py-3 font-semibold text-label-stone-800"
       >
         {t("My recipes")}
       </Link>
@@ -335,7 +335,7 @@ function ItemRow({
   }
 
   return (
-    <li className="rounded-2xl bg-stone-50 px-3 py-2 ring-1 ring-stone-200">
+    <li className="rounded-2xl bg-tint-stone-50 px-3 py-2 ring-1 ring-line-stone-200">
       <div className="flex items-center justify-between gap-2">
         {item.isQuickAdd ? (
           <Zap
@@ -347,13 +347,13 @@ function ItemRow({
           <FoodIcon food={item} size={32} />
         )}
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium text-stone-900">
+          <p className="truncate font-medium text-label-stone-900">
             {item.isQuickAdd ? t("Quick add") : foodName(item)}
           </p>
           {item.isQuickAdd && item.name !== "Quick add" && (
             <p className="text-sm text-muted">{item.name}</p>
           )}
-          <p className="text-sm text-stone-500">
+          <p className="text-sm text-label-stone-500">
             {item.quantity} {unitLabel(item.unitName)}
             {t(" · {{value1}} kcal · P {{value2}} g", {
               value1: item.nutrition.energyKcal,
@@ -368,7 +368,7 @@ function ItemRow({
               setText(String(item.quantity));
               setEditing((v) => !v);
             }}
-            className="min-h-10 rounded-xl px-3 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+            className="min-h-10 rounded-xl px-3 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
           >
             {t("Edit")}
           </button>
@@ -376,7 +376,7 @@ function ItemRow({
             type="button"
             onClick={onRemove}
             aria-label={t("Remove {{value1}}", { value1: foodName(item) })}
-            className="min-h-10 rounded-xl px-3 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+            className="min-h-10 rounded-xl px-3 text-sm font-semibold text-label-rose-700 hover:bg-tint-rose-50"
           >
             {t("Remove")}
           </button>
@@ -388,7 +388,7 @@ function ItemRow({
             aria-label={t("New quantity of {{value1}}", {
               value1: foodName(item),
             })}
-            className="min-h-10 w-24 rounded-xl border border-stone-200 bg-white px-3 text-center"
+            className="min-h-10 w-24 rounded-xl border border-control-border bg-control px-3 text-center"
             type="number"
             inputMode="decimal"
             min="0"
@@ -396,14 +396,14 @@ function ItemRow({
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-          <span className="self-center text-sm text-stone-600">
+          <span className="self-center text-sm text-label-stone-600">
             {unitLabel(item.unitName)}
           </span>
           <button
             type="button"
             onClick={() => void save()}
             disabled={saving || !(value > 0)}
-            className="ml-auto min-h-10 rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white disabled:opacity-50"
+            className="ml-auto min-h-10 rounded-xl bg-indicator-amber-600 px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
           >
             {saving ? t("Saving…") : t("Save")}
           </button>
@@ -453,15 +453,15 @@ function RecentView({ today }: { today: string }) {
 
   if (error) {
     return (
-      <p className="text-sm text-red-700" role="alert">
+      <p className="text-sm text-label-red-700" role="alert">
         {errorMessage(error)}
       </p>
     );
   }
-  if (!meals) return <p className="text-stone-600">{t("Loading…")}</p>;
+  if (!meals) return <p className="text-label-stone-600">{t("Loading…")}</p>;
   if (meals.length === 0) {
     return (
-      <p className="rounded-3xl bg-white/80 p-6 text-stone-600 ring-1 ring-amber-100">
+      <p className="rounded-3xl bg-surface/80 p-6 text-label-stone-600 ring-1 ring-line-amber-100">
         {t(
           "Meals you log will show here so you can log them again in one tap.",
         )}
@@ -473,22 +473,22 @@ function RecentView({ today }: { today: string }) {
       {meals.map((meal) => (
         <li
           key={meal.id}
-          className="rounded-2xl bg-white px-4 py-3 ring-1 ring-stone-200"
+          className="rounded-2xl bg-surface px-4 py-3 ring-1 ring-line-stone-200"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-semibold tracking-wide text-amber-700 uppercase">
+              <p className="text-xs font-semibold tracking-wide text-label-amber-700 uppercase">
                 {formatDayLabel(meal.localDate, today)} ·{" "}
                 {t(MEAL_TYPE_LABELS[meal.mealType])}
               </p>
-              <p className="truncate font-medium text-stone-900">
+              <p className="truncate font-medium text-label-stone-900">
                 {meal.items
                   .map(
                     (i) => `${i.quantity} ${unitLabel(i.unitName)} ${i.name}`,
                   )
                   .join(", ")}
               </p>
-              <p className="text-sm text-stone-500">
+              <p className="text-sm text-label-stone-500">
                 {meal.totals.energyKcal} {t(" kcal")}
               </p>
             </div>
@@ -496,7 +496,7 @@ function RecentView({ today }: { today: string }) {
               type="button"
               onClick={() => void logAgain(meal)}
               disabled={busyId === meal.id}
-              className="min-h-11 shrink-0 rounded-2xl bg-amber-600 px-3 text-sm font-semibold text-white disabled:opacity-50"
+              className="min-h-11 shrink-0 rounded-2xl bg-indicator-amber-600 px-3 text-sm font-semibold text-primary-foreground disabled:opacity-50"
             >
               {busyId === meal.id ? "…" : t("Log again")}
             </button>

@@ -143,7 +143,7 @@ export function MealPlanPage() {
         <label className="block font-bold">
           {t("Weekly budget (INR)")}
           <input
-            className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-white px-3"
+            className="mt-1 block min-h-11 w-full rounded-xl border border-control-border bg-control px-3"
             type="number"
             min="100"
             max="50000"
@@ -161,7 +161,7 @@ export function MealPlanPage() {
         </Button>
       </form>
       {error && (
-        <p role="alert" className="text-red-800">
+        <p role="alert" className="text-label-red-800">
           {errorMessage(error)}
         </p>
       )}
@@ -181,7 +181,7 @@ export function MealPlanPage() {
                   })}
             </span>
             {dayMode && (
-              <span className="rounded-full bg-pink-100 px-3 py-2 font-bold">
+              <span className="rounded-full bg-tint-pink-100 px-3 py-2 font-bold">
                 {dayMode} {t(" · needs review")}
               </span>
             )}
@@ -200,7 +200,7 @@ export function MealPlanPage() {
             <ProgressBar
               value={plan.costInr}
               max={plan.budgetInr}
-              color="#2F8F6F"
+              color="var(--color-preview-trend)"
               label={t("Estimated budget")}
             />
             <p className="mt-2 text-sm text-muted">
@@ -219,7 +219,7 @@ export function MealPlanPage() {
                 key={index}
                 role="tab"
                 aria-selected={day === index}
-                className={`min-h-14 rounded-xl px-1 text-sm font-bold ${day === index ? "bg-ink text-cream" : "bg-white"}`}
+                className={`min-h-14 rounded-xl px-1 text-sm font-bold ${day === index ? "bg-inverse text-cream" : "bg-control"}`}
                 onClick={() => {
                   setDay(index);
                   setAlternatives(null);
@@ -239,7 +239,7 @@ export function MealPlanPage() {
           </div>
           <section
             aria-label={t("Daily meals")}
-            className="divide-y divide-border rounded-3xl bg-white px-4"
+            className="divide-y divide-border rounded-3xl bg-surface px-4"
           >
             {plan.days[day].map((meal, slot) => (
               <article key={slot} className="py-4">
@@ -322,7 +322,7 @@ export function MealPlanPage() {
                         <button
                           key={option.mainId}
                           disabled={busy}
-                          className="min-h-11 w-full rounded-xl border border-border p-3 text-left"
+                          className="min-h-11 w-full rounded-xl border border-control-border p-3 text-left"
                           onClick={() =>
                             void run(async () => {
                               setPlan(
@@ -425,7 +425,7 @@ export function MealPlanPage() {
                     aria-label={t("Price for {{value1}}", {
                       value1: foodName(item),
                     })}
-                    className="block min-h-11 w-full rounded-xl border border-border bg-white px-3"
+                    className="block min-h-11 w-full rounded-xl border border-control-border bg-control px-3"
                     type="number"
                     min="0"
                     max="5000"
@@ -498,7 +498,7 @@ export function InsightsPage() {
         <p className="text-sm text-muted">
           {t("Last 7 days · ICMR-NIN 2020 reference amounts")}
         </p>
-        <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-900">
+        <span className="inline-flex items-center gap-1 rounded-full bg-tint-sky-100 px-2.5 py-1 text-xs font-semibold text-label-sky-900">
           <Info size={13} aria-hidden="true" />
           {t("needs review")}
         </span>
@@ -524,11 +524,11 @@ export function InsightsPage() {
             ) : (
               data.nutrients.map((nutrient, index) => {
                 const color = [
-                  "#8C4A6E",
-                  "#C2473A",
-                  "#E3B230",
-                  "#2B5FA8",
-                  "#2F8F6F",
+                  "var(--color-nutrient-0)",
+                  "var(--color-nutrient-1)",
+                  "var(--color-nutrient-2)",
+                  "var(--color-nutrient-3)",
+                  "var(--color-nutrient-4)",
                 ][index];
                 const percent = Math.max(
                   0,
@@ -547,7 +547,7 @@ export function InsightsPage() {
                         aria-valuemax={100}
                         aria-valuenow={percent}
                         className="h-2 min-w-0 flex-1 overflow-hidden rounded-full"
-                        style={{ background: `${color}26` }}
+                        style={{ background: `var(--color-nutrient-track-${index})` }}
                       >
                         <div
                           className="h-full rounded-full transition-all"
@@ -579,7 +579,7 @@ export function InsightsPage() {
           </Card>
           <div className="grid grid-cols-2 items-stretch gap-3">
             <Card className="flex flex-col">
-              <Footprints size={22} className="text-sky-700" aria-hidden="true" />
+              <Footprints size={22} className="text-label-sky-700" aria-hidden="true" />
               <div
                 role="img"
                 aria-label={t("{{value1}} of {{value2}} steps", {
@@ -587,11 +587,11 @@ export function InsightsPage() {
                   value2: data.settings.stepsGoal,
                 })}
                 style={{
-                  background: `conic-gradient(#2B5FA8 ${habitPercent(data.steps, data.settings.stepsGoal)}%, #E2ECFA 0)`,
+                  background: `conic-gradient(var(--color-steps-ring) ${habitPercent(data.steps, data.settings.stepsGoal)}%, var(--color-steps-track) 0)`,
                 }}
                 className="mx-auto my-3 flex aspect-square w-full max-w-32 items-center justify-center rounded-full p-3"
               >
-                <div className="flex size-full flex-col items-center justify-center rounded-full bg-white text-center">
+                <div className="flex size-full flex-col items-center justify-center rounded-full bg-surface text-center">
                   <strong className="block font-heading text-2xl">
                     {data.steps}
                   </strong>
@@ -611,7 +611,7 @@ export function InsightsPage() {
                 <label className="text-sm font-bold">
                   {t("Steps today")}
                   <input
-                    className="mt-1 min-h-11 w-full rounded-xl border border-border px-2"
+                    className="mt-1 min-h-11 w-full rounded-xl border border-control-border px-2"
                     type="number"
                     min="0"
                     max="100000"
@@ -629,7 +629,7 @@ export function InsightsPage() {
               </form>
             </Card>
             <Card className="flex flex-col">
-              <Droplets size={22} className="text-sky-700" aria-hidden="true" />
+              <Droplets size={22} className="text-label-sky-700" aria-hidden="true" />
               <div className="my-3 grid grid-cols-4 gap-2">
                 {Array.from(
                   { length: data.settings.waterGoalGlasses },
@@ -639,8 +639,8 @@ export function InsightsPage() {
                       size={22}
                       className={
                         index < data.waterGlasses
-                          ? "text-sky-600 fill-sky-200"
-                          : "text-stone-300"
+                          ? "text-label-sky-600 fill-mark-sky-200"
+                          : "text-label-stone-300"
                       }
                     />
                   ),
@@ -670,7 +670,7 @@ export function InsightsPage() {
         <p role="status">{t("Loading your insights…")}</p>
       )}
       {error && (
-        <p role="alert" className="text-red-800">
+        <p role="alert" className="text-label-red-800">
           {errorMessage(error)}
         </p>
       )}
@@ -738,7 +738,7 @@ export function FestivalPage() {
           <label className="block font-bold">
             {t("Festival mode")}
             <select
-              className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-3"
+              className="mt-1 min-h-11 w-full rounded-xl border border-control-border bg-control px-3"
               value={settings.festivalMode ?? ""}
               onChange={(event) =>
                 setSettings({
@@ -763,7 +763,7 @@ export function FestivalPage() {
                 {key === "festivalStart" ? t("Start date") : t("End date")}
                 <input
                   type="date"
-                  className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-2"
+                  className="mt-1 min-h-11 w-full rounded-xl border border-control-border bg-control px-2"
                   value={settings[key] ?? ""}
                   onChange={(event) =>
                     setSettings({
@@ -813,7 +813,7 @@ export function FestivalPage() {
               type="number"
               min="1000"
               max="50000"
-              className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-3"
+              className="mt-1 min-h-11 w-full rounded-xl border border-control-border bg-control px-3"
               value={settings.stepsGoal}
               onChange={(event) =>
                 setSettings({
@@ -829,7 +829,7 @@ export function FestivalPage() {
               type="number"
               min="1"
               max="20"
-              className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-3"
+              className="mt-1 min-h-11 w-full rounded-xl border border-control-border bg-control px-3"
               value={settings.waterGoalGlasses}
               onChange={(event) =>
                 setSettings({
@@ -846,7 +846,7 @@ export function FestivalPage() {
       )}
       {notice && <p role="status">{t(notice)}</p>}
       {error && (
-        <p role="alert" className="text-red-800">
+        <p role="alert" className="text-label-red-800">
           {errorMessage(error)}
         </p>
       )}

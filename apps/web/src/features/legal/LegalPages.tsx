@@ -21,11 +21,11 @@ function LegalLayout({
       >
         <ArrowLeft size={18} aria-hidden="true" /> Back
       </Link>
-      <p className="text-sm font-bold text-red-800">
+      <p className="text-sm font-bold text-label-red-800">
         Draft - pending legal review
       </p>
       <h1 className="text-3xl font-extrabold">{title}</h1>
-      <div className="space-y-6 text-sm leading-6 text-stone-700">
+      <div className="space-y-6 text-sm leading-6 text-label-stone-700">
         {children}
       </div>
     </main>
@@ -36,7 +36,7 @@ export function PrivacyPage() {
   return (
     <LegalLayout title="Privacy Policy">
       <section>
-        <h2 className="text-lg font-bold text-stone-900">
+        <h2 className="text-lg font-bold text-label-stone-900">
           Information we collect
         </h2>
         <p>
@@ -48,7 +48,7 @@ export function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="text-lg font-bold text-stone-900">Why we use it</h2>
+        <h2 className="text-lg font-bold text-label-stone-900">Why we use it</h2>
         <p>
           We use this information to provide your account, food logging, meal
           plans, progress and wellness features, keep the service safe, and
@@ -56,7 +56,7 @@ export function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="text-lg font-bold text-stone-900">
+        <h2 className="text-lg font-bold text-label-stone-900">
           Meal photos and service providers
         </h2>
         <p>
@@ -68,7 +68,7 @@ export function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="text-lg font-bold text-stone-900">
+        <h2 className="text-lg font-bold text-label-stone-900">
           What Parivaar can see
         </h2>
         <p>
@@ -78,7 +78,7 @@ export function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="text-lg font-bold text-stone-900">
+        <h2 className="text-lg font-bold text-label-stone-900">
           How long we keep information
         </h2>
         <p>
@@ -89,7 +89,7 @@ export function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="text-lg font-bold text-stone-900">
+        <h2 className="text-lg font-bold text-label-stone-900">
           Your choices and rights
         </h2>
         <p>
@@ -100,7 +100,7 @@ export function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="text-lg font-bold text-stone-900">
+        <h2 className="text-lg font-bold text-label-stone-900">
           Children and guardian consent
         </h2>
         <p>
@@ -111,7 +111,7 @@ export function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="text-lg font-bold text-stone-900">
+        <h2 className="text-lg font-bold text-label-stone-900">
           Grievances and contact
         </h2>
         <p>
@@ -130,7 +130,7 @@ export function TermsPage() {
   return (
     <LegalLayout title="Terms of Service">
       <section>
-        <h2 className="text-lg font-bold text-stone-900">
+        <h2 className="text-lg font-bold text-label-stone-900">
           General wellness only
         </h2>
         <p>
@@ -141,7 +141,7 @@ export function TermsPage() {
         </p>
       </section>
       <section>
-        <h2 className="text-lg font-bold text-stone-900">
+        <h2 className="text-lg font-bold text-label-stone-900">
           Food and nutrition information
         </h2>
         <p>
@@ -151,7 +151,7 @@ export function TermsPage() {
         </p>
       </section>
       <section>
-        <h2 className="text-lg font-bold text-stone-900">Fair use</h2>
+        <h2 className="text-lg font-bold text-label-stone-900">Fair use</h2>
         <p>
           Use your own account and provide information you are allowed to share.
           Do not misuse the service, interfere with its security or operation,
@@ -161,7 +161,7 @@ export function TermsPage() {
         </p>
       </section>
       <section>
-        <h2 className="text-lg font-bold text-stone-900">
+        <h2 className="text-lg font-bold text-label-stone-900">
           Accounts and ending access
         </h2>
         <p>
@@ -172,7 +172,7 @@ export function TermsPage() {
         </p>
       </section>
       <section>
-        <h2 className="text-lg font-bold text-stone-900">Updates</h2>
+        <h2 className="text-lg font-bold text-label-stone-900">Updates</h2>
         <p>
           These are draft terms pending legal review. We will publish the final
           terms and effective date before relying on them.

@@ -141,7 +141,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   const ready = useAuthStore((s) => s.ready);
   if (!ready) {
     return (
-      <main className="flex min-h-svh items-center justify-center text-stone-600">
+      <main className="flex min-h-svh items-center justify-center text-label-stone-600">
         {t("Loading…")}
       </main>
     );
@@ -159,7 +159,7 @@ function PublicOnlyRoute({ children }: { children: ReactNode }) {
   const me = useAuthStore((s) => s.me);
   if (!ready) {
     return (
-      <main className="flex min-h-svh items-center justify-center text-stone-600">
+      <main className="flex min-h-svh items-center justify-center text-label-stone-600">
         {t("Loading…")}
       </main>
     );
@@ -208,14 +208,14 @@ function OnboardingGate({
 
   if (error) {
     return (
-      <main className="flex min-h-svh items-center justify-center px-4 text-center text-red-700">
+      <main className="flex min-h-svh items-center justify-center px-4 text-center text-label-red-700">
         {errorMessage(error)}
       </main>
     );
   }
   if (!me) {
     return (
-      <main className="flex min-h-svh items-center justify-center text-stone-600">
+      <main className="flex min-h-svh items-center justify-center text-label-stone-600">
         {t("Loading…")}
       </main>
     );

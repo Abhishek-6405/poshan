@@ -127,7 +127,7 @@ export function FoodDetailSheet({
   const step = defaultQuantityFor(unit) === 100 ? 10 : 0.5;
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40"
+      className="fixed inset-0 z-40 flex items-end justify-center bg-backdrop"
       onClick={onClose}
     >
       <div
@@ -159,7 +159,7 @@ export function FoodDetailSheet({
             }
             title={t("Favorite")}
           >
-            <Star size={22} fill={food.isFavorite ? "#F6A93B" : "none"} />
+            <Star size={22} fill={food.isFavorite ? "var(--color-mango)" : "none"} />
           </button>
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-1">
@@ -250,9 +250,9 @@ export function FoodDetailSheet({
             <div className="flex flex-1 flex-col gap-2">
               {(
                 [
-                  { key: "proteinG", label: t("Protein"), color: "#1F7A6B" },
-                  { key: "carbsG", label: t("Carbs"), color: "#E3B230" },
-                  { key: "fatG", label: t("Fat"), color: "#8C4A6E" },
+                  { key: "proteinG", label: t("Protein"), color: "var(--color-protein)" },
+                  { key: "carbsG", label: t("Carbs"), color: "var(--color-carbs)" },
+                  { key: "fatG", label: t("Fat"), color: "var(--color-fat)" },
                 ] as const
               ).map((macro) => (
                 <div key={macro.key}>
@@ -279,7 +279,7 @@ export function FoodDetailSheet({
               name={buddy?.buddyName}
               size={44}
             />
-            <p className="text-sm font-semibold text-[#17503E]">
+            <p className="text-sm font-semibold text-success">
               {buddy?.buddyName}
               {t(": A little check-in, one meal at a time.")}
             </p>
@@ -298,7 +298,7 @@ export function FoodDetailSheet({
               })}
         </Button>
         {error && (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-danger">
             {errorMessage(error)}
           </p>
         )}

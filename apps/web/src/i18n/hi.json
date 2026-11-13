@@ -1530,5 +1530,9 @@
   "December": "दिसंबर",
   "Week · {{value1}}": "हफ्ता · {{value1}}",
   "Month · {{value1}}": "महीना · {{value1}}",
-  "+{{value1}} XP for {{value2}}.": "{{value2}} के लिए +{{value1}} XP।"
+  "+{{value1}} XP for {{value2}}.": "{{value2}} के लिए +{{value1}} XP।",
+  "Theme": "थीम",
+  "Light": "लाइट",
+  "Dark": "डार्क",
+  "System": "सिस्टम"
 }

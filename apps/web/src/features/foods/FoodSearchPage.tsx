@@ -196,12 +196,12 @@ export function FoodSearchPage() {
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
+        <h1 className="text-3xl font-semibold tracking-tight text-label-stone-900">
           {t("Foods")}
         </h1>
         <Link
           to="/"
-          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
         >
           {t("← Home")}
         </Link>
@@ -227,8 +227,8 @@ export function FoodSearchPage() {
             onClick={() => openTab(id)}
             className={`flex min-h-11 flex-wrap items-center justify-center gap-1 rounded-lg px-1 text-sm font-semibold ${
               tab === id
-                ? "bg-amber-500 text-white"
-                : "text-stone-700 hover:bg-amber-50"
+                ? "bg-indicator-amber-500 text-primary-foreground"
+                : "text-label-stone-700 hover:bg-tint-amber-50"
             }`}
           >
             <Icon size={17} />
@@ -241,7 +241,7 @@ export function FoodSearchPage() {
           {t("Meal")}
           <select
             aria-label={t("Meal")}
-            className="min-h-11 rounded-lg border border-border bg-white px-3"
+            className="min-h-11 rounded-lg border border-control-border bg-control px-3"
             value={mealType}
             onChange={(event) => setMealType(event.target.value as MealType)}
           >
@@ -272,7 +272,7 @@ export function FoodSearchPage() {
       {tab === "ai" && <TextLogBox onLogged={afterLogged} />}
 
       {detailError ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-label-red-700" role="alert">
           {errorMessage(detailError)}
         </p>
       ) : null}
@@ -301,7 +301,7 @@ export function FoodSearchPage() {
                       aria-label={t("Add {{name}}", {
                         name: foodName(entry.food),
                       })}
-                      className="flex min-h-24 w-full flex-col items-center gap-1 rounded-lg border border-border bg-white p-2"
+                      className="flex min-h-24 w-full flex-col items-center gap-1 rounded-lg border border-control-border bg-control p-2"
                       onClick={() => void addDefault(entry.food, entry)}
                     >
                       <span className="relative">
@@ -349,13 +349,13 @@ export function FoodSearchPage() {
 
       {tab === "favorites" ? (
         favoritesError ? (
-          <p className="text-sm text-red-700" role="alert">
+          <p className="text-sm text-label-red-700" role="alert">
             {favoritesError}
           </p>
         ) : favorites === null ? (
-          <p className="text-stone-600">{t("Loading favorites…")}</p>
+          <p className="text-label-stone-600">{t("Loading favorites…")}</p>
         ) : favorites.length === 0 ? (
-          <p className="rounded-3xl bg-white/80 p-6 text-stone-600 ring-1 ring-amber-100">
+          <p className="rounded-3xl bg-surface/80 p-6 text-label-stone-600 ring-1 ring-line-amber-100">
             {t("No favorites yet. Star any food to save it here.")}
           </p>
         ) : (
@@ -476,7 +476,7 @@ function SearchTab({
       <label className="flex flex-col gap-1.5">
         <span className="sr-only">{t("Search foods")}</span>
         <input
-          className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-lg text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+          className="min-h-12 rounded-2xl border border-control-border bg-control px-4 py-3 text-lg text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
           type="search"
           placeholder={t("Try roti, dal, poha, paneer…")}
           value={query}
@@ -486,12 +486,12 @@ function SearchTab({
       </label>
       {!term && children}
       {error && term && !searching ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-label-red-700" role="alert">
           {errorMessage(error)}
         </p>
       ) : null}
       {searching && visible.length === 0 && visibleRecipes.length === 0 ? (
-        <p className="text-stone-600">{t("Searching…")}</p>
+        <p className="text-label-stone-600">{t("Searching…")}</p>
       ) : null}
       {!searching &&
       term &&
@@ -499,11 +499,11 @@ function SearchTab({
       visibleRecipes.length === 0 &&
       !error ? (
         <section aria-label={t("No foods found.")} className="space-y-3 py-4">
-          <p className="text-stone-600">{t("No foods found.")}</p>
+          <p className="text-label-stone-600">{t("No foods found.")}</p>
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 font-semibold"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-control-border px-3 font-semibold"
               onClick={onQuickAdd}
             >
               <Zap size={18} />
@@ -511,7 +511,7 @@ function SearchTab({
             </button>
             <Link
               to="/my-foods"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 font-semibold"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-control-border px-3 font-semibold"
             >
               <Plus size={18} />
               {t("Create my food")}
@@ -526,23 +526,23 @@ function SearchTab({
               <button
                 type="button"
                 onClick={() => onOpenRecipe(recipe)}
-                className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-emerald-50/60 px-4 py-3 text-left ring-1 ring-emerald-200 transition hover:ring-emerald-400"
+                className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-tint-emerald-50/60 px-4 py-3 text-left ring-1 ring-line-emerald-200 transition hover:ring-line-emerald-400"
               >
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-stone-900">
+                    <span className="font-semibold text-label-stone-900">
                       {recipe.name}
                     </span>
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                    <span className="rounded-full bg-tint-emerald-100 px-2 py-0.5 text-xs font-semibold text-label-emerald-800">
                       {t("My recipe")}
                     </span>
                   </span>
-                  <span className="block text-sm text-stone-500">
+                  <span className="block text-sm text-label-stone-500">
                     {t("1 serving")}
                   </span>
                 </span>
                 {
-                  <span className="shrink-0 font-semibold text-stone-800">
+                  <span className="shrink-0 font-semibold text-label-stone-800">
                     {recipe.perServing.energyKcal} {t(" kcal")}
                   </span>
                 }
@@ -603,18 +603,18 @@ function FoodList({
               <FoodIcon food={food} />
               <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-stone-900">
+                  <span className="font-semibold text-label-stone-900">
                     {foodName(food)}
                   </span>
                   {food.isFavorite ? (
-                    <span className="text-amber-500" aria-label={t("Favorite")}>
+                    <span className="text-label-amber-500" aria-label={t("Favorite")}>
                       <Star size={16} fill="currentColor" />
                     </span>
                   ) : null}
                   <FoodDataBadge food={food} />
                   {food.matchesDiet === false ? <DietMismatchBadge /> : null}
                 </span>
-                <span className="block text-sm text-stone-500">
+                <span className="block text-sm text-label-stone-500">
                   {food.brand ? `${food.brand} · ` : ""}
                   {unit
                     ? `${quantity} ${unitLabel(unit.name)} (${Math.round(quantity * unit.gramsPerUnit)} ${t("g")})`
@@ -642,7 +642,7 @@ function FoodList({
               <button
                 type="button"
                 disabled={adding || !nutrition}
-                className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-mint-wash disabled:opacity-50"
+                className="grid size-11 shrink-0 place-items-center rounded-full border border-control-border bg-mint-wash disabled:opacity-50"
                 aria-label={t("Add {{name}}", { name: foodName(food) })}
                 title={t("Add {{name}}", { name: foodName(food) })}
                 onClick={() => onAdd(food)}
@@ -691,7 +691,7 @@ function ScanTab({ onFound }: { onFound: (food: FoodDetail) => void }) {
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-3xl bg-white/85 p-5 ring-1 ring-amber-100">
+    <div className="flex flex-col gap-4 rounded-3xl bg-surface/85 p-5 ring-1 ring-line-amber-100">
       <Link
         className="inline-flex min-h-11 items-center gap-2 font-semibold"
         to="/photo"
@@ -707,11 +707,11 @@ function ScanTab({ onFound }: { onFound: (food: FoodDetail) => void }) {
       />
       <form className="flex flex-col gap-2" onSubmit={onSubmit}>
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-stone-700">
+          <span className="text-sm font-medium text-label-stone-700">
             {t("Or type the barcode")}
           </span>
           <input
-            className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-lg tracking-wider text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+            className="min-h-12 rounded-2xl border border-control-border bg-control px-4 py-3 text-lg tracking-wider text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
             inputMode="numeric"
             autoComplete="off"
             placeholder={t("e.g. 8901058851298")}
@@ -723,20 +723,20 @@ function ScanTab({ onFound }: { onFound: (food: FoodDetail) => void }) {
         <button
           type="submit"
           disabled={looking || code.length === 0}
-          className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800 transition hover:bg-stone-50 disabled:opacity-50"
+          className="min-h-12 rounded-2xl border border-control-border bg-control px-4 py-3 font-semibold text-label-stone-800 transition hover:bg-tint-stone-50 disabled:opacity-50"
         >
           {looking ? t("Looking up…") : t("Look up barcode")}
         </button>
       </form>
       {message ? (
         <p
-          className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-stone-700"
+          className="rounded-2xl bg-tint-amber-50 px-4 py-3 text-sm text-label-stone-700"
           role="status"
         >
           {t(message)}
         </p>
       ) : null}
-      <p className="text-xs text-stone-500">
+      <p className="text-xs text-label-stone-500">
         {t(
           "Packaged foods are looked up in Open Food Facts, a free community database.",
         )}

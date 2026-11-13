@@ -203,12 +203,12 @@ export function ProgressPage() {
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
+        <h1 className="text-3xl font-semibold tracking-tight text-label-stone-900">
           {t("Weight trend")}
         </h1>
         <Link
           to="/"
-          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
         >
           {t("← Home")}
         </Link>
@@ -222,25 +222,25 @@ export function ProgressPage() {
         ].map((tile) => (
           <div
             key={tile.label}
-            className="rounded-3xl bg-white/85 p-3 text-center shadow-sm ring-1 ring-amber-100"
+            className="rounded-3xl bg-surface/85 p-3 text-center shadow-sm ring-1 ring-line-amber-100"
           >
-            <p className="text-xs font-semibold text-stone-500">{tile.label}</p>
-            <p className="font-heading text-lg font-extrabold text-stone-900">
+            <p className="text-xs font-semibold text-label-stone-500">{tile.label}</p>
+            <p className="font-heading text-lg font-extrabold text-label-stone-900">
               {tile.value === null ? "—" : `${signed(tile.value)} kg`}
             </p>
-            <p className="text-xs text-stone-500">{t("Change")}</p>
+            <p className="text-xs text-label-stone-500">{t("Change")}</p>
           </div>
         ))}
       </div>
 
-      <section className="rounded-3xl bg-white/85 p-4 shadow-sm ring-1 ring-amber-100">
+      <section className="rounded-3xl bg-surface/85 p-4 shadow-sm ring-1 ring-line-amber-100">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-          <p className="text-sm font-semibold text-stone-900">
+          <p className="text-sm font-semibold text-label-stone-900">
             {points.length
               ? `${shortDate(points[0].date)} – ${shortDate(points[points.length - 1].date)}`
               : "—"}
           </p>
-          <p className="text-sm font-semibold text-stone-500">
+          <p className="text-sm font-semibold text-label-stone-500">
             {t("Average: {{value1}} kg", { value1: rangeAverage })}
           </p>
         </div>
@@ -266,7 +266,7 @@ export function ProgressPage() {
           role="img"
         >
           {!data ? (
-            <p className="text-stone-600">{t("Loading…")}</p>
+            <p className="text-label-stone-600">{t("Loading…")}</p>
           ) : (
             <>
               <ResponsiveContainer width="100%" height="100%">
@@ -274,22 +274,28 @@ export function ProgressPage() {
                   data={points}
                   margin={{ top: 8, right: 0, bottom: 0, left: 8 }}
                 >
-                  <CartesianGrid stroke="#f5f5f4" vertical={false} />
+                  <CartesianGrid stroke="var(--color-chart-grid)" vertical={false} />
                   <XAxis
+                    axisLine={{ stroke: "var(--color-chart-axis)" }}
+                    tickLine={{ stroke: "var(--color-chart-axis)" }}
                     dataKey="date"
                     tickFormatter={shortDate}
-                    tick={{ fontSize: 12, fill: "#78716c" }}
+                    tick={{ fontSize: 12, fill: "var(--color-chart-label)" }}
                     minTickGap={24}
                   />
                   <YAxis
+                    axisLine={{ stroke: "var(--color-chart-axis)" }}
+                    tickLine={{ stroke: "var(--color-chart-axis)" }}
                     orientation="right"
                     domain={axis.domain}
                     ticks={axis.ticks}
-                    tick={{ fontSize: 12, fill: "#78716c" }}
+                    tick={{ fontSize: 12, fill: "var(--color-chart-label)" }}
                     tickFormatter={(v: number) => v.toFixed(axis.decimals)}
                     width={44}
                   />
                   <Tooltip
+                    contentStyle={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-tooltip-border)" }}
+                    cursor={{ stroke: "var(--color-chart-cursor)" }}
                     labelFormatter={(label) => shortDate(String(label))}
                     formatter={(value, key) => [
                       `${Number(value).toFixed(1)} kg`,
@@ -299,16 +305,16 @@ export function ProgressPage() {
                   <Line
                     type="monotone"
                     dataKey="weightKg"
-                    stroke="#C9BCA4"
+                    stroke="var(--color-chart-weight)"
                     strokeWidth={1.5}
                     connectNulls
-                    dot={{ r: 2.5, fill: "#A89C86", strokeWidth: 0 }}
+                    dot={{ r: 2.5, fill: "var(--color-chart-dot)", strokeWidth: 0 }}
                     isAnimationActive={false}
                   />
                   <Line
                     type="monotone"
                     dataKey="trendKg"
-                    stroke="#059669"
+                    stroke="var(--color-chart-trend)"
                     strokeWidth={3}
                     dot={false}
                     isAnimationActive={false}
@@ -316,24 +322,24 @@ export function ProgressPage() {
                 </ComposedChart>
               </ResponsiveContainer>
               {sparse && (
-                <p className="absolute inset-x-4 top-2 text-center text-sm font-semibold text-stone-600">
+                <p className="absolute inset-x-4 top-2 text-center text-sm font-semibold text-label-stone-600">
                   {t("Your trend appears after a few weigh-ins.")}
                 </p>
               )}
             </>
           )}
         </div>
-        <div className="mt-2 flex justify-center gap-5 text-xs font-semibold text-stone-500">
+        <div className="mt-2 flex justify-center gap-5 text-xs font-semibold text-label-stone-500">
           <span className="flex items-center gap-1.5">
             <span
-              className="h-0.5 w-5 rounded-full bg-[#A89C86]"
+              className="h-0.5 w-5 rounded-full bg-chart-dot"
               aria-hidden="true"
             />
             {t("Scale weight")}
           </span>
           <span className="flex items-center gap-1.5">
             <span
-              className="h-1 w-5 rounded-full bg-[#059669]"
+              className="h-1 w-5 rounded-full bg-chart-trend"
               aria-hidden="true"
             />
             {t("Trend weight")}
@@ -342,31 +348,31 @@ export function ProgressPage() {
       </section>
 
       <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-3xl bg-white/85 p-4 shadow-sm ring-1 ring-amber-100">
-          <p className="text-sm font-semibold text-stone-500">
+        <div className="rounded-3xl bg-surface/85 p-4 shadow-sm ring-1 ring-line-amber-100">
+          <p className="text-sm font-semibold text-label-stone-500">
             {t("Current trend")}
           </p>
-          <p className="font-heading text-3xl font-extrabold text-stone-900">
+          <p className="font-heading text-3xl font-extrabold text-label-stone-900">
             {data?.latestTrendKg ?? "—"}
-            <span className="text-sm font-bold text-stone-500">
+            <span className="text-sm font-bold text-label-stone-500">
               {t(" kg")}
             </span>
           </p>
-          <p className="text-xs text-stone-500">{t("Trend weight estimate")}</p>
+          <p className="text-xs text-label-stone-500">{t("Trend weight estimate")}</p>
         </div>
-        <div className="rounded-3xl bg-white/85 p-4 shadow-sm ring-1 ring-amber-100">
-          <p className="text-sm font-semibold text-stone-500">
+        <div className="rounded-3xl bg-surface/85 p-4 shadow-sm ring-1 ring-line-amber-100">
+          <p className="text-sm font-semibold text-label-stone-500">
             {t("Change rate")}
           </p>
-          <p className="font-heading text-3xl font-extrabold text-stone-900">
+          <p className="font-heading text-3xl font-extrabold text-label-stone-900">
             {changeRate === null ? "—" : signed(changeRate)}
-            <span className="text-sm font-bold text-stone-500">
+            <span className="text-sm font-bold text-label-stone-500">
               {t(" kg")}
             </span>
           </p>
-          <p className="text-xs text-stone-500">{t("Weekly change")}</p>
+          <p className="text-xs text-label-stone-500">{t("Weekly change")}</p>
           {changeRate !== null && (
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-label-stone-500">
               {t("Change over {{value1}} days", { value1: rateDays })}
             </p>
           )}
@@ -381,30 +387,30 @@ export function ProgressPage() {
       </Button>
 
       {error ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-label-red-700" role="alert">
           {errorMessage(error)}
         </p>
       ) : null}
 
       {recentLogs.length > 0 ? (
-        <section className="rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
-          <h2 className="text-lg font-semibold text-stone-900">
+        <section className="rounded-3xl bg-surface/85 p-5 shadow-sm ring-1 ring-line-amber-100">
+          <h2 className="text-lg font-semibold text-label-stone-900">
             {t("Recent weigh-ins")}
           </h2>
           <ul className="mt-3 flex flex-col gap-2">
             {recentLogs.map((log) => (
               <li
                 key={log.id}
-                className="flex items-center justify-between rounded-2xl bg-stone-50 px-3 py-2 ring-1 ring-stone-200"
+                className="flex items-center justify-between rounded-2xl bg-tint-stone-50 px-3 py-2 ring-1 ring-line-stone-200"
               >
-                <span className="text-stone-800">
+                <span className="text-label-stone-800">
                   {formatDayLabel(log.localDate, today)}
                   {` · ${log.weightKg} kg`}
                 </span>
                 <button
                   type="button"
                   onClick={() => void remove(log.id)}
-                  className="min-h-9 rounded-xl px-3 text-sm font-semibold text-stone-600 hover:bg-stone-100"
+                  className="min-h-9 rounded-xl px-3 text-sm font-semibold text-label-stone-600 hover:bg-tint-stone-100"
                 >
                   {t("Remove")}
                 </button>
@@ -414,26 +420,26 @@ export function ProgressPage() {
         </section>
       ) : null}
 
-      <section className="rounded-3xl bg-white/85 p-4 shadow-sm ring-1 ring-amber-100">
-        <h2 className="text-sm font-semibold text-stone-500">{t("Energy")}</h2>
+      <section className="rounded-3xl bg-surface/85 p-4 shadow-sm ring-1 ring-line-amber-100">
+        <h2 className="text-sm font-semibold text-label-stone-500">{t("Energy")}</h2>
         <div className="mt-2 grid grid-cols-2 gap-3">
           <div>
-            <p className="text-xs text-stone-500">{t("Average calories")}</p>
-            <p className="font-heading text-xl font-extrabold text-stone-900">
+            <p className="text-xs text-label-stone-500">{t("Average calories")}</p>
+            <p className="font-heading text-xl font-extrabold text-label-stone-900">
               {dash?.weekly?.estimate.avgDailyIntakeKcal?.toLocaleString(
                 locale(),
               ) ?? "—"}
-              <span className="text-xs font-bold text-stone-500">
+              <span className="text-xs font-bold text-label-stone-500">
                 {t(" kcal")}
               </span>
             </p>
           </div>
           <div>
-            <p className="text-xs text-stone-500">{t("Estimated burn")}</p>
-            <p className="font-heading text-xl font-extrabold text-stone-900">
+            <p className="text-xs text-label-stone-500">{t("Estimated burn")}</p>
+            <p className="font-heading text-xl font-extrabold text-label-stone-900">
               {dash?.weekly?.estimate.blendedTdee.toLocaleString(locale()) ??
                 "—"}
-              <span className="text-xs font-bold text-stone-500">
+              <span className="text-xs font-bold text-label-stone-500">
                 {" "}
                 {t("kcal/day")}
               </span>
@@ -444,7 +450,7 @@ export function ProgressPage() {
 
       {sheetOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40"
+          className="fixed inset-0 z-40 flex items-end justify-center bg-backdrop"
           onClick={() => setSheetOpen(false)}
         >
           <div
@@ -454,15 +460,15 @@ export function ProgressPage() {
             className="w-full max-w-[430px] rounded-t-[28px] bg-cream p-5 pb-8"
             onClick={(event) => event.stopPropagation()}
           >
-            <h2 className="text-xl font-bold text-stone-900">
+            <h2 className="text-xl font-bold text-label-stone-900">
               {t("Add weight")}
             </h2>
-            <p className="mt-1 text-sm text-stone-500">
+            <p className="mt-1 text-sm text-label-stone-500">
               {t("Weigh in at the same time each day for the smoothest trend.")}
             </p>
             <form onSubmit={onSubmit} className="mt-3 flex flex-col gap-3">
               <input
-                className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 text-lg text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+                className="min-h-12 rounded-2xl border border-control-border bg-control px-4 text-lg text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
                 type="number"
                 inputMode="decimal"
                 step="0.1"

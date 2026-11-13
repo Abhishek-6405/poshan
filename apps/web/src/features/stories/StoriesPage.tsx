@@ -50,7 +50,7 @@ export function StoriesPage() {
       </div>
       {history.map((story) => (
         <Link
-          className="flex min-h-14 items-center gap-3 rounded-xl bg-white px-4"
+          className="flex min-h-14 items-center gap-3 rounded-xl bg-surface px-4"
           key={`${story.period}-${story.start}`}
           to={`/story/${story.period}?start=${story.start}`}
         >

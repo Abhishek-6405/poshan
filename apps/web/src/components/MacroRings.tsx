@@ -28,28 +28,28 @@ export function MacroRings({
       eaten: totals.energyKcal,
       target: targets.caloriesKcal,
       unit: "kcal",
-      color: "#f59e0b",
+      color: "var(--color-ring-calories)",
     },
     {
       label: t("Protein"),
       eaten: totals.proteinG,
       target: targets.proteinG,
       unit: "g",
-      color: "#10b981",
+      color: "var(--color-ring-protein)",
     },
     {
       label: t("Carbs"),
       eaten: totals.carbsG,
       target: targets.carbsG,
       unit: "g",
-      color: "#eab308",
+      color: "var(--color-ring-carbs)",
     },
     {
       label: t("Fat"),
       eaten: totals.fatG,
       target: targets.fatG,
       unit: "g",
-      color: "#f97316",
+      color: "var(--color-ring-fat)",
     },
   ];
   return (
@@ -79,7 +79,7 @@ function RingView({ ring }: { ring: Ring }) {
           cy="40"
           r={RADIUS}
           fill="none"
-          stroke="#f5f5f4"
+          stroke="var(--color-ring-track)"
           strokeWidth="8"
         />
         <motion.circle
@@ -99,13 +99,13 @@ function RingView({ ring }: { ring: Ring }) {
         />
       </svg>
       <figcaption className="mt-1 text-center leading-tight">
-        <span className="block text-sm font-semibold text-stone-900">
+        <span className="block text-sm font-semibold text-label-stone-900">
           {Math.round(ring.eaten)}
         </span>
-        <span className="block text-[11px] text-stone-500">
+        <span className="block text-[11px] text-label-stone-500">
           / {ring.target} {ring.unit}
         </span>
-        <span className="block text-xs font-medium text-stone-600">
+        <span className="block text-xs font-medium text-label-stone-600">
           {t(ring.label)}
         </span>
       </figcaption>

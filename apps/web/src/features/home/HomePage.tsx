@@ -90,7 +90,7 @@ export function HomePage() {
           <Link
             to="/profile"
             aria-label={t("Profile")}
-            className="flex size-11 items-center justify-center rounded-full bg-ink font-heading font-bold text-cream"
+            className="flex size-11 items-center justify-center rounded-full bg-inverse font-heading font-bold text-cream"
           >
             {me?.user.displayName?.[0] ?? "P"}
           </Link>
@@ -115,7 +115,7 @@ export function HomePage() {
         </Link>
       )}
       {dash?.care && (
-        <Card className="!bg-sky-50" role="note">
+        <Card className="!bg-tint-sky-50" role="note">
           {t(dash.care.message)}
         </Card>
       )}
@@ -214,13 +214,13 @@ export function HomePage() {
               label: t("Type"),
               Icon: TextCursorInput,
               to: "/today#type",
-              wash: "bg-pink-100",
+              wash: "bg-tint-pink-100",
             },
             {
               label: t("Photo"),
               Icon: Camera,
               to: "/photo",
-              wash: "bg-sky-100",
+              wash: "bg-tint-sky-100",
             },
           ].map(({ label, Icon, to, wash }) => (
             <Link
@@ -308,14 +308,14 @@ export function HomePage() {
           </p>
         </Link>
         <Link to="/recipes" className="card !p-4">
-          <span className="flex size-10 items-center justify-center rounded-full bg-pink-100">
+          <span className="flex size-10 items-center justify-center rounded-full bg-tint-pink-100">
             <BookOpen size={20} className="text-fat" aria-hidden="true" />
           </span>
           <p className="mt-2 font-bold leading-tight">{t("My recipes")}</p>
           <p className="mt-0.5 text-sm text-muted">{t("Cook and log again")}</p>
         </Link>
         <Link to="/progress" className="card !p-4">
-          <span className="flex size-10 items-center justify-center rounded-full bg-sky-100">
+          <span className="flex size-10 items-center justify-center rounded-full bg-tint-sky-100">
             <TrendingUp size={20} className="text-mint" aria-hidden="true" />
           </span>
           <p className="mt-2 font-bold leading-tight">{t("Progress")}</p>
@@ -384,7 +384,7 @@ function CompactQuests({
               <ProgressBar
                 value={quest.progress}
                 max={quest.target}
-                color="#2F8F6F"
+                color="var(--color-preview-trend)"
                 label={t(quest.title)}
               />
             </div>
@@ -395,7 +395,7 @@ function CompactQuests({
                 onClick={() =>
                   void run(() => api.logWater(250), t("One glass logged."))
                 }
-                className="mt-2 flex min-h-11 items-center gap-1.5 rounded-full border-2 border-border bg-white px-3 text-sm font-bold disabled:opacity-50"
+                className="mt-2 flex min-h-11 items-center gap-1.5 rounded-full border-2 border-control-border bg-control px-3 text-sm font-bold disabled:opacity-50"
               >
                 <Droplets size={16} aria-hidden="true" />
                 {t("Log a glass · 250 ml")}

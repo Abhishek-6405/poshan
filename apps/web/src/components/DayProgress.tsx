@@ -8,7 +8,7 @@ const BARS = [
       return t("Protein");
     },
     eaten: "proteinG",
-    color: "bg-emerald-500",
+    color: "bg-day-protein",
   },
   {
     key: "carbsG",
@@ -16,7 +16,7 @@ const BARS = [
       return t("Carbs");
     },
     eaten: "carbsG",
-    color: "bg-yellow-400",
+    color: "bg-day-carbs",
   },
   {
     key: "fatG",
@@ -24,7 +24,7 @@ const BARS = [
       return t("Fat");
     },
     eaten: "fatG",
-    color: "bg-orange-400",
+    color: "bg-day-fat",
   },
 ] as const;
 
@@ -46,17 +46,17 @@ export function DayProgress({
     <div className="flex flex-col gap-3">
       <div className="flex items-end justify-between">
         <div>
-          <p className="text-sm text-stone-500">{t("Eaten")}</p>
-          <p className="text-3xl font-semibold text-stone-900">
+          <p className="text-sm text-label-stone-500">{t("Eaten")}</p>
+          <p className="text-3xl font-semibold text-label-stone-900">
             {totals.energyKcal.toLocaleString(locale())} {t(" kcal")}
           </p>
         </div>
         {remaining ? (
           <div className="text-right">
-            <p className="text-sm text-stone-500">
+            <p className="text-sm text-label-stone-500">
               {remaining.caloriesKcal >= 0 ? t("Remaining") : t("Over by")}
             </p>
-            <p className="text-2xl font-semibold text-amber-700">
+            <p className="text-2xl font-semibold text-label-amber-700">
               {Math.abs(remaining.caloriesKcal).toLocaleString(locale())}{" "}
               {t(" kcal")}
             </p>
@@ -65,11 +65,11 @@ export function DayProgress({
       </div>
       {targets ? (
         <div
-          className="h-3 overflow-hidden rounded-full bg-stone-100"
+          className="h-3 overflow-hidden rounded-full bg-tint-stone-100"
           aria-hidden
         >
           <div
-            className="h-full rounded-full bg-amber-500 transition-all duration-500"
+            className="h-full rounded-full bg-indicator-amber-500 transition-all duration-500"
             style={{ width: `${kcalPct}%` }}
           />
         </div>
@@ -81,7 +81,7 @@ export function DayProgress({
           const pct = target > 0 ? Math.min(100, (eaten / target) * 100) : 0;
           return (
             <div key={bar.key}>
-              <div className="flex justify-between text-xs text-stone-600">
+              <div className="flex justify-between text-xs text-label-stone-600">
                 <span className="font-medium">{t(bar.label)}</span>
                 <span>
                   {Math.round(eaten)}
@@ -89,7 +89,7 @@ export function DayProgress({
                 </span>
               </div>
               <div
-                className="mt-1 h-2 overflow-hidden rounded-full bg-stone-100"
+                className="mt-1 h-2 overflow-hidden rounded-full bg-tint-stone-100"
                 aria-hidden
               >
                 <div

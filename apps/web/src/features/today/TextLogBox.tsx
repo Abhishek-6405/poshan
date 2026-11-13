@@ -193,11 +193,11 @@ export function TextLogBox({
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
+    <section className="flex flex-col gap-3 rounded-3xl bg-surface/85 p-5 shadow-sm ring-1 ring-line-amber-100">
       <div className="flex items-center justify-between gap-2">
         <label
           htmlFor="meal-text-input"
-          className="font-semibold text-stone-900"
+          className="font-semibold text-label-stone-900"
         >
           {t("Log by typing")}
         </label>
@@ -214,7 +214,7 @@ export function TextLogBox({
             <>
               <select
                 aria-label={t("Speech language")}
-                className="min-h-11 rounded-xl border border-stone-200 bg-white px-2 text-sm"
+                className="min-h-11 rounded-xl border border-control-border bg-control px-2 text-sm"
                 value={voiceLanguage}
                 onChange={(event) => setVoiceLanguage(event.target.value)}
                 disabled={listening}
@@ -241,7 +241,7 @@ export function TextLogBox({
           )}
         </div>
       </div>
-      <p id="meal-text-example" className="text-sm text-stone-500">
+      <p id="meal-text-example" className="text-sm text-label-stone-500">
         {t("e.g. “2 roti, 1 katori dal” or “do roti aur ek katori dal”")}
       </p>
       {speechConstructor ? (
@@ -255,21 +255,21 @@ export function TextLogBox({
           </p>
         )
       ) : (
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-label-stone-500">
           {t(
             "Voice input isn’t supported in this browser. You can type your meal instead.",
           )}
         </p>
       )}
       {voiceError && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-label-red-700">
           {voiceError}
         </p>
       )}
       <textarea
         id="meal-text-input"
         aria-describedby="meal-text-example"
-        className="min-h-20 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+        className="min-h-20 rounded-2xl border border-control-border bg-control px-4 py-3 text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
         value={text}
         onChange={(e) => setText(e.target.value)}
         maxLength={500}
@@ -279,17 +279,17 @@ export function TextLogBox({
           type="button"
           onClick={() => void parse()}
           disabled={busy || !text.trim()}
-          className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800 transition hover:bg-stone-50 disabled:opacity-50"
+          className="min-h-12 rounded-2xl border border-control-border bg-control px-4 py-3 font-semibold text-label-stone-800 transition hover:bg-tint-stone-50 disabled:opacity-50"
         >
           {busy ? t("Reading…") : t("Find foods")}
         </button>
       ) : (
         <>
-          <p className="text-sm font-medium text-stone-700">
+          <p className="text-sm font-medium text-label-stone-700">
             {t("Check these before logging:")}
           </p>
           {rows.length === 0 ? (
-            <p className="text-sm text-stone-600">
+            <p className="text-sm text-label-stone-600">
               {t("We couldn’t find any foods in that. Try simpler words.")}
             </p>
           ) : null}
@@ -311,25 +311,25 @@ export function TextLogBox({
               return (
                 <li
                   key={row.key}
-                  className="rounded-2xl bg-stone-50 p-3 ring-1 ring-stone-200"
+                  className="rounded-2xl bg-tint-stone-50 p-3 ring-1 ring-line-stone-200"
                 >
                   {food ? (
                     <div className="flex flex-col gap-2">
                       <label className="flex items-center gap-2">
                         <input
                           type="checkbox"
-                          className="size-5 accent-amber-600"
+                          className="size-5 accent-mango-deep"
                           checked={row.include}
                           onChange={(e) =>
                             update(row.key, { include: e.target.checked })
                           }
                         />
-                        <span className="font-semibold text-stone-900">
+                        <span className="font-semibold text-label-stone-900">
                           {foodName(food)}
                         </span>
                         <FoodDataBadge food={food} />
                         {kcal !== null ? (
-                          <span className="ml-auto text-sm text-stone-700">
+                          <span className="ml-auto text-sm text-label-stone-700">
                             {kcal} {t(" kcal")}
                           </span>
                         ) : null}
@@ -339,7 +339,7 @@ export function TextLogBox({
                           aria-label={t("Quantity of {{value1}}", {
                             value1: foodName(food),
                           })}
-                          className="min-h-11 w-24 rounded-xl border border-stone-200 bg-white px-3 text-center"
+                          className="min-h-11 w-24 rounded-xl border border-control-border bg-control px-3 text-center"
                           type="number"
                           inputMode="decimal"
                           min="0"
@@ -353,7 +353,7 @@ export function TextLogBox({
                           aria-label={t("Unit for {{value1}}", {
                             value1: foodName(food),
                           })}
-                          className="min-h-11 flex-1 rounded-xl border border-stone-200 bg-white px-3"
+                          className="min-h-11 flex-1 rounded-xl border border-control-border bg-control px-3"
                           value={row.unitName}
                           onChange={(e) =>
                             update(row.key, { unitName: e.target.value })
@@ -372,7 +372,7 @@ export function TextLogBox({
                             <span>{t("Glass size")}</span>
                             <select
                               aria-label={t("Glass size")}
-                              className="min-h-11 flex-1 rounded-xl border border-stone-200 bg-white px-3"
+                              className="min-h-11 flex-1 rounded-xl border border-control-border bg-control px-3"
                               value={row.glassSizeMl}
                               onChange={(event) =>
                                 update(row.key, {
@@ -413,7 +413,7 @@ export function TextLogBox({
                                     addedFatGrams: choice.grams,
                                   })
                                 }
-                                className={`min-h-11 rounded-xl px-2 text-sm font-semibold ${row.addedFatGrams === choice.grams ? "bg-ink text-cream" : "bg-white"}`}
+                                className={`min-h-11 rounded-xl px-2 text-sm font-semibold ${row.addedFatGrams === choice.grams ? "bg-inverse text-cream" : "bg-control"}`}
                               >
                                 {t(choice.label)}
                               </button>
@@ -422,14 +422,14 @@ export function TextLogBox({
                         </fieldset>
                       )}
                       {!row.suggestion.unitMatched ? (
-                        <p className="text-xs text-amber-800">
+                        <p className="text-xs text-label-amber-800">
                           {t("Please check the amount for “")}
                           {t(row.suggestion.text)}”.
                         </p>
                       ) : null}
                     </div>
                   ) : (
-                    <p className="text-sm text-stone-600">
+                    <p className="text-sm text-label-stone-600">
                       {t("No match for “")}
                       {row.suggestion.query}
                       {t("”. Try the food search instead.")}
@@ -444,7 +444,7 @@ export function TextLogBox({
             <button
               type="button"
               onClick={() => setRows(null)}
-              className="min-h-12 flex-1 rounded-2xl border border-stone-200 bg-white px-4 font-semibold text-stone-700"
+              className="min-h-12 flex-1 rounded-2xl border border-control-border bg-control px-4 font-semibold text-label-stone-700"
             >
               {t("Edit text")}
             </button>
@@ -452,7 +452,7 @@ export function TextLogBox({
               type="button"
               onClick={() => void confirm()}
               disabled={busy || chosen.length === 0}
-              className="min-h-12 flex-[2] rounded-2xl bg-amber-600 px-4 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
+              className="min-h-12 flex-[2] rounded-2xl bg-indicator-amber-600 px-4 font-semibold text-primary-foreground transition hover:bg-indicator-amber-700 disabled:opacity-50"
             >
               {busy
                 ? t("Logging…")
@@ -465,7 +465,7 @@ export function TextLogBox({
         </>
       )}
       {error ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-label-red-700" role="alert">
           {errorMessage(error)}
         </p>
       ) : null}
