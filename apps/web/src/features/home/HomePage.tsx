@@ -6,12 +6,8 @@ import {
   ArrowRight,
   BookOpen,
   CalendarDays,
-  Camera,
   Droplets,
   Flame,
-  ScanBarcode,
-  Search,
-  TextCursorInput,
   TrendingUp,
 } from "lucide-react";
 import type { DashboardToday, WorldState } from "@poshan/shared";
@@ -194,50 +190,6 @@ export function HomePage() {
           <p role="status">{error || t("Loading your thali…")}</p>
         )}
       </Card>
-      <section>
-        <h2 className="mb-3 text-xl font-bold">{t("Log a meal")}</h2>
-        <div className="grid grid-cols-4 gap-2">
-          {[
-            {
-              label: t("Search"),
-              Icon: Search,
-              to: "/foods",
-              wash: "bg-mango-wash",
-            },
-            {
-              label: t("Scan"),
-              Icon: ScanBarcode,
-              to: "/foods?tab=scan",
-              wash: "bg-mint-wash",
-            },
-            {
-              label: t("Type"),
-              Icon: TextCursorInput,
-              to: "/today#type",
-              wash: "bg-tint-pink-100",
-            },
-            {
-              label: t("Photo"),
-              Icon: Camera,
-              to: "/photo",
-              wash: "bg-tint-sky-100",
-            },
-          ].map(({ label, Icon, to, wash }) => (
-            <Link
-              key={label}
-              to={to}
-              className="card flex flex-col items-center gap-2 !rounded-[20px] !p-2 text-sm font-semibold"
-            >
-              <span
-                className={`flex size-11 items-center justify-center rounded-full ${wash}`}
-              >
-                <Icon size={22} />
-              </span>
-              {label}
-            </Link>
-          ))}
-        </div>
-      </section>
       <CompactQuests
         world={homeWorld}
         error={errorMessage(worldError)}

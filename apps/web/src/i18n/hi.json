@@ -1534,5 +1534,11 @@
   "Theme": "थीम",
   "Light": "लाइट",
   "Dark": "डार्क",
-  "System": "सिस्टम"
+  "System": "सिस्टम",
+  "Food Log": "भोजन डायरी",
+  "Strategy": "रणनीति",
+  "Sign out": "साइन आउट",
+  "Coming soon": "जल्द आ रहा है",
+  "Search for a food": "कोई खाद्य पदार्थ खोजें",
+  "Scan barcode": "बारकोड स्कैन करें"
 }

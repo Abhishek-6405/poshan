@@ -9,6 +9,9 @@ import { FastingReminder } from "./components/FastingReminder.tsx";
 import { api, loadMe, refreshSessionOnce, useAuthStore } from "./lib/api.ts";
 import "./App.css";
 
+const MorePage = lazy(() => import("./features/more/MorePage.tsx").then((module) => ({ default: module.MorePage })));
+const StrategyPage = lazy(() => import("./features/shell/PlaceholderPages.tsx").then((module) => ({ default: module.StrategyPage })));
+
 const LoginPage = lazy(() =>
   import("./features/auth/AuthPages.tsx").then((module) => ({
     default: module.LoginPage,
@@ -331,6 +334,9 @@ export default function App() {
             }
           />
           <Route path="/today" element={guarded(<TodayPage />)} />
+          <Route path="/food-log" element={guarded(<Navigate to="/today" replace />)} />
+          <Route path="/strategy" element={guarded(<StrategyPage />)} />
+          <Route path="/more" element={guarded(<MorePage />)} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/terms" element={<TermsPage />} />
           <Route

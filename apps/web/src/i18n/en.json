@@ -1534,5 +1534,11 @@
   "Theme": "Theme",
   "Light": "Light",
   "Dark": "Dark",
-  "System": "System"
+  "System": "System",
+  "Food Log": "Food Log",
+  "Strategy": "Strategy",
+  "Sign out": "Sign out",
+  "Coming soon": "Coming soon",
+  "Search for a food": "Search for a food",
+  "Scan barcode": "Scan barcode"
 }
