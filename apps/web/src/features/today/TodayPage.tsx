@@ -1,11 +1,10 @@
 import { FoodIcon } from "../../components/FoodIcon.tsx";
-import { Zap } from "lucide-react";
+import { ChevronLeft, ChevronRight, Menu, Zap } from "lucide-react";
 import { errorMessage, foodName } from "../../i18n/index.ts";
-import { t, useLocale } from "../../i18n/index.ts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { t, useLocale, locale } from "../../i18n/index.ts";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  MEAL_TYPES,
   addDays,
   type DaySummary,
   type MealItem,
@@ -24,6 +23,9 @@ import { unitLabel } from "../../lib/labels.ts";
 import { cheer, useToastStore } from "../../lib/toast.ts";
 import { announceRewards } from "../../lib/rewards.ts";
 import { TextLogBox } from "./TextLogBox.tsx";
+import { DiaryWeekStrip } from "./DiaryWeekStrip.tsx";
+import { DiaryCalendar, DiaryDayMenu } from "./DiaryDayMenu.tsx";
+import { mealGroups, mealTime } from "./diary.ts";
 
 const UNDO_MS = 5000;
 
@@ -39,7 +41,7 @@ export function TodayPage() {
   const [date, setDate] = useState(today);
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
+    <main className="diary-page mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-semibold tracking-tight text-label-stone-900">
           {t("Food log")}
@@ -96,27 +98,39 @@ function DayView({
   today: string;
 }) {
   useLocale();
+  const timezone = useTimezone();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [hideTotals, setHideTotals] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const selectedDate = useRef(date);
+  selectedDate.current = date;
   const showToast = useToastStore((s) => s.show);
-  const [day, setDay] = useState<DaySummary | null>(null);
+  const [loadedDay, setDay] = useState<DaySummary | null>(null);
+  const day = loadedDay?.date === date && loadedDay.timezone === timezone ? loadedDay : null;
+  const loadVersion = useRef(0);
+  function acceptDay(value: DaySummary) {
+    if (value.date === selectedDate.current) {
+      loadVersion.current += 1;
+      setDay(value);
+    }
+  }
   const [error, setError] = useState<string | null>(null);
   const [hiddenItems, setHiddenItems] = useState<Set<string>>(new Set());
   const pending = useRef(new Map<string, number>());
 
-  const load = useCallback((d: string) => {
-    api
-      .getDay(d)
-      .then((res) => {
-        setDay(res);
-        setError(null);
-      })
-      .catch((err: unknown) =>
-        setError(errorText(err, t("Could not load this day"))),
-      );
-  }, []);
-
   useEffect(() => {
-    load(date);
-  }, [date, load]);
+    let cancelled = false;
+    const version = ++loadVersion.current;
+    setError(null);
+    void api.getDay(date).then((res) => {
+      if (!cancelled && version === loadVersion.current) setDay(res);
+    }).catch((err: unknown) => {
+      if (!cancelled && version === loadVersion.current) setError(errorText(err, t("Could not load this day")));
+    });
+    return () => { cancelled = true; };
+  }, [date, timezone]);
 
   useEffect(() => {
     const timers = pending.current;
@@ -138,7 +152,7 @@ function DayView({
       pending.current.delete(item.id);
       try {
         const res = await api.updateMeal(meal.id, { removeItemIds: [item.id] });
-        setDay(res.day);
+        acceptDay(res.day);
       } catch (err) {
         setError(errorText(err, t("Could not remove that item")));
       } finally {
@@ -165,7 +179,7 @@ function DayView({
 
   async function toggleIncomplete(incomplete: boolean) {
     try {
-      setDay(await api.setDayIncomplete(date, incomplete));
+      acceptDay(await api.setDayIncomplete(date, incomplete));
     } catch (err) {
       setError(errorText(err, t("Could not update this day")));
     }
@@ -180,7 +194,7 @@ function DayView({
       const res = await api.updateMeal(meal.id, {
         items: [{ id: item.id, quantity }],
       });
-      setDay(res.day);
+      acceptDay(res.day);
     } catch (err) {
       setError(errorText(err, t("Could not update that item")));
     }
@@ -188,28 +202,26 @@ function DayView({
 
   return (
     <>
-      <div className="flex items-center justify-between rounded-2xl bg-surface/70 p-1 ring-1 ring-line-amber-100">
-        <button
-          type="button"
-          onClick={() => setDate(addDays(date, -1))}
-          aria-label={t("Previous day")}
-          className="size-11 rounded-xl text-lg text-label-stone-700 hover:bg-tint-amber-50"
-        >
-          ‹
+      <div className="diary-date-header">
+        <button type="button" onClick={() => setDate(addDays(date, -1))} aria-label={t("Previous day")}>
+          <ChevronLeft size={20} strokeWidth={1.75} />
         </button>
-        <span className="font-semibold text-label-stone-900">
-          {formatDayLabel(date, today)}
-        </span>
-        <button
-          type="button"
-          onClick={() => setDate(addDays(date, 1))}
-          disabled={date >= today}
-          aria-label={t("Next day")}
-          className="size-11 rounded-xl text-lg text-label-stone-700 hover:bg-tint-amber-50 disabled:opacity-30"
-        >
-          ›
+        <span>{formatDayLabel(date, today)}</span>
+        <button type="button" onClick={() => setDate(addDays(date, 1))} disabled={date >= today} aria-label={t("Next day")}>
+          <ChevronRight size={20} strokeWidth={1.75} />
         </button>
+        <button ref={menuButton} type="button" aria-haspopup="dialog" aria-expanded={menuOpen || calendarOpen}
+          aria-label={t("Day menu")} onClick={() => setMenuOpen(true)}><Menu size={20} strokeWidth={1.75} /></button>
       </div>
+      <DiaryWeekStrip date={date} today={today} timezone={timezone} currentDay={day}
+        onSelect={(value) => { if (value <= today) setDate(value); }} />
+      {menuOpen && <DiaryDayMenu collapsed={collapsed} hideTotals={hideTotals}
+        onCollapse={() => setCollapsed((value) => !value)} onTotals={() => setHideTotals((value) => !value)}
+        onCalendar={() => { setMenuOpen(false); setCalendarOpen(true); }}
+        onClose={() => setMenuOpen(false)} returnFocus={menuButton.current} />}
+      {calendarOpen && <DiaryCalendar date={date} today={today}
+        onSelect={(value) => { if (value <= today) setDate(value); }}
+        onClose={() => setCalendarOpen(false)} returnFocus={menuButton.current} />}
 
       {error ? (
         <p className="text-sm text-label-red-700" role="alert">
@@ -217,7 +229,7 @@ function DayView({
         </p>
       ) : null}
 
-      <section className="rounded-3xl bg-surface/85 p-5 shadow-sm ring-1 ring-line-amber-100">
+      <section className="card">
         {!day ? (
           <p className="text-label-stone-600">{t("Loading…")}</p>
         ) : (
@@ -245,55 +257,24 @@ function DayView({
         ) : null}
       </section>
 
-      {date === today ? <TextLogBox onLogged={setDay} /> : null}
+      {date === today ? <TextLogBox onLogged={acceptDay} /> : null}
 
-      {day
-        ? MEAL_TYPES.map((type) => {
-            const meals = day.meals.filter((m) => m.mealType === type);
-            const rows = meals.flatMap((meal) =>
-              meal.items
-                .filter((i) => !hiddenItems.has(i.id))
-                .map((item) => ({ meal, item })),
-            );
-            const kcal = rows.reduce(
-              (sum, r) => sum + r.item.nutrition.energyKcal,
-              0,
-            );
-            return (
-              <section
-                key={type}
-                className="rounded-3xl bg-surface/85 p-5 shadow-sm ring-1 ring-line-amber-100"
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-semibold text-label-stone-900">
-                    {t(MEAL_TYPE_LABELS[type])}
-                  </h2>
-                  {rows.length > 0 ? (
-                    <span className="text-sm font-medium text-label-stone-600">
-                      {kcal} {t(" kcal")}
-                    </span>
-                  ) : null}
-                </div>
-                {rows.length === 0 ? (
-                  <p className="mt-2 text-sm text-label-stone-500">
-                    {t("Nothing yet.")}
-                  </p>
-                ) : (
-                  <ul className="mt-3 flex flex-col gap-2">
-                    {rows.map(({ meal, item }) => (
-                      <ItemRow
-                        key={item.id}
-                        item={item}
-                        onRemove={() => removeItem(meal, item)}
-                        onChangeQuantity={(q) => changeQuantity(meal, item, q)}
-                      />
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })
-        : null}
+      {day && mealGroups(day.meals, hiddenItems).map(({ meal, items, totals }) => (
+        <section key={meal.id} className="card diary-meal">
+          <h2>{t("{{meal}} · {{time}}", {
+            meal: t(MEAL_TYPE_LABELS[meal.mealType]), time: mealTime(meal.loggedAt, day.timezone, locale()),
+          })}</h2>
+          {!collapsed && <>
+            {!hideTotals && <p className="diary-subtotal">{t("{{kcal}} kcal · {{protein}}P · {{fat}}F · {{carbs}}C", {
+              kcal: Math.round(totals.energyKcal), protein: Math.round(totals.proteinG),
+              fat: Math.round(totals.fatG), carbs: Math.round(totals.carbsG),
+            })}</p>}
+            <ul>{items.map((item) => <ItemRow key={item.id} item={item}
+              onRemove={() => removeItem(meal, item)} onChangeQuantity={(quantity) => changeQuantity(meal, item, quantity)} />)}</ul>
+          </>}
+        </section>
+      ))}
+      {day && mealGroups(day.meals, hiddenItems).length === 0 && <p className="card text-muted">{t("Nothing yet.")}</p>}
 
       <Link
         to="/foods"
@@ -335,7 +316,7 @@ function ItemRow({
   }
 
   return (
-    <li className="rounded-2xl bg-tint-stone-50 px-3 py-2 ring-1 ring-line-stone-200">
+    <li className="diary-food-row">
       <div className="flex items-center justify-between gap-2">
         {item.isQuickAdd ? (
           <Zap
@@ -346,22 +327,21 @@ function ItemRow({
         ) : (
           <FoodIcon food={item} size={32} />
         )}
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium text-label-stone-900">
+        <button type="button" className="diary-food-edit" aria-label={t("Edit {{name}}", { name: foodName(item) })}
+          onClick={() => { setText(String(item.quantity)); setEditing((value) => !value); }}>
+          <span className="diary-food-name font-medium text-ink">
             {item.isQuickAdd ? t("Quick add") : foodName(item)}
-          </p>
+          </span>
           {item.isQuickAdd && item.name !== "Quick add" && (
-            <p className="text-sm text-muted">{item.name}</p>
+            <span className="diary-food-name text-sm text-muted">{item.name}</span>
           )}
-          <p className="text-sm text-label-stone-500">
-            {item.quantity} {unitLabel(item.unitName)}
-            {t(" · {{value1}} kcal · P {{value2}} g", {
-              value1: item.nutrition.energyKcal,
-              value2: item.nutrition.proteinG,
-            })}
-          </p>
-        </div>
-        <div className="flex shrink-0 gap-1">
+          <span className="diary-food-nutrition">{t("{{kcal}} kcal · {{protein}}P · {{fat}}F · {{carbs}}C · {{grams}} g", {
+            kcal: item.nutrition.energyKcal, protein: item.nutrition.proteinG, fat: item.nutrition.fatG,
+            carbs: item.nutrition.carbsG, grams: item.nutrition.grams,
+          })}</span>
+          <span className="block text-xs text-muted">{item.quantity} {unitLabel(item.unitName)}</span>
+        </button>
+        <div className="diary-food-actions">
           <button
             type="button"
             onClick={() => {
