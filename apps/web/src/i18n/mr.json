@@ -1564,6 +1564,7 @@
   "Retry": "पुन्हा प्रयत्न करा",
   "The target day already has an identical meal. Copy anyway?": "त्या दिवशी आधीपासून अगदी तसंच जेवण आहे. तरीही कॉपी करायचं?",
   "Meals can be copied to today or earlier.": "जेवणं आज किंवा त्याआधीच्या दिवशीच कॉपी होऊ शकतात.",
+  "Meals copied to earlier days don't earn XP or streak.": "आधीच्या दिवसांवर कॉपी केलेल्या जेवणांना XP किंवा स्ट्रीक मिळत नाही.",
   "Show calendar": "दिनदर्शिका दाखवा",
   "Expand groups": "गट विस्तारा",
   "Collapse groups": "गट संकुचित करा",

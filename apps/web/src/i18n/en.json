@@ -1564,6 +1564,7 @@
   "Retry": "Retry",
   "The target day already has an identical meal. Copy anyway?": "The target day already has an identical meal. Copy anyway?",
   "Meals can be copied to today or earlier.": "Meals can be copied to today or earlier.",
+  "Meals copied to earlier days don't earn XP or streak.": "Meals copied to earlier days don't earn XP or streak.",
   "Show calendar": "Show calendar",
   "Expand groups": "Expand groups",
   "Collapse groups": "Collapse groups",

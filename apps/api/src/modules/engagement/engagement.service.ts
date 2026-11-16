@@ -42,7 +42,13 @@ export class EngagementService {
   /** Recomputes the logging streak from history and stores the result. */
   async streak(userId: string, today: string): Promise<StreakState> {
     const rows = await this.prisma.mealLog.findMany({
-      where: { userId, deletedAt: null, items: { some: {} } },
+      // Back-filled meals count for nutrition, never for the streak.
+      where: {
+        userId,
+        deletedAt: null,
+        isBackfilled: false,
+        items: { some: {} },
+      },
       select: { localDate: true },
       distinct: ['localDate'],
     });
@@ -69,10 +75,12 @@ export class EngagementService {
   async dayFacts(userId: string, date: string): Promise<DayFacts> {
     const [meals, target, weighIns] = await Promise.all([
       this.prisma.mealLog.findMany({
+        // Facts feed XP rules; back-filled meals must not earn for past days.
         where: {
           userId,
           localDate: toDbDate(date),
           deletedAt: null,
+          isBackfilled: false,
           items: { some: {} },
         },
         select: { mealType: true, items: { select: { proteinG: true } } },

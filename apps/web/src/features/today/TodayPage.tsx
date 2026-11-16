@@ -489,6 +489,9 @@ function DayView({
           ) : (
             <>
               <p className="diary-copy-note">{t("Only whole meals are copied.")}</p>
+              <p className="diary-copy-note">
+                {t("Meals copied to earlier days don't earn XP or streak.")}
+              </p>
               <div className="diary-copy-actions">
                 <button type="button" disabled={selected.size === 0}
                   onClick={() => void runCopy({ kind: "now" }, [...selected])}>
