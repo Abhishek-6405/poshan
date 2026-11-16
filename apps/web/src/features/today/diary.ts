@@ -59,3 +59,78 @@ export function dateText(date: string, language: string, options: Intl.DateTimeF
   return new Intl.DateTimeFormat(language, { ...options, timeZone: "UTC", numberingSystem: "latn" })
     .format(new Date(`${date}T12:00:00Z`));
 }
+
+/** Wall-clock offset of a timezone at an instant, in milliseconds. */
+function timezoneOffsetMs(ms: number, timezone: string): number {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone, hourCycle: "h23", year: "numeric", month: "2-digit",
+      day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+    }).formatToParts(new Date(ms)).map((part) => [part.type, part.value]),
+  );
+  return Date.UTC(
+    Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+    Number(parts.hour), Number(parts.minute), Number(parts.second),
+  ) - ms;
+}
+
+/** Clock time of day of an instant, read in the given timezone. */
+export function timeOfDayIn(iso: string, timezone: string): { hour: number; minute: number; second: number } {
+  const ms = Date.parse(iso);
+  const shifted = new Date(ms + timezoneOffsetMs(ms, timezone));
+  return { hour: shifted.getUTCHours(), minute: shifted.getUTCMinutes(), second: shifted.getUTCSeconds() };
+}
+
+/**
+ * The instant at the given wall-clock time on a calendar date in a timezone,
+ * as an offset-aware ISO string. Two passes converge across DST changes; a
+ * nonexistent clock time (spring forward) lands on the nearest valid instant.
+ */
+export function zonedTimeToIso(date: string, hour: number, minute: number, second: number, timezone: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const guess = Date.UTC(year, month - 1, day, hour, minute, second);
+  let ms = guess - timezoneOffsetMs(guess, timezone);
+  ms = guess - timezoneOffsetMs(ms, timezone);
+  return new Date(ms).toISOString();
+}
+
+/** Same time of day as the source meal, on the target date, in the user's timezone. */
+export function copyTimestamp(sourceLoggedAt: string, targetDate: string, timezone: string): string {
+  const time = timeOfDayIn(sourceLoggedAt, timezone);
+  return zonedTimeToIso(targetDate, time.hour, time.minute, time.second, timezone);
+}
+
+/** Runs one copy at a time, keeps successes and reports failures for retry. */
+export async function copySequentially<T>(
+  items: readonly T[],
+  copyOne: (item: T) => Promise<void>,
+): Promise<{ succeeded: T[]; failed: T[] }> {
+  const succeeded: T[] = [];
+  const failed: T[] = [];
+  for (const item of items) {
+    try {
+      await copyOne(item);
+      succeeded.push(item);
+    } catch {
+      failed.push(item);
+    }
+  }
+  return { succeeded, failed };
+}
+
+/** True when the target day already holds the same meal type at the same instant with identical items. */
+export function hasIdenticalMeal(
+  source: MealLog,
+  targetMeals: readonly MealLog[],
+  targetLoggedAt: string,
+): boolean {
+  const signature = (items: readonly MealItem[]) =>
+    items.map((item) => `${item.name}|${item.quantity}|${item.unitName}`).sort().join("\n");
+  const at = Date.parse(targetLoggedAt);
+  return targetMeals.some(
+    (meal) =>
+      meal.mealType === source.mealType &&
+      Date.parse(meal.loggedAt) === at &&
+      signature(meal.items) === signature(source.items),
+  );
+}

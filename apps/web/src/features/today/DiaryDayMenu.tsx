@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Eye, ListCollapse, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Copy, Eye, ListChecks, ListCollapse, X } from "lucide-react";
 import { api } from "../../lib/api.ts";
 import { locale, t, useLocale } from "../../i18n/index.ts";
 import { calendarDates, dateText, monthRange, shiftMonth, weekDates } from "./diary.ts";
 
-function DiarySheet({ title, onClose, returnFocus, children }: {
+export function DiarySheet({ title, onClose, returnFocus, children }: {
   title: string; onClose: () => void; returnFocus: HTMLElement | null; children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -34,14 +34,21 @@ function DiarySheet({ title, onClose, returnFocus, children }: {
   );
 }
 
-export function DiaryDayMenu({ collapsed, hideTotals, onCollapse, onTotals, onCalendar, onClose, returnFocus }: {
+export function DiaryDayMenu({ collapsed, hideTotals, onCollapse, onTotals, onCalendar, onSelectMeals, onCopyDay, onClose, returnFocus }: {
   collapsed: boolean; hideTotals: boolean; onCollapse: () => void; onTotals: () => void;
-  onCalendar: () => void; onClose: () => void; returnFocus: HTMLElement | null;
+  onCalendar: () => void; onSelectMeals: () => void; onCopyDay: () => void;
+  onClose: () => void; returnFocus: HTMLElement | null;
 }) {
   useLocale();
   return (
     <DiarySheet title={t("Day menu")} onClose={onClose} returnFocus={returnFocus}>
       <button className="diary-menu-row" type="button" onClick={onCalendar}><CalendarDays size={20} strokeWidth={1.75} />{t("Show calendar")}</button>
+      <button className="diary-menu-row" type="button" onClick={() => { onSelectMeals(); onClose(); }}>
+        <ListChecks size={20} strokeWidth={1.75} />{t("Select meals")}
+      </button>
+      <button className="diary-menu-row" type="button" onClick={() => { onCopyDay(); onClose(); }}>
+        <Copy size={20} strokeWidth={1.75} />{t("Copy day")}
+      </button>
       <button className="diary-menu-row" type="button" aria-pressed={collapsed} onClick={() => { onCollapse(); onClose(); }}>
         <ListCollapse size={20} strokeWidth={1.75} />{collapsed ? t("Expand groups") : t("Collapse groups")}
       </button>
