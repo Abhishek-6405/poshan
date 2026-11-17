@@ -550,6 +550,12 @@ body:has(.home-food-search) .app-page { padding-bottom: calc(var(--shell-nav-hei
 .logging-menu::backdrop { background: var(--color-backdrop); }
 .logging-menu-content { padding: 10px 20px max(20px, env(safe-area-inset-bottom)); }
 .logging-menu-handle { width: 40px; height: 4px; margin: 0 auto 10px; border-radius: 999px; background: var(--color-control-border); }
+.logger-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--color-divider); scrollbar-width: none; }
+.logger-tabs::-webkit-scrollbar { display: none; }
+.logger-tabs button { display: flex; align-items: center; gap: 6px; flex-shrink: 0; min-height: 44px; padding: 0 10px; border-radius: 0; border-bottom: 3px solid transparent; color: var(--color-muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.logger-tabs button[aria-selected="true"] { color: var(--color-ink); font-weight: 700; border-bottom-color: var(--color-mango-deep); }
+.logger-tabs button svg { flex-shrink: 0; }
+.logger-totals { margin-left: auto; display: inline-flex; align-items: center; flex-shrink: 0; min-height: 40px; padding: 2px 12px; border: 1px solid var(--color-control-border); border-radius: 999px; background: var(--color-surface); color: var(--color-ink); font-size: 13px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* Diary-only layout and controls; shared macro styles live inside DayProgress. */
 .diary-page { min-width: 0; }

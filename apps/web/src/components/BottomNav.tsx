@@ -1,16 +1,12 @@
 import { t, useLocale } from "../i18n/index.ts";
-import { useEffect, useState } from "react";
 import { BookOpen, Ellipsis, Home, Plus, Target } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "../lib/api.ts";
 import { HomeFoodSearchBar } from "./HomeFoodSearchBar.tsx";
-import { LoggingMenuSheet } from "./LoggingMenuSheet.tsx";
 export function BottomNav() {
   useLocale();
   const me = useAuthStore((state) => state.me);
   const location = useLocation();
-  const [loggingOpen, setLoggingOpen] = useState(false);
-  useEffect(() => { setLoggingOpen(false); }, [location.key]);
   const moreActive = ["/more", "/profile", "/parivaar", "/khel"].some(
     (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
   );
@@ -19,7 +15,7 @@ export function BottomNav() {
   if (!me?.onboardingCompleted) return null;
   return (
     <>
-      {location.pathname === "/" && <HomeFoodSearchBar onSearch={() => setLoggingOpen(true)} />}
+      {location.pathname === "/" && <HomeFoodSearchBar />}
     <nav className="bottom-nav" aria-label={t("Main menu")}>
       <NavLink to="/" end>
         <Home size={20} strokeWidth={1.75} />
@@ -29,10 +25,9 @@ export function BottomNav() {
         <BookOpen size={20} strokeWidth={1.75} />
         {t("Food Log")}
       </NavLink>
-      <button type="button" className="log-action" aria-label={t("Log food")}
-        aria-haspopup="dialog" aria-expanded={loggingOpen} onClick={() => setLoggingOpen(true)}>
+      <Link to="/foods?tab=search" className="log-action" aria-label={t("Log food")}>
         <Plus size={28} strokeWidth={1.75} />
-      </button>
+      </Link>
       <NavLink to="/strategy">
         <Target size={20} strokeWidth={1.75} />
         {t("Strategy")}
@@ -42,7 +37,6 @@ export function BottomNav() {
         {t("More")}
       </Link>
     </nav>
-      {loggingOpen && <LoggingMenuSheet onClose={() => setLoggingOpen(false)} />}
     </>
   );
 }

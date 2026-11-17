@@ -7,15 +7,17 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { Star, Plus, Camera, Search, Sparkles, Zap } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Camera, Plus, ScanBarcode, Search, Sparkles, Star, Zap } from "lucide-react";
 import {
   BarcodeSchema,
   MEAL_TYPES,
   calculatePortionNutrition,
   normalizeSearchText,
+  type DaySummary,
   type FoodHistory,
   type FoodDetail,
   type FoodSummary,
@@ -39,13 +41,13 @@ import { RecipeLogSheet } from "./RecipeLogSheet.tsx";
 import { FoodIcon } from "../../components/FoodIcon.tsx";
 import { QuickAddForm } from "./FoodEntryForms.tsx";
 import { TextLogBox } from "../today/TextLogBox.tsx";
+import { LOGGER_TABS, loggerTabFromParam, type LoggerTab } from "./logger-tabs.ts";
 import {
   currentMealType,
   MEAL_TYPE_LABELS,
+  todayIn,
   useTimezone,
 } from "../../lib/day.ts";
-
-type Tab = "search" | "favorites" | "scan" | "ai" | "quick";
 
 const SEARCH_DELAY_MS = 300;
 
@@ -56,14 +58,9 @@ function errorText(err: unknown, fallback: string): string {
 export function FoodSearchPage() {
   useLocale();
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(() =>
-    params.get("tab") === "scan"
-      ? "scan"
-      : params.get("tab") === "quick"
-        ? "quick"
-        : params.get("tab") === "ai"
-          ? "ai"
-          : "search",
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<LoggerTab>(() =>
+    loggerTabFromParam(params.get("tab")),
   );
   const [selected, setSelected] = useState<FoodDetail | null>(null);
   const timezone = useTimezone();
@@ -73,6 +70,16 @@ export function FoodSearchPage() {
   const [history, setHistory] = useState<FoodHistory | null>(null);
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState("");
+  const [daySummary, setDaySummary] = useState<DaySummary | null>(null);
+  const refreshTotals = useCallback(() => {
+    api
+      .getDay(todayIn(timezone))
+      .then(setDaySummary)
+      .catch(() => {});
+  }, [timezone]);
+  useEffect(() => {
+    refreshTotals();
+  }, [refreshTotals]);
   async function reloadHistory() {
     setHistory(await api.foodHistory());
   }
@@ -84,6 +91,7 @@ export function FoodSearchPage() {
   }, []);
   function afterLogged() {
     setNotice(t("Meal logged!"));
+    refreshTotals();
     void reloadHistory().catch(() => {});
   }
   async function addDefault(
@@ -147,6 +155,7 @@ export function FoodSearchPage() {
     });
     setSelectedRecipe(null);
     announceRewards(res.rewards, cheer());
+    refreshTotals();
   }
 
   const loadFavorites = useCallback(async () => {
@@ -158,9 +167,23 @@ export function FoodSearchPage() {
     }
   }, []);
 
-  function openTab(next: Tab) {
+  function openTab(next: LoggerTab) {
     setTab(next);
-    if (next === "favorites") void loadFavorites();
+  }
+  // The Library tab shows the starred list; load it whenever it is empty.
+  useEffect(() => {
+    if (tab === "library" && favorites === null) void loadFavorites();
+  }, [tab, favorites, loadFavorites]);
+  function onTablistKey(event: KeyboardEvent<HTMLDivElement>) {
+    const delta =
+      event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!delta) return;
+    event.preventDefault();
+    const index = LOGGER_TABS.indexOf(tab);
+    const next =
+      LOGGER_TABS[(index + delta + LOGGER_TABS.length) % LOGGER_TABS.length];
+    openTab(next);
+    document.getElementById(`logger-tab-${next}`)?.focus();
   }
 
   async function openFood(id: string) {
@@ -195,43 +218,59 @@ export function FoodSearchPage() {
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight text-label-stone-900">
-          {t("Foods")}
-        </h1>
+      <div className="flex min-w-0 items-center gap-2">
         <Link
           to="/"
-          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
+          aria-label={t("← Home")}
+          className="icon-button shrink-0"
         >
-          {t("← Home")}
+          <ArrowLeft size={20} strokeWidth={1.75} />
         </Link>
+        <h1 className="min-w-0 truncate text-2xl font-semibold tracking-tight text-label-stone-900">
+          {t("Foods")}
+        </h1>
+        <button
+          type="button"
+          className="logger-totals"
+          onClick={() => navigate("/today")}
+          aria-label={t("Today's calories · open Food Log")}
+        >
+          {!daySummary
+            ? "…"
+            : daySummary.targets
+              ? t("{{value1}} / {{value2}} kcal", {
+                  value1: Math.round(daySummary.totals.energyKcal),
+                  value2: daySummary.targets.caloriesKcal,
+                })
+              : `${Math.round(daySummary.totals.energyKcal)} ${t("kcal")}`}
+        </button>
       </div>
 
       <div
-        className="grid grid-cols-4 gap-1 border-b border-border pb-2"
+        className="logger-tabs"
         role="tablist"
+        aria-label={t("Log food")}
+        onKeyDown={onTablistKey}
       >
         {(
           [
-            ["scan", "Scan", Camera],
+            ["scan", "Scan", ScanBarcode],
             ["search", "Search", Search],
-            ["ai", "AI", Sparkles],
             ["quick", "Quick add", Zap],
+            ["library", "Library", Star],
+            ["describe", "Describe", Sparkles],
           ] as const
         ).map(([id, label, Icon]) => (
           <button
             key={id}
+            id={`logger-tab-${id}`}
             type="button"
             role="tab"
             aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
             onClick={() => openTab(id)}
-            className={`flex min-h-11 flex-wrap items-center justify-center gap-1 rounded-lg px-1 text-sm font-semibold ${
-              tab === id
-                ? "bg-indicator-amber-500 text-primary-foreground"
-                : "text-label-stone-700 hover:bg-tint-amber-50"
-            }`}
           >
-            <Icon size={17} />
+            <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
             {t(label)}
           </button>
         ))}
@@ -252,14 +291,6 @@ export function FoodSearchPage() {
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          className="flex min-h-11 items-center gap-1 text-sm font-semibold"
-          onClick={() => openTab(tab === "favorites" ? "search" : "favorites")}
-        >
-          <Star size={17} />
-          {t("Favorites")}
-        </button>
       </div>
       {notice && (
         <p aria-live="polite" className="text-sm text-protein">
@@ -269,7 +300,18 @@ export function FoodSearchPage() {
       {tab === "quick" && (
         <QuickAddForm mealType={mealType} onLogged={afterLogged} />
       )}
-      {tab === "ai" && <TextLogBox onLogged={afterLogged} />}
+      {tab === "describe" && (
+        <>
+          <TextLogBox onLogged={afterLogged} />
+          <Link
+            to="/photo"
+            className="inline-flex min-h-11 items-center gap-2 self-start rounded-2xl border border-control-border bg-surface px-4 font-semibold text-label-stone-800"
+          >
+            <Camera size={18} strokeWidth={1.75} aria-hidden="true" />
+            {t("Photo scan")}
+          </Link>
+        </>
+      )}
 
       {detailError ? (
         <p className="text-sm text-label-red-700" role="alert">
@@ -347,7 +389,7 @@ export function FoodSearchPage() {
         </SearchTab>
       ) : null}
 
-      {tab === "favorites" ? (
+      {tab === "library" ? (
         favoritesError ? (
           <p className="text-sm text-label-red-700" role="alert">
             {favoritesError}
