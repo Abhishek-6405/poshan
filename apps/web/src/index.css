@@ -568,6 +568,25 @@ body:has(.home-food-search) .app-page { padding-bottom: calc(var(--shell-nav-hei
 .logger-pill-log { flex: 1; min-width: 0; min-height: 48px; padding-inline: 16px; border-radius: 999px; background: var(--color-action-surface); color: var(--color-mango); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--shadow-ledge); }
 .logger-pill-log:disabled { opacity: 0.6; }
 .logger-pill-clear { flex-shrink: 0; min-height: 48px; padding-inline: 14px; border-radius: 999px; border: 1px solid var(--color-control-border); background: var(--color-surface); color: var(--color-ink); font-weight: 600; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.detail-actions > button, .detail-actions > a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 12px; border: 1px solid var(--color-control-border); border-radius: 999px; background: var(--color-surface); color: var(--color-ink); font-size: 13px; font-weight: 600; }
+.detail-actions > button:disabled { opacity: 0.5; }
+.detail-macro-pills { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; flex: 1; justify-content: flex-end; }
+.detail-pill { display: inline-flex; align-items: center; min-height: 28px; padding-inline: 10px; border-radius: 999px; background: color-mix(in srgb, var(--pill-color) 16%, var(--color-surface)); color: var(--color-ink); font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pill-color) 45%, transparent); }
+.detail-unit-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.detail-unit-row::-webkit-scrollbar { display: none; }
+.detail-unit-row > button { flex-shrink: 0; }
+.detail-rings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.detail-ring { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-align: center; }
+.detail-ring-circle { position: relative; display: grid; place-items: center; width: min(56px, 100%); aspect-ratio: 1; }
+.detail-ring-circle svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.detail-ring-circle circle { fill: none; stroke: var(--color-ledge); stroke-width: 4; }
+.detail-ring-circle circle.detail-ring-fill { stroke: var(--ring-color); stroke-linecap: round; }
+.detail-ring-circle strong { font-size: 12px; font-variant-numeric: tabular-nums; }
+.detail-ring-label { font-size: 12px; font-weight: 600; color: var(--color-muted); overflow-wrap: anywhere; }
+.detail-ring-amount { font-size: 11px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.detail-breakdown-track { height: 3px; margin-top: 4px; border-radius: 999px; background: var(--color-ledge); overflow: hidden; }
+.detail-breakdown-track > div { height: 100%; border-radius: inherit; background: var(--color-carbs); }
 
 /* Diary-only layout and controls; shared macro styles live inside DayProgress. */
 .diary-page { min-width: 0; }
