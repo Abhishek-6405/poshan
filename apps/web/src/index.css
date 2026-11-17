@@ -556,6 +556,18 @@ body:has(.home-food-search) .app-page { padding-bottom: calc(var(--shell-nav-hei
 .logger-tabs button[aria-selected="true"] { color: var(--color-ink); font-weight: 700; border-bottom-color: var(--color-mango-deep); }
 .logger-tabs button svg { flex-shrink: 0; }
 .logger-totals { margin-left: auto; display: inline-flex; align-items: center; flex-shrink: 0; min-height: 40px; padding: 2px 12px; border: 1px solid var(--color-control-border); border-radius: 999px; background: var(--color-surface); color: var(--color-ink); font-size: 13px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.logger-mark { background: var(--color-mango-wash); color: inherit; border-radius: 3px; }
+.logger-result-row { display: flex; align-items: center; gap: 8px; padding-inline: 4px; border-bottom: 1px solid var(--color-divider); border-radius: 12px; }
+.logger-result-row:last-child { border-bottom: 0; }
+.logger-result-selected { background: var(--color-mint-wash); }
+.logger-select-toggle { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border: 2px solid var(--color-control-border); border-radius: 50%; background: var(--color-surface); color: var(--color-ink); }
+.logger-select-toggle[aria-pressed="true"] { border-color: var(--color-protein); background: var(--color-protein); color: var(--color-surface); }
+.logger-select-toggle:disabled { opacity: 0.4; }
+.logger-pill-spacer { height: 72px; flex-shrink: 0; }
+.logger-pill { position: fixed; z-index: 28; bottom: calc(var(--shell-nav-height) + 16px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: calc(min(100%, 430px) - 40px); }
+.logger-pill-log { flex: 1; min-width: 0; min-height: 48px; padding-inline: 16px; border-radius: 999px; background: var(--color-action-surface); color: var(--color-mango); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--shadow-ledge); }
+.logger-pill-log:disabled { opacity: 0.6; }
+.logger-pill-clear { flex-shrink: 0; min-height: 48px; padding-inline: 14px; border-radius: 999px; border: 1px solid var(--color-control-border); background: var(--color-surface); color: var(--color-ink); font-weight: 600; }
 
 /* Diary-only layout and controls; shared macro styles live inside DayProgress. */
 .diary-page { min-width: 0; }

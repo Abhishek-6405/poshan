@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Camera, Plus, ScanBarcode, Search, Sparkles, Star, Zap } from "lucide-react";
+import { ArrowLeft, Camera, Check, Plus, ScanBarcode, Search, Sparkles, Star, Zap } from "lucide-react";
 import {
   BarcodeSchema,
   MEAL_TYPES,
@@ -42,6 +42,15 @@ import { FoodIcon } from "../../components/FoodIcon.tsx";
 import { QuickAddForm } from "./FoodEntryForms.tsx";
 import { TextLogBox } from "../today/TextLogBox.tsx";
 import { LOGGER_TABS, loggerTabFromParam, type LoggerTab } from "./logger-tabs.ts";
+import {
+  groupResults,
+  highlightSegments,
+  nutritionLine,
+  selectionTotalKcal,
+  toggleSelection,
+  type SearchGroupKey,
+  type SelectionEntry,
+} from "./search-groups.ts";
 import {
   currentMealType,
   MEAL_TYPE_LABELS,
@@ -128,6 +137,53 @@ export function FoodSearchPage() {
   const [selectedRecipe, setSelectedRecipe] = useState<RecipeSummary | null>(
     null,
   );
+  const [selection, setSelection] = useState<Map<string, SelectionEntry>>(
+    () => new Map(),
+  );
+  const [selectNotice, setSelectNotice] = useState("");
+  const [loggingSelection, setLoggingSelection] = useState(false);
+  const historyIds = new Set(
+    [...(history?.recent ?? []), ...(history?.picks ?? [])].map(
+      (entry) => entry.food.id,
+    ),
+  );
+
+  function toggleSelect(food: FoodSummary) {
+    if (!food.defaultUnit) return;
+    const quantity = defaultQuantityFor(food.defaultUnit);
+    const line = nutritionLine(food.nutrientsPer100g, food.defaultUnit, quantity);
+    const { selection: next, capped } = toggleSelection(selection, {
+      foodId: food.id,
+      quantity,
+      unitName: food.defaultUnit.name,
+      kcal: line?.kcal ?? null,
+    });
+    setSelection(next);
+    setSelectNotice(capped ? t("You can log up to 30 foods at once.") : "");
+  }
+
+  async function logSelection() {
+    if (loggingSelection || selection.size === 0) return;
+    setLoggingSelection(true);
+    setSelectNotice("");
+    try {
+      const res = await api.createMeal({
+        mealType,
+        items: [...selection.values()].map((entry) => ({
+          foodId: entry.foodId,
+          quantity: entry.quantity,
+          unitName: entry.unitName,
+        })),
+      });
+      setSelection(new Map());
+      announceRewards(res.rewards, cheer());
+      afterLogged();
+    } catch (error) {
+      setSelectNotice(errorText(error, t("Could not log this meal.")));
+    } finally {
+      setLoggingSelection(false);
+    }
+  }
 
   async function addFoodToLog({
     food,
@@ -327,9 +383,10 @@ export function FoodSearchPage() {
           setRecipes={setRecipes}
           onOpen={openFood}
           onOpenRecipe={setSelectedRecipe}
-          onAdd={(food) => void addDefault(food)}
-          adding={adding}
           onQuickAdd={() => openTab("quick")}
+          historyIds={historyIds}
+          selection={selection}
+          onToggleSelect={toggleSelect}
         >
           {history && history.recent.length > 0 && (
             <section aria-label={t("Recent")}>
@@ -430,6 +487,43 @@ export function FoodSearchPage() {
           onLog={logRecipe}
         />
       ) : null}
+
+      {tab === "search" && selectNotice && (
+        <p role="status" className="text-sm text-label-stone-600">
+          {selectNotice}
+        </p>
+      )}
+      {tab === "search" && selection.size > 0 && (
+        <>
+          <div className="logger-pill-spacer" aria-hidden="true" />
+          <div className="logger-pill">
+            <button
+              type="button"
+              className="logger-pill-log"
+              disabled={loggingSelection}
+              onClick={() => void logSelection()}
+            >
+              {loggingSelection
+                ? t("Logging…")
+                : t("Log Foods ({{value1}}) · {{value2}} kcal", {
+                    value1: selection.size,
+                    value2: selectionTotalKcal(selection),
+                  })}
+            </button>
+            <button
+              type="button"
+              className="logger-pill-clear"
+              disabled={loggingSelection}
+              onClick={() => {
+                setSelection(new Map());
+                setSelectNotice("");
+              }}
+            >
+              {t("Clear")}
+            </button>
+          </div>
+        </>
+      )}
     </main>
   );
 }
@@ -441,10 +535,11 @@ function SearchTab({
   setRecipes,
   onOpen,
   onOpenRecipe,
-  onAdd,
-  adding,
   children,
   onQuickAdd,
+  historyIds,
+  selection,
+  onToggleSelect,
 }: {
   results: FoodSummary[];
   setResults: (items: FoodSummary[]) => void;
@@ -452,10 +547,11 @@ function SearchTab({
   setRecipes: (items: RecipeSummary[]) => void;
   onOpen: (id: string) => void;
   onOpenRecipe: (recipe: RecipeSummary) => void;
-  onAdd: (food: FoodSummary) => void;
-  adding: boolean;
   children: ReactNode;
   onQuickAdd: () => void;
+  historyIds: ReadonlySet<string>;
+  selection: ReadonlyMap<string, SelectionEntry>;
+  onToggleSelect: (food: FoodSummary) => void;
 }) {
   useLocale();
   const [query, setQuery] = useState("");
@@ -594,14 +690,136 @@ function SearchTab({
         </ul>
       ) : null}
       {visible.length > 0 ? (
-        <FoodList
-          foods={visible}
-          onOpen={onOpen}
-          onAdd={onAdd}
-          adding={adding}
-        />
+        <>
+          {groupResults(visible, historyIds).map((group) => (
+            <section key={group.key} aria-label={groupLabel(group.key)}>
+              <h2 className="mb-1 flex items-baseline gap-2 font-semibold">
+                {groupLabel(group.key)}
+                <span className="text-sm font-semibold text-label-stone-500">
+                  {group.items.length}
+                </span>
+              </h2>
+              <ul className="flex flex-col">
+                {group.items.map((food) => (
+                  <ResultRow
+                    key={food.id}
+                    food={food}
+                    query={term}
+                    selected={selection.has(food.id)}
+                    onOpen={() => onOpen(food.id)}
+                    onToggle={() => onToggleSelect(food)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
       ) : null}
     </>
+  );
+}
+
+function groupLabel(key: SearchGroupKey): string {
+  switch (key) {
+    case "history":
+      return t("From history");
+    case "custom":
+      return t("My foods");
+    case "branded":
+      return t("Branded");
+    case "common":
+      return t("Common");
+  }
+}
+
+function Highlighted({ text, query }: { text: string; query: string }) {
+  return (
+    <>
+      {highlightSegments(text, query).map((segment, index) =>
+        segment.matched ? (
+          <mark key={index} className="logger-mark">
+            {segment.text}
+          </mark>
+        ) : (
+          <span key={index}>{segment.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function ResultRow({
+  food,
+  query,
+  selected,
+  onOpen,
+  onToggle,
+}: {
+  food: FoodSummary;
+  query: string;
+  selected: boolean;
+  onOpen: () => void;
+  onToggle: () => void;
+}) {
+  useLocale();
+  const unit = food.defaultUnit;
+  const quantity = unit ? defaultQuantityFor(unit) : 1;
+  const line = nutritionLine(food.nutrientsPer100g, unit, quantity);
+  return (
+    <li
+      className={`logger-result-row${selected ? " logger-result-selected" : ""}`}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left"
+      >
+        <FoodIcon food={food} />
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-label-stone-900">
+              <Highlighted text={foodName(food)} query={query} />
+            </span>
+            {food.isFavorite ? (
+              <span className="text-label-amber-500" aria-label={t("Favorite")}>
+                <Star size={16} fill="currentColor" />
+              </span>
+            ) : null}
+            <FoodDataBadge food={food} />
+            {food.matchesDiet === false ? <DietMismatchBadge /> : null}
+          </span>
+          {line ? (
+            <span className="block text-xs text-muted">
+              {t("{{kcal}} kcal · {{protein}}P · {{fat}}F · {{carbs}}C · {{grams}} g", {
+                kcal: line.kcal,
+                protein: line.proteinG,
+                fat: line.fatG,
+                carbs: line.carbsG,
+                grams: line.grams,
+              })}
+              {` · ${line.quantity} ${unitLabel(line.unitName)}`}
+            </span>
+          ) : (
+            <span className="block text-xs text-muted">
+              {t("No portion info")}
+            </span>
+          )}
+          {food.source === "OPEN_FOOD_FACTS" ? (
+            <OpenFoodFactsCredit barcode={food.barcode} />
+          ) : null}
+        </span>
+      </button>
+      <button
+        type="button"
+        className="logger-select-toggle"
+        disabled={!unit || !line}
+        aria-pressed={selected}
+        aria-label={t("Select {{value1}}", { value1: foodName(food) })}
+        onClick={onToggle}
+      >
+        {selected ? <Check size={18} strokeWidth={2.5} /> : <Plus size={18} />}
+      </button>
+    </li>
   );
 }
 
