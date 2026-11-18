@@ -14,6 +14,8 @@ import { api } from "../../lib/api.ts";
 import { t, useLocale, errorMessage } from "../../i18n/index.ts";
 import { FoodIcon } from "../../components/FoodIcon.tsx";
 import { Button } from "../../components/ui.tsx";
+import { parsePortionInput } from "./detail-math.ts";
+import { quickAddEstimate } from "./library.ts";
 
 const fields = [
   ["energyKcal", "Calories (kcal)"],
@@ -35,6 +37,15 @@ const emptyFood: MyFoodInput = {
   fatG: 0,
 };
 
+/** Quick-add numbers may be 0 (unlike portions); comma decimals accepted. */
+function parseQuickAddField(text: string, max: number): number | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  if (trimmed === "0" || /^0?[.,]0*$/.test(trimmed)) return 0;
+  const value = parsePortionInput(trimmed);
+  return value !== null && value <= max ? value : null;
+}
+
 export function QuickAddForm({
   mealType,
   onLogged,
@@ -52,8 +63,32 @@ export function QuickAddForm({
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const parsed = {
+    energyKcal: parseQuickAddField(values.energyKcal, 10000),
+    proteinG: parseQuickAddField(values.proteinG, 1000),
+    carbsG: parseQuickAddField(values.carbsG, 1000),
+    fatG: parseQuickAddField(values.fatG, 1000),
+  };
+  const estimate = quickAddEstimate(
+    parsed.proteinG,
+    parsed.carbsG,
+    parsed.fatG,
+  );
+  const anyMacroFilled =
+    parsed.proteinG !== null || parsed.carbsG !== null || parsed.fatG !== null;
+  const mismatch =
+    estimate !== null &&
+    estimate > 0 &&
+    anyMacroFilled &&
+    parsed.energyKcal !== null &&
+    Math.abs(parsed.energyKcal - estimate) / estimate > 0.2;
+  const invalidField = (
+    ["energyKcal", "proteinG", "carbsG", "fatG"] as const
+  ).some((key) => values[key].trim() !== "" && parsed[key] === null);
+  const canSubmit = parsed.energyKcal !== null && !invalidField;
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!canSubmit) return;
     setBusy(true);
     setError("");
     try {
@@ -63,10 +98,10 @@ export function QuickAddForm({
           {
             quickAdd: true,
             name: name.trim() || undefined,
-            energyKcal: Number(values.energyKcal),
-            proteinG: Number(values.proteinG),
-            carbsG: Number(values.carbsG),
-            fatG: Number(values.fatG),
+            energyKcal: parsed.energyKcal ?? 0,
+            proteinG: parsed.proteinG ?? 0,
+            carbsG: parsed.carbsG ?? 0,
+            fatG: parsed.fatG ?? 0,
           },
         ],
       });
@@ -100,11 +135,10 @@ export function QuickAddForm({
               {t(label)}
               <input
                 className={inputClass}
-                type="number"
-                min={0}
-                max={key === "energyKcal" ? 10000 : 1000}
-                step="any"
+                type="text"
+                inputMode="decimal"
                 required={key === "energyKcal"}
+                aria-label={t(label)}
                 value={values[key as keyof typeof values]}
                 onChange={(event) =>
                   setValues((previous) => ({
@@ -116,8 +150,39 @@ export function QuickAddForm({
             </label>
           ))}
       </div>
+      {estimate !== null && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <span aria-live="polite">
+            {t("Estimated calories from macros: {{value1}} kcal", {
+              value1: estimate,
+            })}
+          </span>
+          <button
+            type="button"
+            className="min-h-9 rounded-full border border-border px-3 font-semibold text-ink"
+            onClick={() =>
+              setValues((previous) => ({
+                ...previous,
+                energyKcal: String(estimate),
+              }))
+            }
+          >
+            {t("Use estimate")}
+          </button>
+        </div>
+      )}
+      {mismatch && (
+        <p role="status" className="text-sm text-muted">
+          {t("Your calories and macros don't quite match.")}
+        </p>
+      )}
+      {invalidField && (
+        <p role="status" className="text-sm text-muted">
+          {t("Enter a valid amount above zero.")}
+        </p>
+      )}
       {error && <p role="alert">{errorMessage(error)}</p>}
-      <Button disabled={busy} type="submit">
+      <Button disabled={busy || !canSubmit} type="submit">
         <Zap size={18} />
         {t("Log Quick add")}
       </Button>

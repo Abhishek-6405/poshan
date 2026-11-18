@@ -43,6 +43,12 @@ import { QuickAddForm } from "./FoodEntryForms.tsx";
 import { TextLogBox } from "../today/TextLogBox.tsx";
 import { LOGGER_TABS, loggerTabFromParam, type LoggerTab } from "./logger-tabs.ts";
 import {
+  filterLibrary,
+  mergeLibrary,
+  sortLibrary,
+  type LibraryEntryType,
+} from "./library.ts";
+import {
   groupResults,
   highlightSegments,
   nutritionLine,
@@ -222,14 +228,46 @@ export function FoodSearchPage() {
       setFavoritesError(errorText(err, t("Could not load favorites")));
     }
   }, []);
+  const [myFoods, setMyFoods] = useState<FoodDetail[] | null>(null);
+  const [myFoodsError, setMyFoodsError] = useState<string | null>(null);
+  const [libraryRecipes, setLibraryRecipes] = useState<RecipeSummary[] | null>(
+    null,
+  );
+  const [recipesError, setRecipesError] = useState<string | null>(null);
+  const [libraryLoaded, setLibraryLoaded] = useState(false);
+  const loadLibrary = useCallback(async () => {
+    // Each list fails independently so the others still show.
+    await Promise.all([
+      loadFavorites(),
+      api
+        .myFoods()
+        .then((res) => {
+          setMyFoods(res.items);
+          setMyFoodsError(null);
+        })
+        .catch((err: unknown) =>
+          setMyFoodsError(errorText(err, t("Could not load your foods"))),
+        ),
+      api
+        .listRecipes()
+        .then((res) => {
+          setLibraryRecipes(res.recipes);
+          setRecipesError(null);
+        })
+        .catch((err: unknown) =>
+          setRecipesError(errorText(err, t("Could not load your recipes"))),
+        ),
+    ]);
+    setLibraryLoaded(true);
+  }, [loadFavorites]);
 
   function openTab(next: LoggerTab) {
     setTab(next);
   }
-  // The Library tab shows the starred list; load it whenever it is empty.
+  // Load the Library lists the first time the tab opens.
   useEffect(() => {
-    if (tab === "library" && favorites === null) void loadFavorites();
-  }, [tab, favorites, loadFavorites]);
+    if (tab === "library" && !libraryLoaded) void loadLibrary();
+  }, [tab, libraryLoaded, loadLibrary]);
   function onTablistKey(event: KeyboardEvent<HTMLDivElement>) {
     const delta =
       event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -447,24 +485,19 @@ export function FoodSearchPage() {
       ) : null}
 
       {tab === "library" ? (
-        favoritesError ? (
-          <p className="text-sm text-label-red-700" role="alert">
-            {favoritesError}
-          </p>
-        ) : favorites === null ? (
-          <p className="text-label-stone-600">{t("Loading favorites…")}</p>
-        ) : favorites.length === 0 ? (
-          <p className="rounded-3xl bg-surface/80 p-6 text-label-stone-600 ring-1 ring-line-amber-100">
-            {t("No favorites yet. Star any food to save it here.")}
-          </p>
-        ) : (
-          <FoodList
-            foods={favorites}
-            onOpen={openFood}
-            onAdd={(food) => void addDefault(food)}
-            adding={adding}
-          />
-        )
+        <LibraryTab
+          favorites={favorites}
+          favoritesError={favoritesError}
+          myFoods={myFoods}
+          myFoodsError={myFoodsError}
+          recipes={libraryRecipes}
+          recipesError={recipesError}
+          loaded={libraryLoaded}
+          onOpen={openFood}
+          onOpenRecipe={setSelectedRecipe}
+          selection={selection}
+          onToggleSelect={toggleSelect}
+        />
       ) : null}
 
       {tab === "scan" ? <ScanTab onFound={setSelected} /> : null}
@@ -488,12 +521,12 @@ export function FoodSearchPage() {
         />
       ) : null}
 
-      {tab === "search" && selectNotice && (
+      {(tab === "search" || tab === "library") && selectNotice && (
         <p role="status" className="text-sm text-label-stone-600">
           {selectNotice}
         </p>
       )}
-      {tab === "search" && selection.size > 0 && (
+      {(tab === "search" || tab === "library") && selection.size > 0 && (
         <>
           <div className="logger-pill-spacer" aria-hidden="true" />
           <div className="logger-pill">
@@ -752,12 +785,14 @@ function ResultRow({
   food,
   query,
   selected,
+  badge,
   onOpen,
   onToggle,
 }: {
   food: FoodSummary;
   query: string;
   selected: boolean;
+  badge?: string;
   onOpen: () => void;
   onToggle: () => void;
 }) {
@@ -780,6 +815,7 @@ function ResultRow({
             <span className="font-semibold text-label-stone-900">
               <Highlighted text={foodName(food)} query={query} />
             </span>
+            {badge ? <span className="logger-type-badge">{badge}</span> : null}
             {food.isFavorite ? (
               <span className="text-label-amber-500" aria-label={t("Favorite")}>
                 <Star size={16} fill="currentColor" />
@@ -914,6 +950,151 @@ function FoodList({
         );
       })}
     </ul>
+  );
+}
+
+function libraryTypeLabel(type: LibraryEntryType): string {
+  switch (type) {
+    case "favorite":
+      return t("Favorite");
+    case "custom":
+      return t("My food");
+    case "recipe":
+      return t("My recipe");
+  }
+}
+
+function LibraryTab({
+  favorites,
+  favoritesError,
+  myFoods,
+  myFoodsError,
+  recipes,
+  recipesError,
+  loaded,
+  onOpen,
+  onOpenRecipe,
+  selection,
+  onToggleSelect,
+}: {
+  favorites: FoodSummary[] | null;
+  favoritesError: string | null;
+  myFoods: FoodDetail[] | null;
+  myFoodsError: string | null;
+  recipes: RecipeSummary[] | null;
+  recipesError: string | null;
+  loaded: boolean;
+  onOpen: (id: string) => void;
+  onOpenRecipe: (recipe: RecipeSummary) => void;
+  selection: ReadonlyMap<string, SelectionEntry>;
+  onToggleSelect: (food: FoodSummary) => void;
+}) {
+  useLocale();
+  const [query, setQuery] = useState("");
+  if (!loaded) return <p className="text-label-stone-600">{t("Loading…")}</p>;
+  const entries = sortLibrary(
+    mergeLibrary(favorites ?? [], myFoods ?? [], recipes ?? [], (food) =>
+      foodName(food),
+    ),
+  );
+  const visible = filterLibrary(entries, query);
+  return (
+    <>
+      <label className="flex flex-col gap-1.5">
+        <span className="sr-only">{t("Search your library")}</span>
+        <input
+          className="min-h-12 rounded-2xl border border-control-border bg-control px-4 py-3 text-lg text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
+          type="search"
+          placeholder={t("Search your library")}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      {[favoritesError, myFoodsError, recipesError]
+        .filter((message): message is string => Boolean(message))
+        .map((message) => (
+          <p key={message} role="status" className="text-sm text-label-stone-600">
+            {errorMessage(message)}
+          </p>
+        ))}
+      {entries.length === 0 ? (
+        <section className="space-y-3 rounded-3xl bg-surface/80 p-6 ring-1 ring-line-amber-100">
+          <p className="text-label-stone-600">
+            {t("Nothing saved yet. Star foods, create your own, or save a recipe.")}
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              to="/my-foods"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-control-border px-3 font-semibold"
+            >
+              <Plus size={18} />
+              {t("Create my food")}
+            </Link>
+            <Link
+              to="/recipes"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-control-border px-3 font-semibold"
+            >
+              {t("My recipes")}
+            </Link>
+          </div>
+        </section>
+      ) : visible.length === 0 ? (
+        <p className="text-label-stone-600">{t("No matches in your library.")}</p>
+      ) : (
+        <ul className="flex flex-col">
+          {visible.map((entry) =>
+            entry.food ? (
+              <ResultRow
+                key={entry.key}
+                food={entry.food}
+                query={query}
+                badge={libraryTypeLabel(entry.type)}
+                selected={selection.has(entry.food.id)}
+                onOpen={() => onOpen(entry.food!.id)}
+                onToggle={() => onToggleSelect(entry.food!)}
+              />
+            ) : entry.recipe ? (
+              <li key={entry.key} className="logger-result-row">
+                <button
+                  type="button"
+                  onClick={() => onOpenRecipe(entry.recipe!)}
+                  className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left"
+                >
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-label-stone-900">
+                        <Highlighted text={entry.name} query={query} />
+                      </span>
+                      <span className="logger-type-badge">
+                        {libraryTypeLabel(entry.type)}
+                      </span>
+                    </span>
+                    <span className="block text-xs text-muted">
+                      {t("1 serving")}
+                      {` · ${Math.round(entry.recipe.perServing.energyKcal)} ${t("kcal")}`}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ) : null,
+          )}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-4">
+        <Link
+          to="/my-foods"
+          className="min-h-11 py-2 font-semibold text-label-amber-800"
+        >
+          {t("My foods")}
+        </Link>
+        <Link
+          to="/recipes"
+          className="min-h-11 py-2 font-semibold text-label-amber-800"
+        >
+          {t("My recipes")}
+        </Link>
+      </div>
+    </>
   );
 }
 

@@ -563,6 +563,7 @@ body:has(.home-food-search) .app-page { padding-bottom: calc(var(--shell-nav-hei
 .logger-select-toggle { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border: 2px solid var(--color-control-border); border-radius: 50%; background: var(--color-surface); color: var(--color-ink); }
 .logger-select-toggle[aria-pressed="true"] { border-color: var(--color-protein); background: var(--color-protein); color: var(--color-surface); }
 .logger-select-toggle:disabled { opacity: 0.4; }
+.logger-type-badge { display: inline-flex; align-items: center; min-height: 20px; padding-inline: 8px; border-radius: 999px; background: var(--color-ledge); color: var(--color-muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .logger-pill-spacer { height: 72px; flex-shrink: 0; }
 .logger-pill { position: fixed; z-index: 28; bottom: calc(var(--shell-nav-height) + 16px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: calc(min(100%, 430px) - 40px); }
 .logger-pill-log { flex: 1; min-width: 0; min-height: 48px; padding-inline: 16px; border-radius: 999px; background: var(--color-action-surface); color: var(--color-mango); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--shadow-ledge); }
