@@ -588,6 +588,25 @@ body:has(.home-food-search) .app-page { padding-bottom: calc(var(--shell-nav-hei
 .detail-ring-amount { font-size: 11px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
 .detail-breakdown-track { height: 3px; margin-top: 4px; border-radius: 999px; background: var(--color-ledge); overflow: hidden; }
 .detail-breakdown-track > div { height: 100%; border-radius: inherit; background: var(--color-carbs); }
+.nutrition-pager { display: flex; align-items: flex-start; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: -4px; transition: height 0.2s ease; }
+.nutrition-pager::-webkit-scrollbar { display: none; }
+.nutrition-page { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; padding-inline: 4px; }
+@media (prefers-reduced-motion: reduce) { .nutrition-pager { scroll-behavior: auto; transition: none; } }
+.nutrition-numbers { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.nutrition-week-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 10px; }
+.nutrition-week-day { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; font-size: 12px; color: var(--color-muted); }
+.nutrition-week-day[data-today="true"] { color: var(--color-ink); font-weight: 700; }
+.nutrition-week-bar { display: flex; align-items: flex-end; width: min(18px, 100%); height: 64px; border-radius: 6px; background: var(--color-ledge); overflow: hidden; }
+.nutrition-week-bar > span { display: block; width: 100%; border-radius: inherit; background: var(--color-calories); }
+.nutrition-week-skeleton { height: 120px; margin-top: 10px; border-radius: 14px; background: var(--color-ledge); }
+.nutrition-pager-controls { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 6px; }
+.nutrition-pager-controls > button:not(.nutrition-dot) { display: grid; place-items: center; width: 40px; height: 40px; color: var(--color-muted); }
+.nutrition-pager-controls > button:disabled { opacity: 0.35; }
+.nutrition-dot { width: 24px; height: 24px; position: relative; }
+.nutrition-dot::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: 8px; height: 8px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--color-control-border); }
+.nutrition-dot[aria-pressed="true"]::after { width: 10px; height: 10px; background: var(--color-mango-deep); }
+.insight-card { display: block; min-width: 0; }
+.insight-sparkline { display: block; width: 100%; height: 36px; margin-block: 6px; }
 
 /* Diary-only layout and controls; shared macro styles live inside DayProgress. */
 .diary-page { min-width: 0; }

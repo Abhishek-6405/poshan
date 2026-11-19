@@ -16,7 +16,8 @@ import { api, useAuthStore } from "../../lib/api.ts";
 import { useWorld } from "../../lib/world.ts";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { Card, ProgressBar } from "../../components/ui.tsx";
-import { Thali } from "../../components/Thali.tsx";
+import { NutritionPager } from "./NutritionPager.tsx";
+import { InsightCards } from "./InsightCards.tsx";
 
 export function HomePage() {
   useLocale();
@@ -174,28 +175,19 @@ export function HomePage() {
             </Link>
           );
         })()}
-      <Card>
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold">{t("Today's thali")}</h2>
-          <Link
-            className="flex min-h-11 items-center text-mango-deep font-semibold"
-            to="/today"
-          >
-            {t("Details")}
-          </Link>
-        </div>
-        {dash ? (
-          <Thali day={dash.day} />
-        ) : (
-          <p role="status">{error || t("Loading your thali…")}</p>
-        )}
-      </Card>
+      <NutritionPager
+        dash={dash}
+        loadError={error}
+        today={localToday}
+        timezone={me?.profile?.timezone ?? "Asia/Kolkata"}
+      />
       <CompactQuests
         world={homeWorld}
         error={errorMessage(worldError)}
         busy={worldBusy}
         run={runWorldAction}
       />
+      <InsightCards dash={dash} />
       <Card>
         <h2 className="text-sm font-bold text-muted">{t("This week")}</h2>
         {dash?.weekly ? (
