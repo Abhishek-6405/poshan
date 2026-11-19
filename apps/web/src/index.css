@@ -607,6 +607,12 @@ body:has(.home-food-search) .app-page { padding-bottom: calc(var(--shell-nav-hei
 .nutrition-dot[aria-pressed="true"]::after { width: 10px; height: 10px; background: var(--color-mango-deep); }
 .insight-card { display: block; min-width: 0; }
 .insight-sparkline { display: block; width: 100%; height: 36px; margin-block: 6px; }
+.habit-card { display: block; min-width: 0; }
+.habit-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
+.habit-dot { width: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--color-ledge); }
+.habit-dot[data-done="true"] { background: var(--color-protein); }
+.habit-dot[data-today="true"] { box-shadow: 0 0 0 2px var(--color-mango-deep); }
+.habit-skeleton { height: 64px; margin-top: 8px; border-radius: 12px; background: var(--color-ledge); }
 
 /* Diary-only layout and controls; shared macro styles live inside DayProgress. */
 .diary-page { min-width: 0; }

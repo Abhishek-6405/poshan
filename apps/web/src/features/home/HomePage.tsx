@@ -18,6 +18,7 @@ import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { Card, ProgressBar } from "../../components/ui.tsx";
 import { NutritionPager } from "./NutritionPager.tsx";
 import { InsightCards } from "./InsightCards.tsx";
+import { HabitGrids } from "./HabitGrids.tsx";
 
 export function HomePage() {
   useLocale();
@@ -82,7 +83,9 @@ export function HomePage() {
             aria-label={t("Your streak")}
           >
             <Flame size={18} />
-            {dash?.streak.current ?? 0} {t(" days")}
+            {(dash?.streak.current ?? 0) === 1
+              ? t("1 day")
+              : t("{{value1}} days", { value1: dash?.streak.current ?? 0 })}
           </Link>
           <Link
             to="/profile"
@@ -188,46 +191,22 @@ export function HomePage() {
         run={runWorldAction}
       />
       <InsightCards dash={dash} />
+      <HabitGrids
+        today={localToday}
+        timezone={me?.profile?.timezone ?? "Asia/Kolkata"}
+      />
       <Card>
-        <h2 className="text-sm font-bold text-muted">{t("This week")}</h2>
         {dash?.weekly ? (
-          <>
-            <div className="mt-2 grid grid-cols-2 gap-3">
-              <div>
-                <p className="text-sm font-semibold text-muted">
-                  {t("Target")}
-                </p>
-                <p className="font-heading text-[32px] font-extrabold leading-tight">
-                  {dash.weekly.target.caloriesKcal.toLocaleString(locale())}
-                  <span className="text-base font-bold text-muted">
-                    {t(" kcal")}
-                  </span>
-                </p>
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-muted">
-                  {t("Estimated burn")}
-                </p>
-                <p className="font-heading text-[32px] font-extrabold leading-tight">
-                  {dash.weekly.estimate.blendedTdee.toLocaleString(locale())}
-                  <span className="text-base font-bold text-muted">
-                    {" "}
-                    {t("kcal/day")}
-                  </span>
-                </p>
-              </div>
-            </div>
-            <details className="mt-3">
-              <summary className="min-h-11 cursor-pointer py-2 font-semibold text-mango-deep">
-                {t("How is this calculated?")}
-              </summary>
-              <p className="mt-1 text-sm leading-snug text-muted">
-                {t(dash.weekly.estimate.explanation)}
-              </p>
-            </details>
-          </>
+          <details>
+            <summary className="min-h-11 cursor-pointer py-2 font-semibold text-mango-deep">
+              {t("How is this calculated?")}
+            </summary>
+            <p className="mt-1 text-sm leading-snug text-muted">
+              {t(dash.weekly.estimate.explanation)}
+            </p>
+          </details>
         ) : (
-          <p className="mt-1 text-sm leading-snug text-muted">
+          <p className="text-sm leading-snug text-muted">
             {t("Your weekly plan updates from your logs and trend weight.")}
           </p>
         )}

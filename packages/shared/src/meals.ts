@@ -137,6 +137,8 @@ export const MealLogSchema = z.object({
   mealType: MealTypeSchema,
   loggedAt: z.string(),
   localDate: z.string(),
+  /** Placed on a past day after the fact; nutrition only, no XP or streak. */
+  isBackfilled: z.boolean().default(false),
   notes: z.string().nullable(),
   items: z.array(MealItemSchema),
   totals: NutritionSnapshotSchema,

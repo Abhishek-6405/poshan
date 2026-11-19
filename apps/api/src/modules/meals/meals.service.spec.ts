@@ -360,6 +360,8 @@ describe('MealsService', () => {
       expect(createdData().isBackfilled).toBe(true);
       expect(engagement.recordActivity).not.toHaveBeenCalled();
       expect(result.rewards).toBeUndefined();
+      // The response tells clients the meal is back-filled.
+      expect(result.meal?.isBackfilled).toBe(true);
     });
 
     it('a copy to today earns XP exactly as before', async () => {
@@ -371,6 +373,7 @@ describe('MealsService', () => {
       expect(createdData().isBackfilled).toBe(false);
       expect(engagement.recordActivity).toHaveBeenCalledTimes(1);
       expect(result.rewards).toEqual({ xpGained: 10 });
+      expect(result.meal?.isBackfilled).toBe(false);
     });
 
     it('rejects a future day before creating anything', async () => {

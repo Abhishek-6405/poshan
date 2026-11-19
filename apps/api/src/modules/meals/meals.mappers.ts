@@ -45,6 +45,7 @@ export function toMealDto(row: MealRow): MealLog {
     mealType: row.mealType as MealType,
     loggedAt: row.loggedAt.toISOString(),
     localDate: fromDbDate(row.localDate),
+    isBackfilled: row.isBackfilled,
     notes: row.notes,
     items: row.items.map((item) => ({
       id: item.id,

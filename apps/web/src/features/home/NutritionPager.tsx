@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { DashboardToday, MealsListResponse } from "@poshan/shared";
-import { api } from "../../lib/api.ts";
+import type { DashboardToday } from "@poshan/shared";
 import { locale, t, useLocale } from "../../i18n/index.ts";
 import { Thali } from "../../components/Thali.tsx";
+import { useMeals30 } from "./HabitGrids.tsx";
 import {
   barHeights,
   sumMealsByDate,
@@ -12,9 +12,6 @@ import {
   weekDays,
   weekTotals,
 } from "./nutrition-week.ts";
-
-/** One result per 7-day range, kept while the app stays open. */
-const weekCache = new Map<string, MealsListResponse>();
 
 const PAGES = ["daily", "weekly"] as const;
 type PageId = (typeof PAGES)[number];
@@ -36,32 +33,13 @@ export function NutritionPager({
   const dailyRef = useRef<HTMLDivElement>(null);
   const weeklyRef = useRef<HTMLDivElement>(null);
   const [pagerHeight, setPagerHeight] = useState<number | null>(null);
-  const [week, setWeek] = useState<MealsListResponse | null>(null);
-  const [weekError, setWeekError] = useState(false);
+  // Shares Home's single 30-day meals request; the week is the last 7 days.
+  const meals30 = useMeals30(today, timezone);
   const dates = weekDays(today, timezone);
-  const rangeKey = `${dates[0]}|${dates[6]}`;
-
-  // The week loads after first paint and never blocks the Thali.
-  useEffect(() => {
-    const cached = weekCache.get(rangeKey);
-    if (cached) {
-      setWeek(cached);
-      return;
-    }
-    let cancelled = false;
-    void api
-      .listMeals(rangeKey.split("|")[0], rangeKey.split("|")[1])
-      .then((response) => {
-        weekCache.set(rangeKey, response);
-        if (!cancelled) setWeek(response);
-      })
-      .catch(() => {
-        if (!cancelled) setWeekError(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [rangeKey]);
+  const week = meals30.data
+    ? meals30.data.meals.filter((meal) => meal.localDate >= dates[0])
+    : null;
+  const weekError = meals30.failed;
 
   function scrollToPage(next: PageId) {
     setPage(next);
@@ -92,7 +70,7 @@ export function NutritionPager({
   const day = dash?.day;
   const target = day?.targets ?? null;
 
-  const byDate = week ? sumMealsByDate(week.meals, dates) : null;
+  const byDate = week ? sumMealsByDate(week, dates) : null;
   const calorieValues = byDate ? dates.map((date) => byDate[date].energyKcal) : [];
   const heights = byDate
     ? barHeights(calorieValues, target?.caloriesKcal ?? null)
@@ -134,33 +112,7 @@ export function NutritionPager({
           inert={page !== "daily"}
         >
           {dash && day ? (
-            <>
-              <Thali day={day} />
-              <div className="nutrition-numbers">
-                <div>
-                  <p className="text-sm font-semibold text-muted">
-                    {t("Remaining")}
-                  </p>
-                  <p className="font-heading text-2xl font-extrabold">
-                    {(day.remaining?.caloriesKcal ?? 0).toLocaleString(locale())}
-                    <span className="text-sm font-bold text-muted">
-                      {t(" kcal")}
-                    </span>
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-semibold text-muted">
-                    {t("Target")}
-                  </p>
-                  <p className="font-heading text-2xl font-extrabold">
-                    {target ? target.caloriesKcal.toLocaleString(locale()) : "—"}
-                    <span className="text-sm font-bold text-muted">
-                      {t(" kcal")}
-                    </span>
-                  </p>
-                </div>
-              </div>
-            </>
+            <Thali day={day} />
           ) : (
             <p role="status">{loadError || t("Loading your thali…")}</p>
           )}
