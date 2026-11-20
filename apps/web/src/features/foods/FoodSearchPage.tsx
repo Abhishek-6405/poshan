@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Camera, Check, Plus, ScanBarcode, Search, Sparkles, Star, Zap } from "lucide-react";
+import { ArrowLeft, Camera, Check, ChevronDown, ChevronUp, Plus, ScanBarcode, Search, Sparkles, Star, Zap } from "lucide-react";
 import {
   BarcodeSchema,
   MEAL_TYPES,
@@ -48,6 +48,11 @@ import {
   sortLibrary,
   type LibraryEntryType,
 } from "./library.ts";
+import {
+  parseBudgetInput,
+  suggestForBudget,
+  type SuggestMode,
+} from "./budget-suggest.ts";
 import {
   groupResults,
   highlightSegments,
@@ -497,6 +502,9 @@ export function FoodSearchPage() {
           onOpenRecipe={setSelectedRecipe}
           selection={selection}
           onToggleSelect={toggleSelect}
+          daySummary={daySummary}
+          onRefreshDay={refreshTotals}
+          onSearchTab={() => openTab("search")}
         />
       ) : null}
 
@@ -976,6 +984,9 @@ function LibraryTab({
   onOpenRecipe,
   selection,
   onToggleSelect,
+  daySummary,
+  onRefreshDay,
+  onSearchTab,
 }: {
   favorites: FoodSummary[] | null;
   favoritesError: string | null;
@@ -988,9 +999,16 @@ function LibraryTab({
   onOpenRecipe: (recipe: RecipeSummary) => void;
   selection: ReadonlyMap<string, SelectionEntry>;
   onToggleSelect: (food: FoodSummary) => void;
+  daySummary: DaySummary | null;
+  onRefreshDay: () => void;
+  onSearchTab: () => void;
 }) {
   useLocale();
   const [query, setQuery] = useState("");
+  const [fitOpen, setFitOpen] = useState(false);
+  // Null until the section is first opened; then the user's text.
+  const [budgetText, setBudgetText] = useState<string | null>(null);
+  const [fitMode, setFitMode] = useState<SuggestMode>("fits");
   if (!loaded) return <p className="text-label-stone-600">{t("Loading…")}</p>;
   const entries = sortLibrary(
     mergeLibrary(favorites ?? [], myFoods ?? [], recipes ?? [], (food) =>
@@ -998,6 +1016,61 @@ function LibraryTab({
     ),
   );
   const visible = filterLibrary(entries, query);
+  const remaining = daySummary?.targets
+    ? Math.round(
+        daySummary.targets.caloriesKcal - daySummary.totals.energyKcal,
+      )
+    : null;
+  function openFit() {
+    const next = !fitOpen;
+    setFitOpen(next);
+    if (!next) return;
+    if (!daySummary) onRefreshDay();
+    // Prefill once with today's remaining calories, when they are positive.
+    if (budgetText === null)
+      setBudgetText(remaining !== null && remaining > 0 ? String(remaining) : "");
+  }
+  const text = budgetText ?? "";
+  const budget = parseBudgetInput(text);
+  const suggestions =
+    budget !== null
+      ? suggestForBudget(entries, { kcalBudget: budget, mode: fitMode })
+      : [];
+  const renderEntry = (entry: (typeof entries)[number]) =>
+    entry.food ? (
+      <ResultRow
+        key={entry.key}
+        food={entry.food}
+        query={query}
+        badge={libraryTypeLabel(entry.type)}
+        selected={selection.has(entry.food.id)}
+        onOpen={() => onOpen(entry.food!.id)}
+        onToggle={() => onToggleSelect(entry.food!)}
+      />
+    ) : entry.recipe ? (
+      <li key={entry.key} className="logger-result-row">
+        <button
+          type="button"
+          onClick={() => onOpenRecipe(entry.recipe!)}
+          className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left"
+        >
+          <span className="min-w-0">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-label-stone-900">
+                <Highlighted text={entry.name} query={query} />
+              </span>
+              <span className="logger-type-badge">
+                {libraryTypeLabel(entry.type)}
+              </span>
+            </span>
+            <span className="block text-xs text-muted">
+              {t("1 serving")}
+              {` · ${Math.round(entry.recipe.perServing.energyKcal)} ${t("kcal")}`}
+            </span>
+          </span>
+        </button>
+      </li>
+    ) : null;
   return (
     <>
       <label className="flex flex-col gap-1.5">
@@ -1010,6 +1083,87 @@ function LibraryTab({
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
+      <section className="rounded-3xl bg-surface/80 ring-1 ring-line-amber-100">
+        <button
+          type="button"
+          className="budget-toggle"
+          aria-expanded={fitOpen}
+          onClick={openFit}
+        >
+          <span>{t("What fits my day?")}</span>
+          {fitOpen ? (
+            <ChevronUp size={18} strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <ChevronDown size={18} strokeWidth={1.75} aria-hidden="true" />
+          )}
+        </button>
+        {fitOpen && (
+          <div className="budget-body">
+            <label className="flex flex-wrap items-center gap-2 text-sm font-semibold text-label-stone-700">
+              {t("Calories to use")}
+              <input
+                className="min-h-11 w-28 rounded-xl border border-control-border bg-control px-3 text-center font-bold"
+                type="text"
+                inputMode="decimal"
+                value={text}
+                onChange={(event) => setBudgetText(event.target.value)}
+              />
+              <span className="text-label-stone-500">{t("kcal")}</span>
+            </label>
+            <div
+              role="radiogroup"
+              aria-label={t("What fits my day?")}
+              className="budget-modes"
+            >
+              {(
+                [
+                  ["fits", "Fits my calories"],
+                  ["protein", "Higher protein"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={fitMode === id}
+                  onClick={() => setFitMode(id)}
+                >
+                  {fitMode === id && (
+                    <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                  )}
+                  {t(label)}
+                </button>
+              ))}
+            </div>
+            {text.trim() === "" ? (
+              <p role="status" className="text-sm text-label-stone-600">
+                {remaining !== null && remaining <= 0
+                  ? t(
+                      "You've reached today's target. You can still type an amount to see ideas.",
+                    )
+                  : t("Type an amount to see what fits.")}
+              </p>
+            ) : budget === null ? (
+              <p role="status" className="text-sm text-label-stone-600">
+                {t("Enter a valid amount above zero.")}
+              </p>
+            ) : suggestions.length === 0 ? (
+              <p role="status" className="text-sm text-label-stone-600">
+                {t("Nothing in your library fits that amount yet.")}{" "}
+                <button
+                  type="button"
+                  className="font-semibold text-label-amber-800 underline"
+                  onClick={onSearchTab}
+                >
+                  {t("Search")}
+                </button>
+              </p>
+            ) : (
+              <ul className="flex flex-col">{suggestions.map(renderEntry)}</ul>
+            )}
+          </div>
+        )}
+      </section>
       {[favoritesError, myFoodsError, recipesError]
         .filter((message): message is string => Boolean(message))
         .map((message) => (
@@ -1041,44 +1195,7 @@ function LibraryTab({
       ) : visible.length === 0 ? (
         <p className="text-label-stone-600">{t("No matches in your library.")}</p>
       ) : (
-        <ul className="flex flex-col">
-          {visible.map((entry) =>
-            entry.food ? (
-              <ResultRow
-                key={entry.key}
-                food={entry.food}
-                query={query}
-                badge={libraryTypeLabel(entry.type)}
-                selected={selection.has(entry.food.id)}
-                onOpen={() => onOpen(entry.food!.id)}
-                onToggle={() => onToggleSelect(entry.food!)}
-              />
-            ) : entry.recipe ? (
-              <li key={entry.key} className="logger-result-row">
-                <button
-                  type="button"
-                  onClick={() => onOpenRecipe(entry.recipe!)}
-                  className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left"
-                >
-                  <span className="min-w-0">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-label-stone-900">
-                        <Highlighted text={entry.name} query={query} />
-                      </span>
-                      <span className="logger-type-badge">
-                        {libraryTypeLabel(entry.type)}
-                      </span>
-                    </span>
-                    <span className="block text-xs text-muted">
-                      {t("1 serving")}
-                      {` · ${Math.round(entry.recipe.perServing.energyKcal)} ${t("kcal")}`}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ) : null,
-          )}
-        </ul>
+        <ul className="flex flex-col">{visible.map(renderEntry)}</ul>
       )}
       <div className="flex flex-wrap gap-4">
         <Link
