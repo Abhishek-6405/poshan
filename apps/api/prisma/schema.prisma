@@ -442,6 +442,8 @@ model MealLog {
   mealType     MealType
   loggedAt     DateTime
   localDate    DateTime       @db.Date // calendar day in the user's timezone when logged
+  /// Placed on a past day after the fact; counts for nutrition, never for XP/streaks.
+  isBackfilled Boolean        @default(false)
   notes        String?
   deletedAt    DateTime?
   createdAt    DateTime       @default(now())

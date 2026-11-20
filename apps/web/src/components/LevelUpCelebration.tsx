@@ -18,7 +18,7 @@ export function LevelUpCelebration() {
       {levelUp ? (
         <motion.div
           key="level-up"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop px-4"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -28,7 +28,7 @@ export function LevelUpCelebration() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="level-up-title"
-            className="relative flex max-h-[94svh] w-full max-w-[390px] flex-col items-center gap-4 overflow-y-auto rounded-[28px] bg-[#FFE9C7] p-5 text-center shadow-xl"
+            className="relative flex max-h-[94svh] w-full max-w-[390px] flex-col items-center gap-4 overflow-y-auto rounded-[28px] bg-celebration-wash p-5 text-center shadow-xl"
             initial={reduceMotion ? false : { scale: 0.8, y: 20 }}
             animate={reduceMotion ? {} : { scale: 1, y: 0 }}
             transition={{ type: "spring", stiffness: 260, damping: 18 }}
@@ -48,7 +48,7 @@ export function LevelUpCelebration() {
             </motion.div>
             <h2
               id="level-up-title"
-              className="text-2xl font-semibold text-stone-900"
+              className="text-2xl font-semibold text-label-stone-900"
             >
               {levelUp.companion.buddyName} {t(" is now")}{" "}
               {t(
@@ -58,7 +58,7 @@ export function LevelUpCelebration() {
               )}
               !
             </h2>
-            <p className="text-stone-700">
+            <p className="text-label-stone-700">
               {levelUp.companion.buddyName} {t(" is now")}{" "}
               <strong>
                 {t("Stage ")}
@@ -66,7 +66,7 @@ export function LevelUpCelebration() {
               </strong>
               {t("! Consistency beats perfection.")}
             </p>
-            <span className="rounded-full bg-ink px-4 py-1 font-heading font-bold text-mango-wash">
+            <span className="rounded-full bg-inverse px-4 py-1 font-heading font-bold text-inverse-accent">
               {t("LEVEL UP")}
             </span>
             {!reduceMotion && (

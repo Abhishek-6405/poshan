@@ -14,7 +14,7 @@ export default function TrendPreview({
         <Line
           type="monotone"
           dataKey="trendKg"
-          stroke="#2F8F6F"
+          stroke="var(--color-preview-trend)"
           strokeWidth={3}
           dot={false}
         />

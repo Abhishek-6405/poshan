@@ -84,7 +84,7 @@ export function BuddyPicker({
           onChange={(event) =>
             onChange({ ...value, buddyName: event.target.value })
           }
-          className="h-13 rounded-2xl border-2 border-border bg-white px-4 font-heading text-xl"
+          className="h-13 rounded-2xl border-2 border-control-border bg-control px-4 font-heading text-xl"
         />
       </label>
       <p className="text-sm text-muted">

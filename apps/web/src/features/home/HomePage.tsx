@@ -1,30 +1,28 @@
 import { errorMessage } from "../../i18n/index.ts";
 import { t, useLocale, locale } from "../../i18n/index.ts";
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   ArrowRight,
-  Camera,
+  BookOpen,
+  CalendarDays,
+  Droplets,
   Flame,
-  ScanBarcode,
-  Search,
-  TextCursorInput,
+  TrendingUp,
 } from "lucide-react";
-import type { DashboardToday } from "@poshan/shared";
+import type { DashboardToday, WorldState } from "@poshan/shared";
 import { localDateOf } from "@poshan/shared";
 import { api, useAuthStore } from "../../lib/api.ts";
 import { useWorld } from "../../lib/world.ts";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
-import { Card, Button } from "../../components/ui.tsx";
-import { Thali } from "../../components/Thali.tsx";
-import { DailyQuestsCard } from "../world/WorldPages.tsx";
-const TrendPreview = lazy(() => import("./TrendPreview.tsx"));
+import { Card, ProgressBar } from "../../components/ui.tsx";
+import { NutritionPager } from "./NutritionPager.tsx";
+import { InsightCards } from "./InsightCards.tsx";
+import { HabitGrids } from "./HabitGrids.tsx";
 
 export function HomePage() {
   useLocale();
   const me = useAuthStore((state) => state.me);
-  const clearSession = useAuthStore((state) => state.clearSession);
-  const navigate = useNavigate();
   const {
     world: homeWorld,
     error: worldError,
@@ -53,28 +51,9 @@ export function HomePage() {
       window.clearInterval(clock);
     };
   }, []);
-  async function logout() {
-    try {
-      await api.logout();
-    } finally {
-      clearSession();
-      navigate("/login", { replace: true });
-    }
-  }
   const buddy = dash?.companion ?? me?.companion;
   const buddyName = buddy?.buddyName ?? t("your buddy");
   const mood = dash?.companion.mood ?? "happy";
-  const proteinPercent = dash?.day.targets?.proteinG
-    ? dash.day.totals.proteinG / dash.day.targets.proteinG
-    : 0;
-  const message =
-    mood === "sleepy"
-      ? t("A fresh day, a fresh thali. Let’s make it a good one.")
-      : mood === "proud"
-        ? t("You’re building lovely habits. Consistency beats perfection.")
-        : proteinPercent >= 0.4 && proteinPercent < 0.6
-          ? t("Dal-icious day! You are almost halfway to your protein goal.")
-          : t("Every meal is a little check-in. Lovely to see you here!");
   const localToday = localDateOf(
     new Date(now),
     me?.profile?.timezone ?? "Asia/Kolkata",
@@ -104,12 +83,14 @@ export function HomePage() {
             aria-label={t("Your streak")}
           >
             <Flame size={18} />
-            {dash?.streak.current ?? 0} {t(" days")}
+            {(dash?.streak.current ?? 0) === 1
+              ? t("1 day")
+              : t("{{value1}} days", { value1: dash?.streak.current ?? 0 })}
           </Link>
           <Link
             to="/profile"
             aria-label={t("Profile")}
-            className="flex size-11 items-center justify-center rounded-full bg-ink font-heading font-bold text-cream"
+            className="flex size-11 items-center justify-center rounded-full bg-inverse font-heading font-bold text-cream"
           >
             {me?.user.displayName?.[0] ?? "P"}
           </Link>
@@ -133,6 +114,11 @@ export function HomePage() {
           <ArrowRight size={18} className="inline" />
         </Link>
       )}
+      {dash?.care && (
+        <Card className="!bg-tint-sky-50" role="note">
+          {t(dash.care.message)}
+        </Card>
+      )}
       <Link
         to="/buddy"
         aria-label={t("Visit {{value1}}'s home", { value1: buddyName })}
@@ -142,19 +128,22 @@ export function HomePage() {
           type={buddy?.buddyType}
           name={buddy?.buddyName}
           mood={mood}
-          size={76}
+          size={44}
         />
         <div className="min-w-0 flex-1">
-          <p className="font-semibold leading-snug">{message}</p>
-          <p className="mt-1 text-sm text-muted">
+          <p className="truncate font-bold">
+            {t("Visit {{value1}}'s home", { value1: buddyName })}
+          </p>
+          <p className="text-sm text-muted">
             {buddy?.buddyName} {t(" · Stage ")}
             {buddy?.stage ?? 1}
           </p>
-          <span className="mt-1 flex items-center gap-1 text-sm font-bold text-mango-deep">
-            {t("Visit {{value1}}'s home", { value1: buddyName })}
-            <ArrowRight size={16} aria-hidden="true" />
-          </span>
         </div>
+        <ArrowRight
+          size={18}
+          aria-hidden="true"
+          className="shrink-0 text-mango-deep"
+        />
       </Link>
       {homeWorld?.adventure &&
         !homeWorld.adventure.collected &&
@@ -189,129 +178,156 @@ export function HomePage() {
             </Link>
           );
         })()}
-      {dash?.care && (
-        <Card className="!bg-sky-50" role="note">
-          {t(dash.care.message)}
-        </Card>
-      )}
-      <Card>
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold">{t("Today's thali")}</h2>
-          <Link
-            className="flex min-h-11 items-center text-mango-deep font-semibold"
-            to="/today"
-          >
-            {t("Details")}
-          </Link>
-        </div>
-        {dash ? (
-          <Thali day={dash.day} />
-        ) : (
-          <p role="status">{error || t("Loading your thali…")}</p>
-        )}
-      </Card>
-      <section>
-        <h2 className="mb-3 text-xl font-bold">{t("Log a meal")}</h2>
-        <div className="grid grid-cols-4 gap-2">
-          {[
-            {
-              label: t("Search"),
-              Icon: Search,
-              to: "/foods",
-              wash: "bg-mango-wash",
-            },
-            {
-              label: t("Scan"),
-              Icon: ScanBarcode,
-              to: "/foods?tab=scan",
-              wash: "bg-mint-wash",
-            },
-            {
-              label: t("Type"),
-              Icon: TextCursorInput,
-              to: "/today#type",
-              wash: "bg-pink-100",
-            },
-            {
-              label: t("Photo"),
-              Icon: Camera,
-              to: "/photo",
-              wash: "bg-sky-100",
-            },
-          ].map(({ label, Icon, to, wash }) => (
-            <Link
-              key={label}
-              to={to}
-              className="card flex flex-col items-center gap-2 !rounded-[20px] !p-2 text-sm font-semibold"
-            >
-              <span
-                className={`flex size-11 items-center justify-center rounded-full ${wash}`}
-              >
-                <Icon size={22} />
-              </span>
-              {label}
-            </Link>
-          ))}
-        </div>
-      </section>
-      <DailyQuestsCard
+      <NutritionPager
+        dash={dash}
+        loadError={error}
+        today={localToday}
+        timezone={me?.profile?.timezone ?? "Asia/Kolkata"}
+      />
+      <CompactQuests
         world={homeWorld}
         error={errorMessage(worldError)}
         busy={worldBusy}
         run={runWorldAction}
       />
-      <div className="flex flex-wrap gap-4">
-        <Link
-          to="/meal-plan"
-          className="min-h-11 py-2 font-bold text-mango-deep"
-        >
-          {t("Weekly meal plan")}
-        </Link>
-        <Link to="/insights" className="min-h-11 py-2 font-bold text-protein">
-          {t("Vitamins, steps and water")}
-        </Link>
-      </div>
+      <InsightCards dash={dash} />
+      <HabitGrids
+        today={localToday}
+        timezone={me?.profile?.timezone ?? "Asia/Kolkata"}
+      />
       <Card>
-        <div className="flex items-center gap-3">
-          <div className="flex-1">
-            <h2 className="text-sm font-bold text-muted">{t("This week")}</h2>
-            <p className="mt-1 leading-snug">
-              {t(
-                dash?.weekly?.estimate.explanation ??
-                  "Your weekly plan updates from your logs and trend weight.",
-              )}
+        {dash?.weekly ? (
+          <details>
+            <summary className="min-h-11 cursor-pointer py-2 font-semibold text-mango-deep">
+              {t("How is this calculated?")}
+            </summary>
+            <p className="mt-1 text-sm leading-snug text-muted">
+              {t(dash.weekly.estimate.explanation)}
             </p>
-          </div>
-          <Link
-            to="/progress"
-            aria-label={t("Weight trend, open Progress")}
-            className="block h-16 w-24 shrink-0"
-          >
-            {dash?.trend.length ? (
-              <Suspense
-                fallback={
-                  <span className="text-sm text-mint">{t("Progress")}</span>
-                }
-              >
-                <TrendPreview data={dash.trend} />
-              </Suspense>
-            ) : (
-              <span className="text-sm text-mint">{t("Progress")}</span>
-            )}
-          </Link>
-        </div>
+          </details>
+        ) : (
+          <p className="text-sm leading-snug text-muted">
+            {t("Your weekly plan updates from your logs and trend weight.")}
+          </p>
+        )}
       </Card>
-      <div className="flex justify-between">
-        <Link
-          className="min-h-11 py-2 text-mango-deep font-semibold"
-          to="/recipes"
-        >
-          {t("My recipes")}
+      <div className="grid grid-cols-2 gap-3">
+        <Link to="/meal-plan" className="card !p-4">
+          <span className="flex size-10 items-center justify-center rounded-full bg-mango-wash">
+            <CalendarDays size={20} className="text-mango-deep" aria-hidden="true" />
+          </span>
+          <p className="mt-2 font-bold leading-tight">
+            {t("Weekly meal plan")}
+          </p>
+          <p className="mt-0.5 text-sm text-muted">{t("Your week of thalis")}</p>
         </Link>
-        <Button variant="outline" onClick={() => void logout()}>
-          {t("Log out")}
-        </Button>
+        <Link to="/insights" className="card !p-4">
+          <span className="flex size-10 items-center justify-center rounded-full bg-mint-wash">
+            <Droplets size={20} className="text-protein" aria-hidden="true" />
+          </span>
+          <p className="mt-2 font-bold leading-tight">{t("Beyond calories")}</p>
+          <p className="mt-0.5 text-sm text-muted">
+            {t("Vitamins, steps and water")}
+          </p>
+        </Link>
+        <Link to="/recipes" className="card !p-4">
+          <span className="flex size-10 items-center justify-center rounded-full bg-tint-pink-100">
+            <BookOpen size={20} className="text-fat" aria-hidden="true" />
+          </span>
+          <p className="mt-2 font-bold leading-tight">{t("My recipes")}</p>
+          <p className="mt-0.5 text-sm text-muted">{t("Cook and log again")}</p>
+        </Link>
+        <Link to="/progress" className="card !p-4">
+          <span className="flex size-10 items-center justify-center rounded-full bg-tint-sky-100">
+            <TrendingUp size={20} className="text-mint" aria-hidden="true" />
+          </span>
+          <p className="mt-2 font-bold leading-tight">{t("Progress")}</p>
+          <p className="mt-0.5 text-sm text-muted">
+            {dash?.trend.length
+              ? t("Trend {{value1}} kg", {
+                  value1: dash.trend[dash.trend.length - 1].trendKg,
+                })
+              : t("Add a weigh-in")}
+          </p>
+        </Link>
       </div>
     </main>
+  );
+}
+
+function CompactQuests({
+  world,
+  error,
+  busy,
+  run,
+}: {
+  world: WorldState | null;
+  error: string;
+  busy: boolean;
+  run: (action: () => Promise<WorldState>, message: string) => Promise<void>;
+}) {
+  useLocale();
+  if (!world) return error ? <p role="alert">{errorMessage(error)}</p> : null;
+  const done = world.quests.filter((quest) => quest.completed).length;
+  const xpLeft = world.quests
+    .filter((quest) => !quest.completed)
+    .reduce((sum, quest) => sum + quest.xp, 0);
+  return (
+    <Card>
+      <header className="flex items-center justify-between gap-2">
+        <h2 className="text-xl font-bold">{t("Daily quests")}</h2>
+        <span className="shrink-0 text-sm font-bold text-protein">
+          {t("{{value1}} of {{value2}} quests · +{{value3}} XP", {
+            value1: done,
+            value2: world.quests.length,
+            value3: xpLeft,
+          })}
+        </span>
+      </header>
+      <div className="mt-3 flex flex-col gap-4">
+        {world.quests.map((quest) => (
+          <div key={quest.id} className="py-0.5">
+            <div className="flex justify-between gap-2 text-sm">
+              <span className="min-w-0 truncate font-semibold">
+                {t(quest.title)}
+              </span>
+              <span className="shrink-0 font-bold text-muted">
+                {quest.completed
+                  ? t("Complete")
+                  : `${quest.progress} / ${quest.target}${
+                      quest.metric === "WATER"
+                        ? " ml"
+                        : quest.metric === "PROTEIN"
+                          ? " g"
+                          : ""
+                    }`}
+              </span>
+            </div>
+            <div className="mt-1.5">
+              <ProgressBar
+                value={quest.progress}
+                max={quest.target}
+                color="var(--color-preview-trend)"
+                label={t(quest.title)}
+              />
+            </div>
+            {quest.metric === "WATER" && !quest.completed && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void run(() => api.logWater(250), t("One glass logged."))
+                }
+                className="mt-2 flex min-h-11 items-center gap-1.5 rounded-full border-2 border-control-border bg-control px-3 text-sm font-bold disabled:opacity-50"
+              >
+                <Droplets size={16} aria-hidden="true" />
+                {t("Log a glass · 250 ml")}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      {error && <p role="alert">{errorMessage(error)}</p>}
+    </Card>
   );
 }

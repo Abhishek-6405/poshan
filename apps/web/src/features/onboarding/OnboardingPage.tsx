@@ -254,7 +254,7 @@ export function OnboardingPage() {
           type="button"
           onClick={onBack}
           disabled={stepIndex === 0}
-          className="min-h-11 rounded-2xl px-3 text-sm font-semibold text-stone-700 transition hover:bg-white/70 disabled:invisible"
+          className="min-h-11 rounded-2xl px-3 text-sm font-semibold text-label-stone-700 transition hover:bg-control/70 disabled:invisible"
         >
           {t("← Back")}
         </button>
@@ -270,10 +270,10 @@ export function OnboardingPage() {
               key={id}
               className={`h-2 rounded-full transition-all ${
                 i === stepIndex
-                  ? "w-5 bg-amber-500"
+                  ? "w-5 bg-indicator-amber-500"
                   : i < stepIndex
-                    ? "w-2 bg-amber-300"
-                    : "w-2 bg-stone-200"
+                    ? "w-2 bg-indicator-amber-300"
+                    : "w-2 bg-tint-stone-200"
               }`}
             />
           ))}
@@ -370,7 +370,7 @@ export function OnboardingPage() {
                 onSelect={(v) => update("goalType", v)}
               />
               {age !== null && age < 18 ? (
-                <p className="text-sm text-stone-600">
+                <p className="text-sm text-label-stone-600">
                   {t(
                     "While you are still growing, we focus on healthy habits instead of weight loss.",
                   )}
@@ -386,7 +386,7 @@ export function OnboardingPage() {
                 value={answers.language}
                 onSelect={(v) => update("language", v)}
               />
-              <p className="text-sm text-stone-500">
+              <p className="text-sm text-label-stone-500">
                 {t("The screens are available in Hindi and Marathi.")}
               </p>
             </>
@@ -401,7 +401,7 @@ export function OnboardingPage() {
         </div>
 
         {error ? (
-          <p className="mt-4 text-sm text-red-700" role="alert">
+          <p className="mt-4 text-sm text-label-red-700" role="alert">
             {errorMessage(error)}
           </p>
         ) : null}
@@ -411,7 +411,7 @@ export function OnboardingPage() {
             type="button"
             onClick={() => void onNext()}
             disabled={submitting}
-            className="min-h-12 w-full rounded-2xl bg-amber-600 px-4 py-3 text-base font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
+            className="min-h-12 w-full rounded-2xl bg-indicator-amber-600 px-4 py-3 text-base font-semibold text-primary-foreground transition hover:bg-indicator-amber-700 disabled:opacity-60"
           >
             {submitting
               ? t("Making your plan…")
@@ -451,9 +451,9 @@ function PlanReady({
           {name}!
         </h1>
       </div>
-      <div className="mt-6 rounded-3xl bg-white/85 p-6 shadow-sm ring-1 ring-amber-100">
+      <div className="mt-6 rounded-3xl bg-surface/85 p-6 shadow-sm ring-1 ring-line-amber-100">
         <>
-          <h1 className="text-2xl font-semibold text-stone-900">
+          <h1 className="text-2xl font-semibold text-label-stone-900">
             {t("Your first daily targets")}
           </h1>
           <TargetGrid
@@ -462,16 +462,16 @@ function PlanReady({
             carbs={targets.carbsG}
             fat={targets.fatG}
           />
-          <p className="mt-4 text-sm text-stone-600">
+          <p className="mt-4 text-sm text-label-stone-600">
             {t(result.plan.explanation)}
           </p>
         </>
       </div>
-      <p className="mt-4 text-xs text-stone-500">{t(MEDICAL_DISCLAIMER)}</p>
+      <p className="mt-4 text-xs text-label-stone-500">{t(MEDICAL_DISCLAIMER)}</p>
       <button
         type="button"
         onClick={onContinue}
-        className="mt-auto min-h-12 w-full rounded-2xl bg-amber-600 px-4 py-3 text-base font-semibold text-white transition hover:bg-amber-700"
+        className="mt-auto min-h-12 w-full rounded-2xl bg-indicator-amber-600 px-4 py-3 text-base font-semibold text-primary-foreground transition hover:bg-indicator-amber-700"
       >
         {t("Go to Home")}
       </button>
@@ -497,22 +497,22 @@ export function TargetGrid({
     {
       label: t("Calories"),
       value: `${calories.toLocaleString(locale())} kcal`,
-      tone: "bg-amber-100 text-amber-900",
+      tone: "bg-tint-amber-100 text-label-amber-900",
     },
     {
       label: t("Protein"),
       value: `${protein} g`,
-      tone: "bg-emerald-100 text-emerald-900",
+      tone: "bg-tint-emerald-100 text-label-emerald-900",
     },
     {
       label: t("Carbs"),
       value: `${carbs} g`,
-      tone: "bg-yellow-100 text-yellow-900",
+      tone: "bg-tint-yellow-100 text-label-yellow-900",
     },
     {
       label: t("Fat"),
       value: `${fat} g`,
-      tone: "bg-orange-100 text-orange-900",
+      tone: "bg-tint-orange-100 text-label-orange-900",
     },
   ];
   return (
@@ -549,7 +549,7 @@ export function HabitList({
       {getGentleHabits(dietType).map((habit) => (
         <li
           key={habit}
-          className="rounded-2xl bg-emerald-50 px-4 py-3 text-stone-800"
+          className="rounded-2xl bg-tint-emerald-50 px-4 py-3 text-label-stone-800"
         >
           {habit}
         </li>
@@ -567,8 +567,8 @@ function ConsentCard({
 }) {
   useLocale();
   return (
-    <div className="rounded-3xl bg-white/85 p-5 text-stone-700 shadow-sm ring-1 ring-amber-100">
-      <h2 className="text-lg font-semibold text-stone-900">
+    <div className="rounded-3xl bg-surface/85 p-5 text-label-stone-700 shadow-sm ring-1 ring-line-amber-100">
+      <h2 className="text-lg font-semibold text-label-stone-900">
         {t("Your health data, in simple words")}
       </h2>
       <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm">
@@ -594,14 +594,14 @@ function ConsentCard({
           )}
         </li>
       </ul>
-      <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3">
+      <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl bg-tint-amber-50 px-4 py-3">
         <input
           type="checkbox"
-          className="size-5 accent-amber-600"
+          className="size-5 accent-mango-deep"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
         />
-        <span className="text-sm font-medium text-stone-900">
+        <span className="text-sm font-medium text-label-stone-900">
           {t("I agree to Poshan storing my health data for these reasons.")}
         </span>
       </label>
@@ -630,8 +630,8 @@ function HeightInput({
             aria-pressed={answers.heightUnit === unit}
             className={`min-h-11 flex-1 rounded-2xl px-4 text-sm font-semibold ring-1 transition ${
               answers.heightUnit === unit
-                ? "bg-amber-500 text-white ring-amber-500"
-                : "bg-white text-stone-700 ring-stone-200"
+                ? "bg-indicator-amber-500 text-primary-foreground ring-line-amber-500"
+                : "bg-control text-label-stone-700 ring-line-stone-200"
             }`}
           >
             {unit === "cm" ? t("Centimetres") : t("Feet & inches")}
@@ -695,14 +695,14 @@ export function ChoiceList<T extends string>({
             onClick={() => onSelect(option.value)}
             className={`min-h-12 rounded-2xl px-4 py-3 text-left ring-1 transition disabled:cursor-not-allowed disabled:opacity-50 ${
               selected
-                ? "bg-amber-500 text-white ring-amber-500"
-                : "bg-white text-stone-800 ring-stone-200 hover:ring-amber-300"
+                ? "bg-indicator-amber-500 text-primary-foreground ring-line-amber-500"
+                : "bg-control text-label-stone-800 ring-line-stone-200 hover:ring-line-amber-300"
             }`}
           >
             <span className="block font-semibold">{t(option.label)}</span>
             {option.hint ? (
               <span
-                className={`block text-sm ${selected ? "text-amber-50" : "text-stone-500"}`}
+                className={`block text-sm ${selected ? "text-selected-hint" : "text-label-stone-500"}`}
               >
                 {t(option.hint)}
               </span>
@@ -736,9 +736,9 @@ function TextInput({
   useLocale();
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-stone-700">{label}</span>
+      <span className="text-sm font-medium text-label-stone-700">{label}</span>
       <input
-        className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-lg text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+        className="min-h-12 rounded-2xl border border-control-border bg-control px-4 py-3 text-lg text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
         type={type}
         inputMode={inputMode}
         autoComplete={autoComplete}

@@ -19,9 +19,9 @@
   align-items: center;
   gap: 5px;
   max-width: 55%;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-control-border);
   border-radius: 999px;
-  background: white;
+  background: var(--color-surface);
   padding: 0 10px;
 }
 .snaplog-meal-chip select {
@@ -57,8 +57,8 @@
   flex: 1;
   position: relative;
   overflow: hidden;
-  background: #1d302a;
-  color: white;
+  background: var(--color-camera-viewfinder);
+  color: var(--color-camera-foreground);
 }
 .snaplog-video {
   position: absolute;
@@ -79,7 +79,7 @@
   position: absolute;
   width: 38px;
   height: 38px;
-  border: solid #ffe4bc;
+  border: solid var(--color-camera-frame);
   border-width: 0;
 }
 .snaplog-frame i:nth-child(1) {
@@ -131,7 +131,7 @@
   gap: 12px;
   padding: 30%;
   text-align: center;
-  color: #ddf1e6;
+  color: var(--color-camera-placeholder);
   font-size: 14px;
 }
 .snaplog-camera-buddy {
@@ -147,8 +147,8 @@
   height: 44px;
   display: grid;
   place-items: center;
-  background: #ffffff20;
-  border: 1px solid #ffffff40;
+  background: var(--color-camera-flash);
+  border: 1px solid var(--color-camera-flash-border);
   border-radius: 50%;
 }
 .snaplog-capture-controls {
@@ -166,9 +166,9 @@
   height: 48px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-control-border);
   border-radius: 12px !important;
-  background: white;
+  background: var(--color-surface);
 }
 .snaplog-shutter {
   width: 78px;
@@ -186,7 +186,7 @@
   height: 62px;
   border-radius: 50%;
   background: var(--color-mango);
-  box-shadow: inset 0 0 0 2px #fff6;
+  box-shadow: inset 0 0 0 2px var(--color-capture-highlight);
 }
 .snaplog-shutter:active span {
   transform: scale(0.94);
@@ -216,7 +216,7 @@
   padding: 14px 18px;
 }
 .snaplog-results {
-  background: #fff;
+  background: var(--color-surface);
   border-radius: 24px 24px 0 0;
   min-height: calc(100svh - 210px);
   padding: 10px 18px 120px;
@@ -259,7 +259,7 @@
   position: relative;
   padding: 16px 0;
   border-bottom: 1px solid var(--color-border);
-  background: white;
+  background: var(--color-surface);
   touch-action: pan-y;
 }
 .snaplog-confidence {
@@ -283,7 +283,7 @@
   width: min(100%, 480px);
   z-index: 45;
   padding: 12px 18px max(16px, env(safe-area-inset-bottom));
-  background: #fffaf2f5;
+  background: var(--color-scan-submit);
   border-top: 1px solid var(--color-border);
 }
 .snaplog-submit button {
@@ -295,7 +295,7 @@
   z-index: 60;
   display: grid;
   place-items: center;
-  background: #fff7e8eb;
+  background: var(--color-scan-success);
   text-align: center;
 }
 .snaplog-success > div {
@@ -315,7 +315,7 @@
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   border-radius: 12px;
-  background: #fff7e8f5;
+  background: var(--color-scan-actions);
   padding: 8px;
 }
 .snaplog-immersive-scan {
@@ -331,10 +331,10 @@
   z-index: -1;
   background: linear-gradient(
     to bottom,
-    #fff7e800 0%,
-    #fff7e8b0 30%,
-    #fff7e8f5 48%,
-    #fff7e8 100%
+    var(--color-scan-fade-clear) 0%,
+    var(--color-scan-fade-mid) 30%,
+    var(--color-scan-actions) 48%,
+    var(--color-cream) 100%
   );
   pointer-events: none;
 }

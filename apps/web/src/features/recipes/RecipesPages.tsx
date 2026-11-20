@@ -64,31 +64,31 @@ export function RecipesListPage() {
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
+        <h1 className="text-3xl font-semibold tracking-tight text-label-stone-900">
           {t("My recipes")}
         </h1>
         <Link
           to="/today"
-          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
         >
           {t("← Food log")}
         </Link>
       </div>
       <Link
         to="/recipes/new"
-        className="flex min-h-12 items-center justify-center rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700"
+        className="flex min-h-12 items-center justify-center rounded-2xl bg-indicator-amber-600 px-4 py-3 font-semibold text-primary-foreground transition hover:bg-indicator-amber-700"
       >
         {t("+ New recipe")}
       </Link>
       {error ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-label-red-700" role="alert">
           {errorMessage(error)}
         </p>
       ) : null}
       {recipes === null ? (
-        <p className="text-stone-600">{t("Loading…")}</p>
+        <p className="text-label-stone-600">{t("Loading…")}</p>
       ) : recipes.length === 0 ? (
-        <p className="rounded-3xl bg-white/80 p-6 text-stone-600 ring-1 ring-amber-100">
+        <p className="rounded-3xl bg-surface/80 p-6 text-label-stone-600 ring-1 ring-line-amber-100">
           {t(
             "Save a home recipe once (like “Mom’s rajma”) and log it by servings any time.",
           )}
@@ -98,14 +98,14 @@ export function RecipesListPage() {
           {recipes.map((recipe) => (
             <li
               key={recipe.id}
-              className="rounded-2xl bg-white px-4 py-3 ring-1 ring-stone-200"
+              className="rounded-2xl bg-surface px-4 py-3 ring-1 ring-line-stone-200"
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-stone-900">
+                  <p className="truncate font-semibold text-label-stone-900">
                     {recipe.name}
                   </p>
-                  <p className="text-sm text-stone-500">
+                  <p className="text-sm text-label-stone-500">
                     {recipe.servings} {t(" servings · ")}
                     {recipe.ingredients.length} {t("ingredients")}
                     {t(" · {{value1}} kcal per serving", {
@@ -116,14 +116,14 @@ export function RecipesListPage() {
                 <div className="flex shrink-0 gap-1">
                   <Link
                     to={`/recipes/${recipe.id}`}
-                    className="flex min-h-10 items-center rounded-xl px-3 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+                    className="flex min-h-10 items-center rounded-xl px-3 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
                   >
                     {t("Edit")}
                   </Link>
                   <button
                     type="button"
                     onClick={() => setLogging(recipe)}
-                    className="min-h-10 rounded-xl bg-amber-600 px-3 text-sm font-semibold text-white"
+                    className="min-h-10 rounded-xl bg-indicator-amber-600 px-3 text-sm font-semibold text-primary-foreground"
                   >
                     {t("Log")}
                   </button>
@@ -281,7 +281,7 @@ export function RecipeBuilderPage() {
 
   if (loading)
     return (
-      <main className="flex min-h-svh items-center justify-center text-stone-600">
+      <main className="flex min-h-svh items-center justify-center text-label-stone-600">
         {t("Loading…")}
       </main>
     );
@@ -295,24 +295,24 @@ export function RecipeBuilderPage() {
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
+        <h1 className="text-3xl font-semibold tracking-tight text-label-stone-900">
           {id ? t("Edit recipe") : t("New recipe")}
         </h1>
         <Link
           to="/recipes"
-          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
         >
           {t("Cancel")}
         </Link>
       </div>
 
-      <section className="flex flex-col gap-3 rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
+      <section className="flex flex-col gap-3 rounded-3xl bg-surface/85 p-5 shadow-sm ring-1 ring-line-amber-100">
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-stone-700">
+          <span className="text-sm font-medium text-label-stone-700">
             {t("Name")}
           </span>
           <input
-            className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+            className="min-h-12 rounded-2xl border border-control-border bg-control px-4 text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t("Mom’s rajma")}
@@ -320,11 +320,11 @@ export function RecipeBuilderPage() {
           />
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-stone-700">
+          <span className="text-sm font-medium text-label-stone-700">
             {t("Makes how many servings?")}
           </span>
           <input
-            className="min-h-12 w-32 rounded-2xl border border-stone-200 bg-white px-4 text-center text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+            className="min-h-12 w-32 rounded-2xl border border-control-border bg-control px-4 text-center text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
             type="number"
             inputMode="decimal"
             min="0.5"
@@ -334,11 +334,11 @@ export function RecipeBuilderPage() {
           />
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-stone-700">
+          <span className="text-sm font-medium text-label-stone-700">
             {t("Notes (optional)")}
           </span>
           <textarea
-            className="min-h-16 rounded-2xl border border-stone-200 bg-white px-4 py-2 text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+            className="min-h-16 rounded-2xl border border-control-border bg-control px-4 py-2 text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             maxLength={500}
@@ -346,12 +346,12 @@ export function RecipeBuilderPage() {
         </label>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
-        <h2 className="text-lg font-semibold text-stone-900">
+      <section className="flex flex-col gap-3 rounded-3xl bg-surface/85 p-5 shadow-sm ring-1 ring-line-amber-100">
+        <h2 className="text-lg font-semibold text-label-stone-900">
           {t("Ingredients")}
         </h2>
         {ingredients.length === 0 ? (
-          <p className="text-sm text-stone-500">
+          <p className="text-sm text-label-stone-500">
             {t("Search below to add ingredients.")}
           </p>
         ) : null}
@@ -359,10 +359,10 @@ export function RecipeBuilderPage() {
           {ingredients.map((i) => (
             <li
               key={i.key}
-              className="rounded-2xl bg-stone-50 p-3 ring-1 ring-stone-200"
+              className="rounded-2xl bg-tint-stone-50 p-3 ring-1 ring-line-stone-200"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-stone-900">
+                <span className="font-medium text-label-stone-900">
                   {foodName(i.food)}
                 </span>
                 <button
@@ -372,7 +372,7 @@ export function RecipeBuilderPage() {
                       prev.filter((p) => p.key !== i.key),
                     )
                   }
-                  className="min-h-9 rounded-xl px-2 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+                  className="min-h-9 rounded-xl px-2 text-sm font-semibold text-label-rose-700 hover:bg-tint-rose-50"
                 >
                   {t("Remove")}
                 </button>
@@ -382,7 +382,7 @@ export function RecipeBuilderPage() {
                   aria-label={t("Quantity of {{value1}}", {
                     value1: foodName(i.food),
                   })}
-                  className="min-h-11 w-24 rounded-xl border border-stone-200 bg-white px-3 text-center"
+                  className="min-h-11 w-24 rounded-xl border border-control-border bg-control px-3 text-center"
                   type="number"
                   inputMode="decimal"
                   min="0"
@@ -396,7 +396,7 @@ export function RecipeBuilderPage() {
                   aria-label={t("Unit for {{value1}}", {
                     value1: foodName(i.food),
                   })}
-                  className="min-h-11 flex-1 rounded-xl border border-stone-200 bg-white px-3"
+                  className="min-h-11 flex-1 rounded-xl border border-control-border bg-control px-3"
                   value={i.unitName}
                   onChange={(e) => update(i.key, { unitName: e.target.value })}
                 >
@@ -415,17 +415,17 @@ export function RecipeBuilderPage() {
 
       {ingredients.length > 0 ? (
         <section
-          className="rounded-3xl bg-amber-50 p-5 ring-1 ring-amber-100"
+          className="rounded-3xl bg-tint-amber-50 p-5 ring-1 ring-line-amber-100"
           aria-live="polite"
         >
-          <p className="text-sm text-stone-600">
+          <p className="text-sm text-label-stone-600">
             {t("Per serving (whole recipe: ")}
             {nutrition.total.energyKcal} {t(" kcal)")}
           </p>
-          <p className="text-2xl font-semibold text-stone-900">
+          <p className="text-2xl font-semibold text-label-stone-900">
             {nutrition.perServing.energyKcal} {t(" kcal")}
           </p>
-          <p className="text-sm text-stone-700">
+          <p className="text-sm text-label-stone-700">
             {t("About ")}
             {nutrition.perServing.grams} {t(" g · Protein")}{" "}
             {nutrition.perServing.proteinG} {t(" g · Carbs")}{" "}
@@ -436,7 +436,7 @@ export function RecipeBuilderPage() {
       ) : null}
 
       {error ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-label-red-700" role="alert">
           {errorMessage(error)}
         </p>
       ) : null}
@@ -444,7 +444,7 @@ export function RecipeBuilderPage() {
         type="button"
         onClick={() => void save()}
         disabled={!canSave || saving}
-        className="min-h-12 rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
+        className="min-h-12 rounded-2xl bg-indicator-amber-600 px-4 py-3 font-semibold text-primary-foreground transition hover:bg-indicator-amber-700 disabled:opacity-50"
       >
         {saving ? t("Saving…") : t("Save recipe")}
       </button>
@@ -452,7 +452,7 @@ export function RecipeBuilderPage() {
         <button
           type="button"
           onClick={() => void remove()}
-          className="min-h-12 rounded-2xl border border-rose-200 bg-white px-4 py-3 font-semibold text-rose-700"
+          className="min-h-12 rounded-2xl border border-line-rose-200 bg-control px-4 py-3 font-semibold text-label-rose-700"
         >
           {t("Delete recipe")}
         </button>
@@ -485,7 +485,7 @@ function IngredientSearch({ onPick }: { onPick: (food: FoodSummary) => void }) {
   return (
     <div className="flex flex-col gap-2">
       <input
-        className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+        className="min-h-12 rounded-2xl border border-control-border bg-control px-4 text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
         type="search"
         placeholder={t("Add ingredient: rajma, onion, ghee…")}
         value={query}
@@ -502,12 +502,12 @@ function IngredientSearch({ onPick }: { onPick: (food: FoodSummary) => void }) {
                   onPick(food);
                   setQuery("");
                 }}
-                className="flex min-h-11 w-full items-center justify-between rounded-xl bg-white px-3 text-left ring-1 ring-stone-200 hover:ring-amber-300"
+                className="flex min-h-11 w-full items-center justify-between rounded-xl bg-control px-3 text-left ring-1 ring-line-stone-200 hover:ring-line-amber-300"
               >
-                <span className="font-medium text-stone-900">
+                <span className="font-medium text-label-stone-900">
                   {foodName(food)}
                 </span>
-                <span className="text-sm text-amber-800">{t("+ Add")}</span>
+                <span className="text-sm text-label-amber-800">{t("+ Add")}</span>
               </button>
             </li>
           ))}

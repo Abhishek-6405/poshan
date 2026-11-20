@@ -26,7 +26,7 @@ export function MealTypePicker({
           className={`min-h-12 rounded-2xl border-2 text-sm font-semibold transition ${
             value === type
               ? "border-mango-deep bg-mango-wash text-ink"
-              : "border-border bg-white text-muted"
+              : "border-control-border bg-control text-muted"
           }`}
         >
           {t(MEAL_TYPE_LABELS[type])}

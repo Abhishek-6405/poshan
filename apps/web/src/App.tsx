@@ -9,6 +9,9 @@ import { FastingReminder } from "./components/FastingReminder.tsx";
 import { api, loadMe, refreshSessionOnce, useAuthStore } from "./lib/api.ts";
 import "./App.css";
 
+const MorePage = lazy(() => import("./features/more/MorePage.tsx").then((module) => ({ default: module.MorePage })));
+const StrategyPage = lazy(() => import("./features/shell/PlaceholderPages.tsx").then((module) => ({ default: module.StrategyPage })));
+
 const LoginPage = lazy(() =>
   import("./features/auth/AuthPages.tsx").then((module) => ({
     default: module.LoginPage,
@@ -141,7 +144,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   const ready = useAuthStore((s) => s.ready);
   if (!ready) {
     return (
-      <main className="flex min-h-svh items-center justify-center text-stone-600">
+      <main className="flex min-h-svh items-center justify-center text-label-stone-600">
         {t("Loading…")}
       </main>
     );
@@ -159,7 +162,7 @@ function PublicOnlyRoute({ children }: { children: ReactNode }) {
   const me = useAuthStore((s) => s.me);
   if (!ready) {
     return (
-      <main className="flex min-h-svh items-center justify-center text-stone-600">
+      <main className="flex min-h-svh items-center justify-center text-label-stone-600">
         {t("Loading…")}
       </main>
     );
@@ -208,14 +211,14 @@ function OnboardingGate({
 
   if (error) {
     return (
-      <main className="flex min-h-svh items-center justify-center px-4 text-center text-red-700">
+      <main className="flex min-h-svh items-center justify-center px-4 text-center text-label-red-700">
         {errorMessage(error)}
       </main>
     );
   }
   if (!me) {
     return (
-      <main className="flex min-h-svh items-center justify-center text-stone-600">
+      <main className="flex min-h-svh items-center justify-center text-label-stone-600">
         {t("Loading…")}
       </main>
     );
@@ -331,6 +334,9 @@ export default function App() {
             }
           />
           <Route path="/today" element={guarded(<TodayPage />)} />
+          <Route path="/food-log" element={guarded(<Navigate to="/today" replace />)} />
+          <Route path="/strategy" element={guarded(<StrategyPage />)} />
+          <Route path="/more" element={guarded(<MorePage />)} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/terms" element={<TermsPage />} />
           <Route

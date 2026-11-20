@@ -106,20 +106,20 @@ export function PhotoScanExperience({
           <>
             <motion.div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 h-16 bg-linear-to-b from-transparent via-white/30 to-transparent"
+              className="pointer-events-none absolute inset-x-0 h-16 bg-linear-to-b from-transparent via-camera-foreground/30 to-transparent"
               animate={{ top: ["-20%", "100%"] }}
               transition={{ duration: 3.8, repeat: Infinity, ease: "linear" }}
             />
             <motion.div
               data-testid="photo-scan-line"
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 h-0.5 bg-mint shadow-[0_0_12px_#2f8f6f]"
+              className="pointer-events-none absolute inset-x-0 h-0.5 bg-mint shadow-[0_0_12px_var(--color-scan-glow)]"
               animate={{ top: ["8%", "92%", "8%"] }}
               transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
             />
           </>
         )}
-        <div className="absolute bottom-2 right-3 rounded-full bg-white/95 p-1 shadow-sm">
+        <div className="absolute bottom-2 right-3 rounded-full bg-surface/95 p-1 shadow-sm">
           <BuddyAvatar
             type={buddy?.buddyType}
             name={buddy?.buddyName}
@@ -154,7 +154,7 @@ export function PhotoScanExperience({
       </div>
       {failed ? (
         <>
-          <p role="alert" className="text-sm text-red-800">
+          <p role="alert" className="text-sm text-label-red-800">
             {errorMessage(error)}
           </p>
           <div className="grid grid-cols-2 gap-2">

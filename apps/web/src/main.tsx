@@ -4,6 +4,10 @@ import { BrowserRouter } from "react-router-dom";
 import "./index.css";
 import App from "./App.tsx";
 import "./i18n/index.ts";
+import { initializeTheme } from "./lib/theme.ts";
+
+const disposeTheme = initializeTheme();
+if (import.meta.hot) import.meta.hot.dispose(disposeTheme);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

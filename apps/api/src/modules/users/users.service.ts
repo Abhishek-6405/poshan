@@ -183,7 +183,13 @@ export class UsersService {
   async stats(userId: string) {
     const [days, badges] = await Promise.all([
       this.prisma.mealLog.findMany({
-        where: { userId, deletedAt: null, items: { some: {} } },
+        // "Days logged" is a consistency stat; back-filled days don't count.
+        where: {
+          userId,
+          deletedAt: null,
+          isBackfilled: false,
+          items: { some: {} },
+        },
         distinct: ['localDate'],
         select: { localDate: true },
       }),

@@ -56,28 +56,28 @@ export function RecipeLogSheet({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-stone-900/40"
+      className="fixed inset-0 z-40 flex items-end justify-center bg-backdrop"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="recipe-sheet-title"
-        className="poshan-fade-in w-full max-w-lg rounded-t-3xl bg-white p-6 shadow-xl"
+        className="poshan-fade-in w-full max-w-lg rounded-t-3xl bg-surface p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-100">
+            <span className="rounded-full bg-success-wash px-2 py-0.5 text-xs font-semibold text-success-label ring-1 ring-success-border">
               {t("My recipe")}
             </span>
             <h2
               id="recipe-sheet-title"
-              className="mt-2 text-2xl font-semibold text-stone-900"
+              className="mt-2 text-2xl font-semibold text-label-stone-900"
             >
               {recipe.name}
             </h2>
-            <p className="text-sm text-stone-500">
+            <p className="text-sm text-label-stone-500">
               {t("Makes ")}
               {recipe.servings} {t(" servings")}
             </p>
@@ -86,18 +86,18 @@ export function RecipeLogSheet({
             type="button"
             onClick={onClose}
             aria-label={t("Close")}
-            className="size-11 rounded-2xl text-xl text-stone-500 hover:bg-stone-100"
+            className="size-11 rounded-2xl text-xl text-label-stone-500 hover:bg-tint-stone-100"
           >
             <X size={20} />
           </button>
         </div>
 
         <label className="mt-5 flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-stone-700">
+          <span className="text-sm font-medium text-label-stone-700">
             {t("Servings")}
           </span>
           <input
-            className="min-h-12 rounded-2xl border border-stone-200 px-4 text-center text-xl font-semibold outline-none ring-amber-500/30 focus:ring-2"
+            className="min-h-12 rounded-2xl border border-control-border bg-control px-4 text-center text-xl font-semibold outline-none ring-line-amber-500/30 focus:ring-2"
             type="number"
             inputMode="decimal"
             min="0.25"
@@ -109,7 +109,7 @@ export function RecipeLogSheet({
 
         {portion ? (
           <p
-            className="mt-3 rounded-2xl bg-amber-50 p-3 text-stone-700"
+            className="mt-3 rounded-2xl bg-tint-amber-50 p-3 text-label-stone-700"
             aria-live="polite"
           >
             {t("About ")}
@@ -133,12 +133,12 @@ export function RecipeLogSheet({
           type="button"
           onClick={() => void log()}
           disabled={!valid || saving}
-          className="mt-3 min-h-12 w-full rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
+          className="mt-3 min-h-12 w-full rounded-2xl bg-indicator-amber-600 px-4 py-3 font-semibold text-primary-foreground transition hover:bg-indicator-amber-700 disabled:opacity-50"
         >
           {saving ? t("Logging…") : t("Add to log")}
         </button>
         {error ? (
-          <p className="mt-2 text-sm text-red-700" role="alert">
+          <p className="mt-2 text-sm text-danger" role="alert">
             {errorMessage(error)}
           </p>
         ) : null}

@@ -13,7 +13,7 @@ export function Toaster() {
       <div
         role="status"
         aria-live="polite"
-        className="poshan-fade-in pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-stone-900 px-4 py-3 text-white shadow-lg"
+        className="poshan-fade-in pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-inverse px-4 py-3 text-inverse-foreground shadow-lg"
       >
         <span className="text-lg" aria-hidden>
           <CheckCircle2 size={22} />
@@ -26,7 +26,7 @@ export function Toaster() {
               toast.onAction?.();
               dismiss(toast.id);
             }}
-            className="min-h-9 rounded-xl bg-amber-500 px-3 text-sm font-semibold text-stone-900"
+            className="min-h-9 rounded-xl bg-indicator-amber-500 px-3 text-sm font-semibold text-toast-action-foreground"
           >
             {t(toast.actionLabel)}
           </button>

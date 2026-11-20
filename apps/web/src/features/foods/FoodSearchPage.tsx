@@ -7,15 +7,17 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { Star, Plus, Camera, Search, Sparkles, Zap } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Camera, Check, Plus, ScanBarcode, Search, Sparkles, Star, Zap } from "lucide-react";
 import {
   BarcodeSchema,
   MEAL_TYPES,
   calculatePortionNutrition,
   normalizeSearchText,
+  type DaySummary,
   type FoodHistory,
   type FoodDetail,
   type FoodSummary,
@@ -39,13 +41,28 @@ import { RecipeLogSheet } from "./RecipeLogSheet.tsx";
 import { FoodIcon } from "../../components/FoodIcon.tsx";
 import { QuickAddForm } from "./FoodEntryForms.tsx";
 import { TextLogBox } from "../today/TextLogBox.tsx";
+import { LOGGER_TABS, loggerTabFromParam, type LoggerTab } from "./logger-tabs.ts";
+import {
+  filterLibrary,
+  mergeLibrary,
+  sortLibrary,
+  type LibraryEntryType,
+} from "./library.ts";
+import {
+  groupResults,
+  highlightSegments,
+  nutritionLine,
+  selectionTotalKcal,
+  toggleSelection,
+  type SearchGroupKey,
+  type SelectionEntry,
+} from "./search-groups.ts";
 import {
   currentMealType,
   MEAL_TYPE_LABELS,
+  todayIn,
   useTimezone,
 } from "../../lib/day.ts";
-
-type Tab = "search" | "favorites" | "scan" | "ai" | "quick";
 
 const SEARCH_DELAY_MS = 300;
 
@@ -56,14 +73,9 @@ function errorText(err: unknown, fallback: string): string {
 export function FoodSearchPage() {
   useLocale();
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(() =>
-    params.get("tab") === "scan"
-      ? "scan"
-      : params.get("tab") === "quick"
-        ? "quick"
-        : params.get("tab") === "ai"
-          ? "ai"
-          : "search",
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<LoggerTab>(() =>
+    loggerTabFromParam(params.get("tab")),
   );
   const [selected, setSelected] = useState<FoodDetail | null>(null);
   const timezone = useTimezone();
@@ -73,6 +85,16 @@ export function FoodSearchPage() {
   const [history, setHistory] = useState<FoodHistory | null>(null);
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState("");
+  const [daySummary, setDaySummary] = useState<DaySummary | null>(null);
+  const refreshTotals = useCallback(() => {
+    api
+      .getDay(todayIn(timezone))
+      .then(setDaySummary)
+      .catch(() => {});
+  }, [timezone]);
+  useEffect(() => {
+    refreshTotals();
+  }, [refreshTotals]);
   async function reloadHistory() {
     setHistory(await api.foodHistory());
   }
@@ -84,6 +106,7 @@ export function FoodSearchPage() {
   }, []);
   function afterLogged() {
     setNotice(t("Meal logged!"));
+    refreshTotals();
     void reloadHistory().catch(() => {});
   }
   async function addDefault(
@@ -120,6 +143,53 @@ export function FoodSearchPage() {
   const [selectedRecipe, setSelectedRecipe] = useState<RecipeSummary | null>(
     null,
   );
+  const [selection, setSelection] = useState<Map<string, SelectionEntry>>(
+    () => new Map(),
+  );
+  const [selectNotice, setSelectNotice] = useState("");
+  const [loggingSelection, setLoggingSelection] = useState(false);
+  const historyIds = new Set(
+    [...(history?.recent ?? []), ...(history?.picks ?? [])].map(
+      (entry) => entry.food.id,
+    ),
+  );
+
+  function toggleSelect(food: FoodSummary) {
+    if (!food.defaultUnit) return;
+    const quantity = defaultQuantityFor(food.defaultUnit);
+    const line = nutritionLine(food.nutrientsPer100g, food.defaultUnit, quantity);
+    const { selection: next, capped } = toggleSelection(selection, {
+      foodId: food.id,
+      quantity,
+      unitName: food.defaultUnit.name,
+      kcal: line?.kcal ?? null,
+    });
+    setSelection(next);
+    setSelectNotice(capped ? t("You can log up to 30 foods at once.") : "");
+  }
+
+  async function logSelection() {
+    if (loggingSelection || selection.size === 0) return;
+    setLoggingSelection(true);
+    setSelectNotice("");
+    try {
+      const res = await api.createMeal({
+        mealType,
+        items: [...selection.values()].map((entry) => ({
+          foodId: entry.foodId,
+          quantity: entry.quantity,
+          unitName: entry.unitName,
+        })),
+      });
+      setSelection(new Map());
+      announceRewards(res.rewards, cheer());
+      afterLogged();
+    } catch (error) {
+      setSelectNotice(errorText(error, t("Could not log this meal.")));
+    } finally {
+      setLoggingSelection(false);
+    }
+  }
 
   async function addFoodToLog({
     food,
@@ -147,6 +217,7 @@ export function FoodSearchPage() {
     });
     setSelectedRecipe(null);
     announceRewards(res.rewards, cheer());
+    refreshTotals();
   }
 
   const loadFavorites = useCallback(async () => {
@@ -157,10 +228,56 @@ export function FoodSearchPage() {
       setFavoritesError(errorText(err, t("Could not load favorites")));
     }
   }, []);
+  const [myFoods, setMyFoods] = useState<FoodDetail[] | null>(null);
+  const [myFoodsError, setMyFoodsError] = useState<string | null>(null);
+  const [libraryRecipes, setLibraryRecipes] = useState<RecipeSummary[] | null>(
+    null,
+  );
+  const [recipesError, setRecipesError] = useState<string | null>(null);
+  const [libraryLoaded, setLibraryLoaded] = useState(false);
+  const loadLibrary = useCallback(async () => {
+    // Each list fails independently so the others still show.
+    await Promise.all([
+      loadFavorites(),
+      api
+        .myFoods()
+        .then((res) => {
+          setMyFoods(res.items);
+          setMyFoodsError(null);
+        })
+        .catch((err: unknown) =>
+          setMyFoodsError(errorText(err, t("Could not load your foods"))),
+        ),
+      api
+        .listRecipes()
+        .then((res) => {
+          setLibraryRecipes(res.recipes);
+          setRecipesError(null);
+        })
+        .catch((err: unknown) =>
+          setRecipesError(errorText(err, t("Could not load your recipes"))),
+        ),
+    ]);
+    setLibraryLoaded(true);
+  }, [loadFavorites]);
 
-  function openTab(next: Tab) {
+  function openTab(next: LoggerTab) {
     setTab(next);
-    if (next === "favorites") void loadFavorites();
+  }
+  // Load the Library lists the first time the tab opens.
+  useEffect(() => {
+    if (tab === "library" && !libraryLoaded) void loadLibrary();
+  }, [tab, libraryLoaded, loadLibrary]);
+  function onTablistKey(event: KeyboardEvent<HTMLDivElement>) {
+    const delta =
+      event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!delta) return;
+    event.preventDefault();
+    const index = LOGGER_TABS.indexOf(tab);
+    const next =
+      LOGGER_TABS[(index + delta + LOGGER_TABS.length) % LOGGER_TABS.length];
+    openTab(next);
+    document.getElementById(`logger-tab-${next}`)?.focus();
   }
 
   async function openFood(id: string) {
@@ -195,43 +312,59 @@ export function FoodSearchPage() {
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
-          {t("Foods")}
-        </h1>
+      <div className="flex min-w-0 items-center gap-2">
         <Link
           to="/"
-          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+          aria-label={t("← Home")}
+          className="icon-button shrink-0"
         >
-          {t("← Home")}
+          <ArrowLeft size={20} strokeWidth={1.75} />
         </Link>
+        <h1 className="min-w-0 truncate text-2xl font-semibold tracking-tight text-label-stone-900">
+          {t("Foods")}
+        </h1>
+        <button
+          type="button"
+          className="logger-totals"
+          onClick={() => navigate("/today")}
+          aria-label={t("Today's calories · open Food Log")}
+        >
+          {!daySummary
+            ? "…"
+            : daySummary.targets
+              ? t("{{value1}} / {{value2}} kcal", {
+                  value1: Math.round(daySummary.totals.energyKcal),
+                  value2: daySummary.targets.caloriesKcal,
+                })
+              : `${Math.round(daySummary.totals.energyKcal)} ${t("kcal")}`}
+        </button>
       </div>
 
       <div
-        className="grid grid-cols-4 gap-1 border-b border-border pb-2"
+        className="logger-tabs"
         role="tablist"
+        aria-label={t("Log food")}
+        onKeyDown={onTablistKey}
       >
         {(
           [
-            ["scan", "Scan", Camera],
+            ["scan", "Scan", ScanBarcode],
             ["search", "Search", Search],
-            ["ai", "AI", Sparkles],
             ["quick", "Quick add", Zap],
+            ["library", "Library", Star],
+            ["describe", "Describe", Sparkles],
           ] as const
         ).map(([id, label, Icon]) => (
           <button
             key={id}
+            id={`logger-tab-${id}`}
             type="button"
             role="tab"
             aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
             onClick={() => openTab(id)}
-            className={`flex min-h-11 flex-wrap items-center justify-center gap-1 rounded-lg px-1 text-sm font-semibold ${
-              tab === id
-                ? "bg-amber-500 text-white"
-                : "text-stone-700 hover:bg-amber-50"
-            }`}
           >
-            <Icon size={17} />
+            <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
             {t(label)}
           </button>
         ))}
@@ -241,7 +374,7 @@ export function FoodSearchPage() {
           {t("Meal")}
           <select
             aria-label={t("Meal")}
-            className="min-h-11 rounded-lg border border-border bg-white px-3"
+            className="min-h-11 rounded-lg border border-control-border bg-control px-3"
             value={mealType}
             onChange={(event) => setMealType(event.target.value as MealType)}
           >
@@ -252,14 +385,6 @@ export function FoodSearchPage() {
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          className="flex min-h-11 items-center gap-1 text-sm font-semibold"
-          onClick={() => openTab(tab === "favorites" ? "search" : "favorites")}
-        >
-          <Star size={17} />
-          {t("Favorites")}
-        </button>
       </div>
       {notice && (
         <p aria-live="polite" className="text-sm text-protein">
@@ -269,10 +394,21 @@ export function FoodSearchPage() {
       {tab === "quick" && (
         <QuickAddForm mealType={mealType} onLogged={afterLogged} />
       )}
-      {tab === "ai" && <TextLogBox onLogged={afterLogged} />}
+      {tab === "describe" && (
+        <>
+          <TextLogBox onLogged={afterLogged} />
+          <Link
+            to="/photo"
+            className="inline-flex min-h-11 items-center gap-2 self-start rounded-2xl border border-control-border bg-surface px-4 font-semibold text-label-stone-800"
+          >
+            <Camera size={18} strokeWidth={1.75} aria-hidden="true" />
+            {t("Photo scan")}
+          </Link>
+        </>
+      )}
 
       {detailError ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-label-red-700" role="alert">
           {errorMessage(detailError)}
         </p>
       ) : null}
@@ -285,9 +421,10 @@ export function FoodSearchPage() {
           setRecipes={setRecipes}
           onOpen={openFood}
           onOpenRecipe={setSelectedRecipe}
-          onAdd={(food) => void addDefault(food)}
-          adding={adding}
           onQuickAdd={() => openTab("quick")}
+          historyIds={historyIds}
+          selection={selection}
+          onToggleSelect={toggleSelect}
         >
           {history && history.recent.length > 0 && (
             <section aria-label={t("Recent")}>
@@ -301,7 +438,7 @@ export function FoodSearchPage() {
                       aria-label={t("Add {{name}}", {
                         name: foodName(entry.food),
                       })}
-                      className="flex min-h-24 w-full flex-col items-center gap-1 rounded-lg border border-border bg-white p-2"
+                      className="flex min-h-24 w-full flex-col items-center gap-1 rounded-lg border border-control-border bg-control p-2"
                       onClick={() => void addDefault(entry.food, entry)}
                     >
                       <span className="relative">
@@ -347,25 +484,20 @@ export function FoodSearchPage() {
         </SearchTab>
       ) : null}
 
-      {tab === "favorites" ? (
-        favoritesError ? (
-          <p className="text-sm text-red-700" role="alert">
-            {favoritesError}
-          </p>
-        ) : favorites === null ? (
-          <p className="text-stone-600">{t("Loading favorites…")}</p>
-        ) : favorites.length === 0 ? (
-          <p className="rounded-3xl bg-white/80 p-6 text-stone-600 ring-1 ring-amber-100">
-            {t("No favorites yet. Star any food to save it here.")}
-          </p>
-        ) : (
-          <FoodList
-            foods={favorites}
-            onOpen={openFood}
-            onAdd={(food) => void addDefault(food)}
-            adding={adding}
-          />
-        )
+      {tab === "library" ? (
+        <LibraryTab
+          favorites={favorites}
+          favoritesError={favoritesError}
+          myFoods={myFoods}
+          myFoodsError={myFoodsError}
+          recipes={libraryRecipes}
+          recipesError={recipesError}
+          loaded={libraryLoaded}
+          onOpen={openFood}
+          onOpenRecipe={setSelectedRecipe}
+          selection={selection}
+          onToggleSelect={toggleSelect}
+        />
       ) : null}
 
       {tab === "scan" ? <ScanTab onFound={setSelected} /> : null}
@@ -388,6 +520,43 @@ export function FoodSearchPage() {
           onLog={logRecipe}
         />
       ) : null}
+
+      {(tab === "search" || tab === "library") && selectNotice && (
+        <p role="status" className="text-sm text-label-stone-600">
+          {selectNotice}
+        </p>
+      )}
+      {(tab === "search" || tab === "library") && selection.size > 0 && (
+        <>
+          <div className="logger-pill-spacer" aria-hidden="true" />
+          <div className="logger-pill">
+            <button
+              type="button"
+              className="logger-pill-log"
+              disabled={loggingSelection}
+              onClick={() => void logSelection()}
+            >
+              {loggingSelection
+                ? t("Logging…")
+                : t("Log Foods ({{value1}}) · {{value2}} kcal", {
+                    value1: selection.size,
+                    value2: selectionTotalKcal(selection),
+                  })}
+            </button>
+            <button
+              type="button"
+              className="logger-pill-clear"
+              disabled={loggingSelection}
+              onClick={() => {
+                setSelection(new Map());
+                setSelectNotice("");
+              }}
+            >
+              {t("Clear")}
+            </button>
+          </div>
+        </>
+      )}
     </main>
   );
 }
@@ -399,10 +568,11 @@ function SearchTab({
   setRecipes,
   onOpen,
   onOpenRecipe,
-  onAdd,
-  adding,
   children,
   onQuickAdd,
+  historyIds,
+  selection,
+  onToggleSelect,
 }: {
   results: FoodSummary[];
   setResults: (items: FoodSummary[]) => void;
@@ -410,10 +580,11 @@ function SearchTab({
   setRecipes: (items: RecipeSummary[]) => void;
   onOpen: (id: string) => void;
   onOpenRecipe: (recipe: RecipeSummary) => void;
-  onAdd: (food: FoodSummary) => void;
-  adding: boolean;
   children: ReactNode;
   onQuickAdd: () => void;
+  historyIds: ReadonlySet<string>;
+  selection: ReadonlyMap<string, SelectionEntry>;
+  onToggleSelect: (food: FoodSummary) => void;
 }) {
   useLocale();
   const [query, setQuery] = useState("");
@@ -476,7 +647,7 @@ function SearchTab({
       <label className="flex flex-col gap-1.5">
         <span className="sr-only">{t("Search foods")}</span>
         <input
-          className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-lg text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+          className="min-h-12 rounded-2xl border border-control-border bg-control px-4 py-3 text-lg text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
           type="search"
           placeholder={t("Try roti, dal, poha, paneer…")}
           value={query}
@@ -486,12 +657,12 @@ function SearchTab({
       </label>
       {!term && children}
       {error && term && !searching ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-label-red-700" role="alert">
           {errorMessage(error)}
         </p>
       ) : null}
       {searching && visible.length === 0 && visibleRecipes.length === 0 ? (
-        <p className="text-stone-600">{t("Searching…")}</p>
+        <p className="text-label-stone-600">{t("Searching…")}</p>
       ) : null}
       {!searching &&
       term &&
@@ -499,11 +670,11 @@ function SearchTab({
       visibleRecipes.length === 0 &&
       !error ? (
         <section aria-label={t("No foods found.")} className="space-y-3 py-4">
-          <p className="text-stone-600">{t("No foods found.")}</p>
+          <p className="text-label-stone-600">{t("No foods found.")}</p>
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 font-semibold"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-control-border px-3 font-semibold"
               onClick={onQuickAdd}
             >
               <Zap size={18} />
@@ -511,7 +682,7 @@ function SearchTab({
             </button>
             <Link
               to="/my-foods"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 font-semibold"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-control-border px-3 font-semibold"
             >
               <Plus size={18} />
               {t("Create my food")}
@@ -526,23 +697,23 @@ function SearchTab({
               <button
                 type="button"
                 onClick={() => onOpenRecipe(recipe)}
-                className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-emerald-50/60 px-4 py-3 text-left ring-1 ring-emerald-200 transition hover:ring-emerald-400"
+                className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-tint-emerald-50/60 px-4 py-3 text-left ring-1 ring-line-emerald-200 transition hover:ring-line-emerald-400"
               >
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-stone-900">
+                    <span className="font-semibold text-label-stone-900">
                       {recipe.name}
                     </span>
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                    <span className="rounded-full bg-tint-emerald-100 px-2 py-0.5 text-xs font-semibold text-label-emerald-800">
                       {t("My recipe")}
                     </span>
                   </span>
-                  <span className="block text-sm text-stone-500">
+                  <span className="block text-sm text-label-stone-500">
                     {t("1 serving")}
                   </span>
                 </span>
                 {
-                  <span className="shrink-0 font-semibold text-stone-800">
+                  <span className="shrink-0 font-semibold text-label-stone-800">
                     {recipe.perServing.energyKcal} {t(" kcal")}
                   </span>
                 }
@@ -552,14 +723,139 @@ function SearchTab({
         </ul>
       ) : null}
       {visible.length > 0 ? (
-        <FoodList
-          foods={visible}
-          onOpen={onOpen}
-          onAdd={onAdd}
-          adding={adding}
-        />
+        <>
+          {groupResults(visible, historyIds).map((group) => (
+            <section key={group.key} aria-label={groupLabel(group.key)}>
+              <h2 className="mb-1 flex items-baseline gap-2 font-semibold">
+                {groupLabel(group.key)}
+                <span className="text-sm font-semibold text-label-stone-500">
+                  {group.items.length}
+                </span>
+              </h2>
+              <ul className="flex flex-col">
+                {group.items.map((food) => (
+                  <ResultRow
+                    key={food.id}
+                    food={food}
+                    query={term}
+                    selected={selection.has(food.id)}
+                    onOpen={() => onOpen(food.id)}
+                    onToggle={() => onToggleSelect(food)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
       ) : null}
     </>
+  );
+}
+
+function groupLabel(key: SearchGroupKey): string {
+  switch (key) {
+    case "history":
+      return t("From history");
+    case "custom":
+      return t("My foods");
+    case "branded":
+      return t("Branded");
+    case "common":
+      return t("Common");
+  }
+}
+
+function Highlighted({ text, query }: { text: string; query: string }) {
+  return (
+    <>
+      {highlightSegments(text, query).map((segment, index) =>
+        segment.matched ? (
+          <mark key={index} className="logger-mark">
+            {segment.text}
+          </mark>
+        ) : (
+          <span key={index}>{segment.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function ResultRow({
+  food,
+  query,
+  selected,
+  badge,
+  onOpen,
+  onToggle,
+}: {
+  food: FoodSummary;
+  query: string;
+  selected: boolean;
+  badge?: string;
+  onOpen: () => void;
+  onToggle: () => void;
+}) {
+  useLocale();
+  const unit = food.defaultUnit;
+  const quantity = unit ? defaultQuantityFor(unit) : 1;
+  const line = nutritionLine(food.nutrientsPer100g, unit, quantity);
+  return (
+    <li
+      className={`logger-result-row${selected ? " logger-result-selected" : ""}`}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left"
+      >
+        <FoodIcon food={food} />
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-label-stone-900">
+              <Highlighted text={foodName(food)} query={query} />
+            </span>
+            {badge ? <span className="logger-type-badge">{badge}</span> : null}
+            {food.isFavorite ? (
+              <span className="text-label-amber-500" aria-label={t("Favorite")}>
+                <Star size={16} fill="currentColor" />
+              </span>
+            ) : null}
+            <FoodDataBadge food={food} />
+            {food.matchesDiet === false ? <DietMismatchBadge /> : null}
+          </span>
+          {line ? (
+            <span className="block text-xs text-muted">
+              {t("{{kcal}} kcal · {{protein}}P · {{fat}}F · {{carbs}}C · {{grams}} g", {
+                kcal: line.kcal,
+                protein: line.proteinG,
+                fat: line.fatG,
+                carbs: line.carbsG,
+                grams: line.grams,
+              })}
+              {` · ${line.quantity} ${unitLabel(line.unitName)}`}
+            </span>
+          ) : (
+            <span className="block text-xs text-muted">
+              {t("No portion info")}
+            </span>
+          )}
+          {food.source === "OPEN_FOOD_FACTS" ? (
+            <OpenFoodFactsCredit barcode={food.barcode} />
+          ) : null}
+        </span>
+      </button>
+      <button
+        type="button"
+        className="logger-select-toggle"
+        disabled={!unit || !line}
+        aria-pressed={selected}
+        aria-label={t("Select {{value1}}", { value1: foodName(food) })}
+        onClick={onToggle}
+      >
+        {selected ? <Check size={18} strokeWidth={2.5} /> : <Plus size={18} />}
+      </button>
+    </li>
   );
 }
 
@@ -603,18 +899,18 @@ function FoodList({
               <FoodIcon food={food} />
               <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-stone-900">
+                  <span className="font-semibold text-label-stone-900">
                     {foodName(food)}
                   </span>
                   {food.isFavorite ? (
-                    <span className="text-amber-500" aria-label={t("Favorite")}>
+                    <span className="text-label-amber-500" aria-label={t("Favorite")}>
                       <Star size={16} fill="currentColor" />
                     </span>
                   ) : null}
                   <FoodDataBadge food={food} />
                   {food.matchesDiet === false ? <DietMismatchBadge /> : null}
                 </span>
-                <span className="block text-sm text-stone-500">
+                <span className="block text-sm text-label-stone-500">
                   {food.brand ? `${food.brand} · ` : ""}
                   {unit
                     ? `${quantity} ${unitLabel(unit.name)} (${Math.round(quantity * unit.gramsPerUnit)} ${t("g")})`
@@ -642,7 +938,7 @@ function FoodList({
               <button
                 type="button"
                 disabled={adding || !nutrition}
-                className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-mint-wash disabled:opacity-50"
+                className="grid size-11 shrink-0 place-items-center rounded-full border border-control-border bg-mint-wash disabled:opacity-50"
                 aria-label={t("Add {{name}}", { name: foodName(food) })}
                 title={t("Add {{name}}", { name: foodName(food) })}
                 onClick={() => onAdd(food)}
@@ -654,6 +950,151 @@ function FoodList({
         );
       })}
     </ul>
+  );
+}
+
+function libraryTypeLabel(type: LibraryEntryType): string {
+  switch (type) {
+    case "favorite":
+      return t("Favorite");
+    case "custom":
+      return t("My food");
+    case "recipe":
+      return t("My recipe");
+  }
+}
+
+function LibraryTab({
+  favorites,
+  favoritesError,
+  myFoods,
+  myFoodsError,
+  recipes,
+  recipesError,
+  loaded,
+  onOpen,
+  onOpenRecipe,
+  selection,
+  onToggleSelect,
+}: {
+  favorites: FoodSummary[] | null;
+  favoritesError: string | null;
+  myFoods: FoodDetail[] | null;
+  myFoodsError: string | null;
+  recipes: RecipeSummary[] | null;
+  recipesError: string | null;
+  loaded: boolean;
+  onOpen: (id: string) => void;
+  onOpenRecipe: (recipe: RecipeSummary) => void;
+  selection: ReadonlyMap<string, SelectionEntry>;
+  onToggleSelect: (food: FoodSummary) => void;
+}) {
+  useLocale();
+  const [query, setQuery] = useState("");
+  if (!loaded) return <p className="text-label-stone-600">{t("Loading…")}</p>;
+  const entries = sortLibrary(
+    mergeLibrary(favorites ?? [], myFoods ?? [], recipes ?? [], (food) =>
+      foodName(food),
+    ),
+  );
+  const visible = filterLibrary(entries, query);
+  return (
+    <>
+      <label className="flex flex-col gap-1.5">
+        <span className="sr-only">{t("Search your library")}</span>
+        <input
+          className="min-h-12 rounded-2xl border border-control-border bg-control px-4 py-3 text-lg text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
+          type="search"
+          placeholder={t("Search your library")}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      {[favoritesError, myFoodsError, recipesError]
+        .filter((message): message is string => Boolean(message))
+        .map((message) => (
+          <p key={message} role="status" className="text-sm text-label-stone-600">
+            {errorMessage(message)}
+          </p>
+        ))}
+      {entries.length === 0 ? (
+        <section className="space-y-3 rounded-3xl bg-surface/80 p-6 ring-1 ring-line-amber-100">
+          <p className="text-label-stone-600">
+            {t("Nothing saved yet. Star foods, create your own, or save a recipe.")}
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              to="/my-foods"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-control-border px-3 font-semibold"
+            >
+              <Plus size={18} />
+              {t("Create my food")}
+            </Link>
+            <Link
+              to="/recipes"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-control-border px-3 font-semibold"
+            >
+              {t("My recipes")}
+            </Link>
+          </div>
+        </section>
+      ) : visible.length === 0 ? (
+        <p className="text-label-stone-600">{t("No matches in your library.")}</p>
+      ) : (
+        <ul className="flex flex-col">
+          {visible.map((entry) =>
+            entry.food ? (
+              <ResultRow
+                key={entry.key}
+                food={entry.food}
+                query={query}
+                badge={libraryTypeLabel(entry.type)}
+                selected={selection.has(entry.food.id)}
+                onOpen={() => onOpen(entry.food!.id)}
+                onToggle={() => onToggleSelect(entry.food!)}
+              />
+            ) : entry.recipe ? (
+              <li key={entry.key} className="logger-result-row">
+                <button
+                  type="button"
+                  onClick={() => onOpenRecipe(entry.recipe!)}
+                  className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left"
+                >
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-label-stone-900">
+                        <Highlighted text={entry.name} query={query} />
+                      </span>
+                      <span className="logger-type-badge">
+                        {libraryTypeLabel(entry.type)}
+                      </span>
+                    </span>
+                    <span className="block text-xs text-muted">
+                      {t("1 serving")}
+                      {` · ${Math.round(entry.recipe.perServing.energyKcal)} ${t("kcal")}`}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ) : null,
+          )}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-4">
+        <Link
+          to="/my-foods"
+          className="min-h-11 py-2 font-semibold text-label-amber-800"
+        >
+          {t("My foods")}
+        </Link>
+        <Link
+          to="/recipes"
+          className="min-h-11 py-2 font-semibold text-label-amber-800"
+        >
+          {t("My recipes")}
+        </Link>
+      </div>
+    </>
   );
 }
 
@@ -691,7 +1132,7 @@ function ScanTab({ onFound }: { onFound: (food: FoodDetail) => void }) {
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-3xl bg-white/85 p-5 ring-1 ring-amber-100">
+    <div className="flex flex-col gap-4 rounded-3xl bg-surface/85 p-5 ring-1 ring-line-amber-100">
       <Link
         className="inline-flex min-h-11 items-center gap-2 font-semibold"
         to="/photo"
@@ -707,11 +1148,11 @@ function ScanTab({ onFound }: { onFound: (food: FoodDetail) => void }) {
       />
       <form className="flex flex-col gap-2" onSubmit={onSubmit}>
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-stone-700">
+          <span className="text-sm font-medium text-label-stone-700">
             {t("Or type the barcode")}
           </span>
           <input
-            className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-lg tracking-wider text-stone-900 outline-none ring-amber-500/30 focus:ring-2"
+            className="min-h-12 rounded-2xl border border-control-border bg-control px-4 py-3 text-lg tracking-wider text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
             inputMode="numeric"
             autoComplete="off"
             placeholder={t("e.g. 8901058851298")}
@@ -723,20 +1164,20 @@ function ScanTab({ onFound }: { onFound: (food: FoodDetail) => void }) {
         <button
           type="submit"
           disabled={looking || code.length === 0}
-          className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800 transition hover:bg-stone-50 disabled:opacity-50"
+          className="min-h-12 rounded-2xl border border-control-border bg-control px-4 py-3 font-semibold text-label-stone-800 transition hover:bg-tint-stone-50 disabled:opacity-50"
         >
           {looking ? t("Looking up…") : t("Look up barcode")}
         </button>
       </form>
       {message ? (
         <p
-          className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-stone-700"
+          className="rounded-2xl bg-tint-amber-50 px-4 py-3 text-sm text-label-stone-700"
           role="status"
         >
           {t(message)}
         </p>
       ) : null}
-      <p className="text-xs text-stone-500">
+      <p className="text-xs text-label-stone-500">
         {t(
           "Packaged foods are looked up in Open Food Facts, a free community database.",
         )}

@@ -2,8 +2,9 @@ import { errorMessage } from "../../i18n/index.ts";
 import { FoodIcon } from "../../components/FoodIcon.tsx";
 import { foodName } from "../../i18n/index.ts";
 import { t, useLocale } from "../../i18n/index.ts";
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Minus, Plus, Star } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Link } from "react-router-dom";
+import { ArrowLeft, Check, Minus, Pencil, Plus, Share2, Star } from "lucide-react";
 import {
   calculatePortionNutrition,
   sortPortionUnits,
@@ -18,9 +19,16 @@ import {
 } from "../../lib/day.ts";
 import { unitLabel } from "../../lib/labels.ts";
 import { defaultQuantityFor } from "./portion.ts";
+import {
+  carbBreakdown,
+  impactOnTargets,
+  macroCalorieShares,
+  parsePortionInput,
+  type TargetImpact,
+} from "./detail-math.ts";
 import { MealTypePicker } from "../../components/MealTypePicker.tsx";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
-import { Button, Card, Chip, ProgressBar } from "../../components/ui.tsx";
+import { Button, Card, Chip } from "../../components/ui.tsx";
 import {
   OpenFoodFactsCredit,
   DietMismatchBadge,
@@ -66,15 +74,37 @@ export function FoodDetailSheet({
   const [error, setError] = useState("");
   const closeRef = useRef<HTMLButtonElement>(null);
   const unit = units.find((entry) => entry.id === unitId) ?? initial;
-  const quantity = Number(text);
+  const parsed = parsePortionInput(text);
+  const quantity = parsed ?? 0;
   const portion =
-    food.nutrientsPer100g && quantity > 0 && Number.isFinite(quantity)
+    food.nutrientsPer100g && parsed !== null
       ? calculatePortionNutrition(
           food.nutrientsPer100g,
-          quantity,
+          parsed,
           unit.gramsPerUnit,
         )
       : null;
+  const shares = macroCalorieShares(
+    portion?.exact.proteinG ?? 0,
+    portion?.exact.carbsG ?? 0,
+    portion?.exact.fatG ?? 0,
+  );
+  const impacts = impactOnTargets(
+    {
+      energyKcal: portion?.exact.energyKcal ?? 0,
+      proteinG: portion?.exact.proteinG ?? 0,
+      carbsG: portion?.exact.carbsG ?? 0,
+      fatG: portion?.exact.fatG ?? 0,
+    },
+    targets,
+  );
+  const breakdown =
+    food.nutrientsPer100g && parsed !== null
+      ? carbBreakdown(food.nutrientsPer100g, parsed * unit.gramsPerUnit)
+      : null;
+  const canShare =
+    typeof navigator !== "undefined" &&
+    typeof navigator.share === "function";
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
@@ -124,10 +154,27 @@ export function FoodDetailSheet({
       setBusy(false);
     }
   }
+  async function share() {
+    if (!portion) return;
+    const text = `${foodName(food)}: ${t(
+      "{{kcal}} kcal · {{protein}}P · {{fat}}F · {{carbs}}C",
+      {
+        kcal: portion.display.energyKcal,
+        protein: portion.display.proteinG,
+        fat: portion.display.fatG,
+        carbs: portion.display.carbsG,
+      },
+    )}`;
+    try {
+      await navigator.share({ text });
+    } catch {
+      // Sharing was cancelled; nothing to do.
+    }
+  }
   const step = defaultQuantityFor(unit) === 100 ? 10 : 0.5;
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40"
+      className="fixed inset-0 z-40 flex items-end justify-center bg-backdrop"
       onClick={onClose}
     >
       <div
@@ -147,20 +194,6 @@ export function FoodDetailSheet({
             <ArrowLeft size={22} />
           </button>
           <h2 className="text-xl font-bold">{t("Add to your day")}</h2>
-          <button
-            className="icon-button ml-auto"
-            disabled={busy}
-            onClick={() => void favorite()}
-            aria-pressed={food.isFavorite}
-            aria-label={
-              food.isFavorite
-                ? t("Remove from favorites")
-                : t("Add to favorites")
-            }
-            title={t("Favorite")}
-          >
-            <Star size={22} fill={food.isFavorite ? "#F6A93B" : "none"} />
-          </button>
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-1">
           <Card className="flex flex-col items-center gap-1 text-center">
@@ -188,11 +221,47 @@ export function FoodDetailSheet({
             )}
             {food.matchesDiet === false && <DietMismatchBadge />}
           </Card>
+          <div className="detail-actions">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void favorite()}
+              aria-pressed={food.isFavorite}
+              aria-label={
+                food.isFavorite
+                  ? t("Remove from favorites")
+                  : t("Add to favorites")
+              }
+            >
+              <Star
+                size={18}
+                fill={food.isFavorite ? "var(--color-mango)" : "none"}
+                aria-hidden="true"
+              />
+              {t("Favorite")}
+            </button>
+            {canShare && (
+              <button
+                type="button"
+                disabled={!portion}
+                onClick={() => void share()}
+              >
+                <Share2 size={18} aria-hidden="true" />
+                {t("Share")}
+              </button>
+            )}
+            {food.isMyFood && (
+              <Link to="/my-foods">
+                <Pencil size={18} aria-hidden="true" />
+                {t("Edit in My Foods")}
+              </Link>
+            )}
+          </div>
           <Card>
             <h3 className="mb-3 text-sm font-bold text-muted">
               {t("Portion")}
             </h3>
-            <div className="flex flex-wrap gap-2">
+            <div className="detail-unit-row">
               {units.map((entry) => (
                 <Chip
                   key={entry.id}
@@ -202,7 +271,12 @@ export function FoodDetailSheet({
                     setText(String(defaultQuantityFor(entry)));
                   }}
                 >
-                  {entry.name === "g" ? t("Grams") : unitLabel(entry.name)}
+                  <span className="flex items-center gap-1">
+                    {entry.id === unit.id && (
+                      <Check size={14} aria-hidden="true" />
+                    )}
+                    {entry.name === "g" ? t("Grams") : unitLabel(entry.name)}
+                  </span>
                 </Chip>
               ))}
             </div>
@@ -218,9 +292,8 @@ export function FoodDetailSheet({
                 <span className="sr-only">{t("Quantity")}</span>
                 <input
                   aria-label={t("Quantity")}
-                  type="number"
-                  step={step}
-                  min="0"
+                  type="text"
+                  inputMode="decimal"
                   value={text}
                   onChange={(event) => setText(event.target.value)}
                   className="w-16 bg-transparent text-center"
@@ -235,6 +308,11 @@ export function FoodDetailSheet({
                 <Plus size={20} />
               </button>
             </div>
+            {text.trim() !== "" && parsed === null && (
+              <p role="status" className="mt-2 text-sm text-muted">
+                {t("Enter a valid amount above zero.")}
+              </p>
+            )}
             <p className="mt-2 text-right text-sm text-muted">
               {t("about ")}
               {portion?.grams ?? 0} {t(" g")}
@@ -247,31 +325,97 @@ export function FoodDetailSheet({
               </strong>
               <p className="text-sm text-muted">{t("kcal")}</p>
             </div>
-            <div className="flex flex-1 flex-col gap-2">
+            <div className="detail-macro-pills">
               {(
                 [
-                  { key: "proteinG", label: t("Protein"), color: "#1F7A6B" },
-                  { key: "carbsG", label: t("Carbs"), color: "#E3B230" },
-                  { key: "fatG", label: t("Fat"), color: "#8C4A6E" },
+                  { key: "protein", label: t("Protein"), letter: "P", color: "var(--color-protein)" },
+                  { key: "fat", label: t("Fat"), letter: "F", color: "var(--color-fat)" },
+                  { key: "carbs", label: t("Carbs"), letter: "C", color: "var(--color-carbs)" },
                 ] as const
-              ).map((macro) => (
-                <div key={macro.key}>
-                  <p className="flex justify-between text-sm font-semibold">
-                    <span>{t(macro.label)}</span>
-                    <span>
-                      {portion?.display[macro.key] ?? 0} {t(" g")}
-                    </span>
-                  </p>
-                  <ProgressBar
-                    value={portion?.display[macro.key] ?? 0}
-                    max={targets?.[macro.key] ?? 100}
-                    color={macro.color}
-                    label={t(macro.label)}
-                  />
-                </div>
+              ).map((pill) => (
+                <span
+                  key={pill.key}
+                  className="detail-pill"
+                  style={{ "--pill-color": pill.color } as CSSProperties}
+                  aria-label={t("{{value1}}: {{value2}}% of calories", {
+                    value1: pill.label,
+                    value2: shares[pill.key],
+                  })}
+                >
+                  {pill.letter} {shares[pill.key]}%
+                </span>
               ))}
             </div>
           </Card>
+          <Card>
+            <h3 className="mb-3 text-sm font-bold text-muted">
+              {t("Impact on targets")}
+            </h3>
+            <div className="detail-rings">
+              <TargetRing
+                label={t("Calories")}
+                amount={`${portion?.display.energyKcal ?? 0} ${t("kcal")}`}
+                impact={impacts.calories}
+                color="var(--color-calories)"
+              />
+              <TargetRing
+                label={t("Protein")}
+                amount={`${portion?.display.proteinG ?? 0} ${t("g")}`}
+                impact={impacts.protein}
+                color="var(--color-protein)"
+              />
+              <TargetRing
+                label={t("Carbs")}
+                amount={`${portion?.display.carbsG ?? 0} ${t("g")}`}
+                impact={impacts.carbs}
+                color="var(--color-carbs)"
+              />
+              <TargetRing
+                label={t("Fat")}
+                amount={`${portion?.display.fatG ?? 0} ${t("g")}`}
+                impact={impacts.fat}
+                color="var(--color-fat)"
+              />
+            </div>
+          </Card>
+          {breakdown && (
+            <Card>
+              <h3 className="mb-3 text-sm font-bold text-muted">
+                {t("Carb breakdown")}
+              </h3>
+              <div className="flex flex-col gap-2">
+                {(
+                  [
+                    { label: t("Fibre"), value: breakdown.fiberG },
+                    { label: t("Sugar"), value: breakdown.sugarG },
+                    { label: t("Net carbs"), value: breakdown.netCarbsG },
+                  ] as const
+                )
+                  .filter((row) => row.value !== null)
+                  .map((row) => (
+                    <div key={row.label}>
+                      <p className="flex justify-between text-sm font-semibold">
+                        <span>{row.label}</span>
+                        <span>
+                          {row.value} {t(" g")}
+                        </span>
+                      </p>
+                      <div className="detail-breakdown-track" aria-hidden="true">
+                        <div
+                          style={{
+                            width: `${
+                              breakdown.carbsG > 0
+                                ? Math.min(100, (row.value! / breakdown.carbsG) * 100)
+                                : 0
+                            }%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </Card>
+          )}
           <MealTypePicker value={meal} onChange={setMeal} />
           <div className="flex items-center gap-2 rounded-[20px] bg-mint-wash p-3">
             <BuddyAvatar
@@ -279,7 +423,7 @@ export function FoodDetailSheet({
               name={buddy?.buddyName}
               size={44}
             />
-            <p className="text-sm font-semibold text-[#17503E]">
+            <p className="text-sm font-semibold text-success">
               {buddy?.buddyName}
               {t(": A little check-in, one meal at a time.")}
             </p>
@@ -298,7 +442,7 @@ export function FoodDetailSheet({
               })}
         </Button>
         {error && (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-danger">
             {errorMessage(error)}
           </p>
         )}
@@ -306,6 +450,57 @@ export function FoodDetailSheet({
           <OpenFoodFactsCredit barcode={food.barcode} />
         )}
       </div>
+    </div>
+  );
+}
+
+/** One small target ring. Static fill, so reduced motion needs no handling. */
+function TargetRing({
+  label,
+  amount,
+  impact,
+  color,
+}: {
+  label: string;
+  amount: string;
+  impact: TargetImpact;
+  color: string;
+}) {
+  useLocale();
+  return (
+    <div
+      className="detail-ring"
+      role="img"
+      aria-label={
+        impact
+          ? t("{{value1}}: {{value2}}% of your daily target", {
+              value1: label,
+              value2: impact.percent,
+            })
+          : t("{{value1}}: no daily target yet", { value1: label })
+      }
+    >
+      <span
+        className="detail-ring-circle"
+        style={{ "--ring-color": color } as CSSProperties}
+      >
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <circle cx="20" cy="20" r="17" pathLength="100" />
+          {impact && (
+            <circle
+              cx="20"
+              cy="20"
+              r="17"
+              pathLength="100"
+              className="detail-ring-fill"
+              strokeDasharray={`${impact.capped} 100`}
+            />
+          )}
+        </svg>
+        <strong>{impact ? `${impact.percent}%` : "—"}</strong>
+      </span>
+      <span className="detail-ring-label">{label}</span>
+      <span className="detail-ring-amount">{amount}</span>
     </div>
   );
 }

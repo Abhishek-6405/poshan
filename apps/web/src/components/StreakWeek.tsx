@@ -11,7 +11,7 @@ export function StreakWeek({ streak }: { streak: StreakSummary }) {
           {streak.current}
           {t("-day streak")}
         </h2>
-        <span className="flex items-center gap-1 text-sm text-sky-800">
+        <span className="flex items-center gap-1 text-sm text-info">
           <Snowflake size={16} />
           {streak.freezesAvailable} {t(" freezes saved")}
         </span>
@@ -21,7 +21,7 @@ export function StreakWeek({ streak }: { streak: StreakSummary }) {
           <li key={day.date} className="flex flex-col items-center gap-1">
             <span
               title={`${day.date}: ${t(day.mark)}`}
-              className={`flex size-9 items-center justify-center rounded-full ${day.mark === "logged" ? "bg-mango" : day.mark === "frozen" ? "bg-sky-100 text-sky-800" : "border-2 border-dashed border-border"}`}
+              className={`flex size-9 items-center justify-center rounded-full ${day.mark === "logged" ? "bg-mango text-toast-action-foreground" : day.mark === "frozen" ? "bg-info-wash text-info" : "border-2 border-dashed border-border"}`}
             >
               {day.mark === "logged" ? (
                 <Check size={16} />

@@ -6,7 +6,7 @@ export function UnverifiedBadge() {
   useLocale();
   return (
     <span
-      className="inline-flex items-center rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 ring-1 ring-stone-200"
+      className="inline-flex items-center rounded-full bg-tint-stone-100 px-2 py-0.5 text-xs font-medium text-label-stone-600 ring-1 ring-line-stone-200"
       title={t("Nutrition values are estimates and have not been checked yet")}
     >
       {t("Estimate")}
@@ -27,7 +27,7 @@ export function FoodDataBadge({
   if (food.dataStatus === "EXPERT_VERIFIED") {
     return (
       <span
-        className="inline-flex items-center gap-1 text-xs font-medium text-green-800"
+        className="inline-flex items-center gap-1 text-xs font-medium text-verified"
         title={t("Nutrition data reviewed by an expert")}
       >
         <BadgeCheck size={14} aria-hidden="true" />
@@ -38,7 +38,7 @@ export function FoodDataBadge({
   if (food.dataStatus === "SOURCED") {
     return (
       <span
-        className="text-xs font-medium text-stone-600"
+        className="text-xs font-medium text-label-stone-600"
         title={t("{{value1}} {{value2}}: sourced, not expert verified", {
           value1: food.sourceName ?? "Dataset",
           value2: food.sourceCode ?? "",
@@ -55,7 +55,7 @@ export function FoodDataBadge({
 export function DietMismatchBadge() {
   useLocale();
   return (
-    <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-rose-100">
+    <span className="inline-flex items-center rounded-full bg-danger-wash px-2 py-0.5 text-xs font-medium text-danger-label ring-1 ring-danger-border">
       {t("Not in your diet")}
     </span>
   );
@@ -65,7 +65,7 @@ export function DietMismatchBadge() {
 export function OpenFoodFactsCredit({ barcode }: { barcode: string | null }) {
   useLocale();
   return (
-    <p className="text-xs text-stone-500">
+    <p className="text-xs text-label-stone-500">
       {t("Data from")}{" "}
       <a
         className="underline"

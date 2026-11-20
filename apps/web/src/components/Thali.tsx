@@ -2,6 +2,7 @@ import { t, useLocale, locale } from "../i18n/index.ts";
 import { useId } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { DaySummary } from "@poshan/shared";
+import { thaliFill } from "./thali-fill.ts";
 export function Thali({ day }: { day: DaySummary }) {
   useLocale();
   const id = useId();
@@ -12,9 +13,9 @@ export function Thali({ day }: { day: DaySummary }) {
     ? Math.min(1, day.totals.energyKcal / target.caloriesKcal)
     : 0;
   const macros = [
-    { key: "proteinG", label: t("Protein"), color: "#1F7A6B", cx: 80 },
-    { key: "carbsG", label: t("Carbs"), color: "#E3B230", cx: 130 },
-    { key: "fatG", label: t("Fat"), color: "#8C4A6E", cx: 180 },
+    { key: "proteinG", label: t("Protein"), color: "var(--color-protein)", cx: 80 },
+    { key: "carbsG", label: t("Carbs"), color: "var(--color-carbs)", cx: 130 },
+    { key: "fatG", label: t("Fat"), color: "var(--color-fat)", cx: 180 },
   ] as const;
   return (
     <div>
@@ -43,13 +44,13 @@ export function Thali({ day }: { day: DaySummary }) {
             </clipPath>
           ))}
         </defs>
-        <circle cx="130" cy="130" r="128" fill="#EDE6DA" />
+        <circle cx="130" cy="130" r="128" fill="var(--color-thali-plate)" />
         <circle
           cx="130"
           cy="130"
           r="116"
           fill="none"
-          stroke="#E2D3BC"
+          stroke="var(--color-thali-track)"
           strokeWidth="13"
         />
         <motion.circle
@@ -57,7 +58,7 @@ export function Thali({ day }: { day: DaySummary }) {
           cy="130"
           r="116"
           fill="none"
-          stroke="#E8841F"
+          stroke="var(--color-calories)"
           strokeWidth="13"
           strokeLinecap="round"
           strokeDasharray={circumference}
@@ -74,8 +75,8 @@ export function Thali({ day }: { day: DaySummary }) {
           cx="130"
           cy="130"
           r="100"
-          fill="#F7F2EA"
-          stroke="#E4DACB"
+          fill="var(--color-thali-inner)"
+          stroke="var(--color-thali-edge)"
           strokeWidth="2"
         />
         <text
@@ -85,7 +86,7 @@ export function Thali({ day }: { day: DaySummary }) {
           fontFamily="Baloo 2"
           fontSize="38"
           fontWeight="800"
-          fill="#2A1B0D"
+          fill="var(--color-ink)"
         >
           {Math.abs(day.remaining?.caloriesKcal ?? 0).toLocaleString(locale())}
         </text>
@@ -95,7 +96,7 @@ export function Thali({ day }: { day: DaySummary }) {
           textAnchor="middle"
           fontFamily="Mukta"
           fontSize="14"
-          fill="#6B5A48"
+          fill="var(--color-muted)"
         >
           {t(
             (day.remaining?.caloriesKcal ?? 0) < 0
@@ -107,22 +108,31 @@ export function Thali({ day }: { day: DaySummary }) {
           )}
         </text>
         {macros.map((macro) => {
-          const fill = target?.[macro.key]
-            ? Math.min(1, day.totals[macro.key] / target[macro.key])
-            : 0;
+          // Fill rises with consumed/target; attrY keeps the rectangle in
+          // SVG user units (plain "y" would become a CSS-pixel transform
+          // that drifts off the bowl when the chart renders scaled down).
+          const fill = thaliFill(day.totals[macro.key], target?.[macro.key]);
           return (
-            <g key={macro.key}>
-              <circle cx={macro.cx} cy="172" r="24" fill="white" />
+            <g
+              key={macro.key}
+              role="img"
+              aria-label={t("{{value1}} {{value2}} of {{value3}} grams", {
+                value1: macro.label,
+                value2: Math.round(day.totals[macro.key]),
+                value3: target?.[macro.key] ?? 0,
+              })}
+            >
+              <circle cx={macro.cx} cy="172" r="24" fill="var(--color-thali-bowl)" />
               <motion.rect
                 x={macro.cx - 24}
                 width="48"
                 fill={macro.color}
                 clipPath={`url(#${id}-${macro.key})`}
                 initial={{
-                  y: reduce ? 196 - fill * 48 : 196,
+                  attrY: reduce ? 196 - fill * 48 : 196,
                   height: reduce ? fill * 48 : 0,
                 }}
-                animate={{ y: 196 - fill * 48, height: fill * 48 }}
+                animate={{ attrY: 196 - fill * 48, height: fill * 48 }}
                 transition={{ duration: reduce ? 0 : 0.9 }}
               />
               <circle
@@ -130,7 +140,7 @@ export function Thali({ day }: { day: DaySummary }) {
                 cy="172"
                 r="24"
                 fill="none"
-                stroke="#CFC2AD"
+                stroke="var(--color-thali-bowl-edge)"
                 strokeWidth="3"
               />
             </g>

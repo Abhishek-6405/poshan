@@ -31,9 +31,9 @@ export function CoinChip({ balance }: { balance: number }) {
   return (
     <span
       aria-label={t("{{value1}} coins", { value1: balance })}
-      className="flex min-h-11 items-center gap-1 rounded-full bg-white px-3 font-bold shadow-ledge"
+      className="flex min-h-11 items-center gap-1 rounded-full bg-surface px-3 font-bold shadow-ledge"
     >
-      <Coins size={20} className="text-[#8A6512]" />
+      <Coins size={20} className="text-coin-label" />
       {balance}
     </span>
   );
@@ -55,7 +55,7 @@ export function DailyQuestsCard({
   return (
     <section className="rounded-[24px] bg-mint-wash p-4">
       <header className="mb-3 flex items-center justify-between">
-        <h2 className="font-heading text-xl font-bold text-[#1E6B52]">
+        <h2 className="font-heading text-xl font-bold text-quest-label">
           {t("Daily quests")}
         </h2>
         <CoinChip balance={world.balance} />
@@ -76,7 +76,7 @@ export function DailyQuestsCard({
                 <ProgressBar
                   value={quest.progress}
                   max={quest.target}
-                  color="#2F8F6F"
+                  color="var(--color-preview-trend)"
                   label={t(quest.title)}
                 />
               </div>
@@ -158,7 +158,7 @@ export function BuddyHomePage() {
         </div>
         <CoinChip balance={world.balance} />
       </header>
-      <section className="overflow-hidden rounded-[28px] bg-white shadow-ledge">
+      <section className="overflow-hidden rounded-[28px] bg-surface shadow-ledge">
         <Suspense fallback={<div className="aspect-[24/17]" />}>
           <LivingBuddyRoom world={world} />
         </Suspense>
@@ -201,7 +201,7 @@ export function BuddyHomePage() {
                 Date.parse(adventure.returnsAt) -
                 Date.parse(adventure.startedAt)
               }
-              color="#2F8F6F"
+              color="var(--color-preview-trend)"
               label={t("Adventure progress")}
             />
             <p className="mt-2 text-sm text-protein">
@@ -273,7 +273,7 @@ export function BuddyHomePage() {
           {world.shop.map((item) => (
             <div
               key={item.id}
-              className="rounded-[20px] bg-white p-3 shadow-ledge"
+              className="rounded-[20px] bg-surface p-3 shadow-ledge"
             >
               <div className="flex justify-center">
                 <ItemArt item={item} />
@@ -281,7 +281,7 @@ export function BuddyHomePage() {
               <h3 className="mt-1 text-center text-base font-bold">
                 {t(item.name)}
               </h3>
-              <p className="mb-2 text-center text-sm text-[#8A6512]">
+              <p className="mb-2 text-center text-sm text-coin-label">
                 {item.owned
                   ? t("Owned")
                   : t("{{value1}} coins", { value1: item.price })}
@@ -292,7 +292,7 @@ export function BuddyHomePage() {
                     ? `${item.equipped ? t("Remove") : t("Place")} ${t(item.name)}`
                     : t("Buy {{value1}}", { value1: t(item.name) })
                 }
-                className={`min-h-11 w-full px-1 text-sm font-bold ${item.equipped ? "bg-ink text-cream" : "bg-mango-wash text-ink"} disabled:opacity-50`}
+                className={`min-h-11 w-full px-1 text-sm font-bold ${item.equipped ? "bg-inverse text-cream" : "bg-mango-wash text-ink"} disabled:opacity-50`}
                 disabled={busy || (!item.owned && world.balance < item.price)}
                 onClick={() =>
                   void run(
@@ -352,7 +352,7 @@ export function BuddyHomePage() {
         />
       )}
       {error && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="text-label-red-700">
           {errorMessage(error)}
         </p>
       )}
@@ -397,13 +397,13 @@ export function KhelHubPage() {
         </div>
         <CoinChip balance={world?.balance ?? 0} />
       </header>
-      <Card className="!bg-ink text-cream">
+      <Card className="!bg-inverse text-cream">
         <div className="flex items-center justify-between gap-2">
           <span className="rounded-full bg-mango px-3 py-1 text-sm font-bold text-ink">
             {t("DAILY PUZZLE #")}
             {world?.puzzle.ordinal ?? "—"}
           </span>
-          <span className="text-sm text-mango-wash">
+          <span className="text-sm text-inverse-accent">
             {t("Resets at midnight")}
           </span>
         </div>
@@ -445,7 +445,7 @@ export function KhelHubPage() {
               value1: world?.swapCards.length ?? 0,
             }),
             Icon: Sparkles,
-            color: "bg-pink-100",
+            color: "bg-tint-pink-100",
           },
         ].map(({ to, title, description, reward, Icon, color }) => (
           <Link
@@ -459,7 +459,7 @@ export function KhelHubPage() {
             <strong className="text-sm">{t(reward)}</strong>
           </Link>
         ))}
-        <div className="rounded-[24px] bg-sky-100 p-4">
+        <div className="rounded-[24px] bg-tint-sky-100 p-4">
           <ScanSearch size={40} />
           <h2 className="mt-2 text-xl font-bold">{t("Label Detective")}</h2>
           <p className="text-sm">{t("Soon")}</p>
@@ -492,7 +492,7 @@ export function KhelHubPage() {
           </p>
         )}
         {familyScoresError && (
-          <p role="alert" className="mt-2 text-sm text-red-700">
+          <p role="alert" className="mt-2 text-sm text-label-red-700">
             {errorMessage(familyScoresError)}
           </p>
         )}

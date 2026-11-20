@@ -8,9 +8,9 @@ import {
   Check,
   Droplets,
   Footprints,
+  Info,
   RefreshCw,
   Share2,
-  Sprout,
   Utensils,
 } from "lucide-react";
 import {
@@ -143,7 +143,7 @@ export function MealPlanPage() {
         <label className="block font-bold">
           {t("Weekly budget (INR)")}
           <input
-            className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-white px-3"
+            className="mt-1 block min-h-11 w-full rounded-xl border border-control-border bg-control px-3"
             type="number"
             min="100"
             max="50000"
@@ -161,7 +161,7 @@ export function MealPlanPage() {
         </Button>
       </form>
       {error && (
-        <p role="alert" className="text-red-800">
+        <p role="alert" className="text-label-red-800">
           {errorMessage(error)}
         </p>
       )}
@@ -181,7 +181,7 @@ export function MealPlanPage() {
                   })}
             </span>
             {dayMode && (
-              <span className="rounded-full bg-pink-100 px-3 py-2 font-bold">
+              <span className="rounded-full bg-tint-pink-100 px-3 py-2 font-bold">
                 {dayMode} {t(" · needs review")}
               </span>
             )}
@@ -200,7 +200,7 @@ export function MealPlanPage() {
             <ProgressBar
               value={plan.costInr}
               max={plan.budgetInr}
-              color="#2F8F6F"
+              color="var(--color-preview-trend)"
               label={t("Estimated budget")}
             />
             <p className="mt-2 text-sm text-muted">
@@ -219,7 +219,7 @@ export function MealPlanPage() {
                 key={index}
                 role="tab"
                 aria-selected={day === index}
-                className={`min-h-14 rounded-xl px-1 text-sm font-bold ${day === index ? "bg-ink text-cream" : "bg-white"}`}
+                className={`min-h-14 rounded-xl px-1 text-sm font-bold ${day === index ? "bg-inverse text-cream" : "bg-control"}`}
                 onClick={() => {
                   setDay(index);
                   setAlternatives(null);
@@ -239,7 +239,7 @@ export function MealPlanPage() {
           </div>
           <section
             aria-label={t("Daily meals")}
-            className="divide-y divide-border rounded-3xl bg-white px-4"
+            className="divide-y divide-border rounded-3xl bg-surface px-4"
           >
             {plan.days[day].map((meal, slot) => (
               <article key={slot} className="py-4">
@@ -322,7 +322,7 @@ export function MealPlanPage() {
                         <button
                           key={option.mainId}
                           disabled={busy}
-                          className="min-h-11 w-full rounded-xl border border-border p-3 text-left"
+                          className="min-h-11 w-full rounded-xl border border-control-border p-3 text-left"
                           onClick={() =>
                             void run(async () => {
                               setPlan(
@@ -425,7 +425,7 @@ export function MealPlanPage() {
                     aria-label={t("Price for {{value1}}", {
                       value1: foodName(item),
                     })}
-                    className="block min-h-11 w-full rounded-xl border border-border bg-white px-3"
+                    className="block min-h-11 w-full rounded-xl border border-control-border bg-control px-3"
                     type="number"
                     min="0"
                     max="5000"
@@ -494,53 +494,92 @@ export function InsightsPage() {
   return (
     <main className="app-page">
       <Back title={t("Beyond calories")} />
-      <p className="text-sm text-muted">
-        {t("Last 7 days · ICMR-NIN 2020 reference amounts · needs review")}
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm text-muted">
+          {t("Last 7 days · ICMR-NIN 2020 reference amounts")}
+        </p>
+        <span className="inline-flex items-center gap-1 rounded-full bg-tint-sky-100 px-2.5 py-1 text-xs font-semibold text-label-sky-900">
+          <Info size={13} aria-hidden="true" />
+          {t("needs review")}
+        </span>
+      </div>
       {data ? (
         <>
           <Card>
             <h2 className="mb-3 text-xl font-bold">
               {t("Vitamins and minerals")}
             </h2>
-            {data.nutrients.map((nutrient, index) => (
-              <div key={nutrient.key} className="mb-4">
-                <div className="flex justify-between gap-2 font-bold">
-                  <span>{t(nutrient.label)}</span>
-                  <span>
-                    {nutrient.percent === null
-                      ? t("No data")
-                      : `${nutrient.percent}%`}
-                  </span>
+            {data.nutrients.every((nutrient) => nutrient.percent === null) ? (
+              <div>
+                <div
+                  className="h-2 overflow-hidden rounded-full bg-ledge"
+                  aria-hidden="true"
+                >
+                  <div className="h-full w-1/3 rounded-full bg-border" />
                 </div>
-                <ProgressBar
-                  value={nutrient.percent ?? 0}
-                  max={100}
-                  color={
-                    ["#8C4A6E", "#C2473A", "#E3B230", "#2B5FA8", "#2F8F6F"][
-                      index
-                    ]
-                  }
-                  label={t(nutrient.label)}
-                />
-                <p className="mt-1 text-xs text-muted">
-                  {nutrient.missing
-                    ? t("Based on foods with data · some values are missing")
-                    : t("Based on {{value1}} logged days with data", {
-                        value1: nutrient.knownDays,
-                      })}
+                <p className="mt-3 text-sm font-semibold text-muted">
+                  {t("Log meals for a few days to see your nutrients.")}
                 </p>
-                {nutrient.tip && (
-                  <p className="mt-2 rounded-xl bg-mango-wash p-3 text-sm">
-                    {t(nutrient.tip)}
-                  </p>
-                )}
               </div>
-            ))}
+            ) : (
+              data.nutrients.map((nutrient, index) => {
+                const color = [
+                  "var(--color-nutrient-0)",
+                  "var(--color-nutrient-1)",
+                  "var(--color-nutrient-2)",
+                  "var(--color-nutrient-3)",
+                  "var(--color-nutrient-4)",
+                ][index];
+                const percent = Math.max(
+                  0,
+                  Math.min(100, nutrient.percent ?? 0),
+                );
+                return (
+                  <div key={nutrient.key} className="mb-4 last:mb-0">
+                    <div className="flex items-center gap-3">
+                      <span className="w-24 shrink-0 truncate text-sm font-semibold text-muted">
+                        {t(nutrient.label)}
+                      </span>
+                      <div
+                        role="progressbar"
+                        aria-label={t(nutrient.label)}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={percent}
+                        className="h-2 min-w-0 flex-1 overflow-hidden rounded-full"
+                        style={{ background: `var(--color-nutrient-track-${index})` }}
+                      >
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{ width: `${percent}%`, background: color }}
+                        />
+                      </div>
+                      <span className="w-14 shrink-0 text-right text-sm font-bold">
+                        {nutrient.percent === null
+                          ? "—"
+                          : `${nutrient.percent}%`}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted">
+                      {nutrient.missing
+                        ? t("Based on foods with data · some values are missing")
+                        : t("Based on {{value1}} logged days with data", {
+                            value1: nutrient.knownDays,
+                          })}
+                    </p>
+                    {nutrient.tip && (
+                      <p className="mt-2 rounded-xl bg-mango-wash p-3 text-sm">
+                        {t(nutrient.tip)}
+                      </p>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </Card>
-          <div className="grid grid-cols-2 gap-3">
-            <Card>
-              <Footprints size={22} className="text-sky-700" />
+          <div className="grid grid-cols-2 items-stretch gap-3">
+            <Card className="flex flex-col">
+              <Footprints size={22} className="text-label-sky-700" aria-hidden="true" />
               <div
                 role="img"
                 aria-label={t("{{value1}} of {{value2}} steps", {
@@ -548,11 +587,11 @@ export function InsightsPage() {
                   value2: data.settings.stepsGoal,
                 })}
                 style={{
-                  background: `conic-gradient(#2B5FA8 ${habitPercent(data.steps, data.settings.stepsGoal)}%, #E2ECFA 0)`,
+                  background: `conic-gradient(var(--color-steps-ring) ${habitPercent(data.steps, data.settings.stepsGoal)}%, var(--color-steps-track) 0)`,
                 }}
-                className="mx-auto my-3 flex aspect-square max-w-32 items-center justify-center rounded-full p-3"
+                className="mx-auto my-3 flex aspect-square w-full max-w-32 items-center justify-center rounded-full p-3"
               >
-                <div className="flex size-full flex-col items-center justify-center rounded-full bg-white text-center">
+                <div className="flex size-full flex-col items-center justify-center rounded-full bg-surface text-center">
                   <strong className="block font-heading text-2xl">
                     {data.steps}
                   </strong>
@@ -562,14 +601,8 @@ export function InsightsPage() {
                   </small>
                 </div>
               </div>
-              <ProgressBar
-                value={habitPercent(data.steps, data.settings.stepsGoal)}
-                max={100}
-                color="#2B5FA8"
-                label={t("Steps progress")}
-              />
               <form
-                className="mt-3 space-y-2"
+                className="mt-auto space-y-2"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void run(() => api.saveSteps(Number(steps)));
@@ -578,7 +611,7 @@ export function InsightsPage() {
                 <label className="text-sm font-bold">
                   {t("Steps today")}
                   <input
-                    className="mt-1 min-h-11 w-full rounded-xl border border-border px-2"
+                    className="mt-1 min-h-11 w-full rounded-xl border border-control-border px-2"
                     type="number"
                     min="0"
                     max="100000"
@@ -595,9 +628,9 @@ export function InsightsPage() {
                 </Button>
               </form>
             </Card>
-            <Card>
-              <Droplets className="text-sky-700" />
-              <div className="mt-3 grid grid-cols-4 gap-2">
+            <Card className="flex flex-col">
+              <Droplets size={22} className="text-label-sky-700" aria-hidden="true" />
+              <div className="my-3 grid grid-cols-4 gap-2">
                 {Array.from(
                   { length: data.settings.waterGoalGlasses },
                   (_, index) => (
@@ -606,37 +639,24 @@ export function InsightsPage() {
                       size={22}
                       className={
                         index < data.waterGlasses
-                          ? "text-sky-600 fill-sky-200"
-                          : "text-stone-300"
+                          ? "text-label-sky-600 fill-mark-sky-200"
+                          : "text-label-stone-300"
                       }
                     />
                   ),
                 )}
               </div>
-              <p className="my-3 font-bold">
+              <p className="mb-3 font-bold">
                 {data.waterGlasses} {t(" of ")}
                 {data.settings.waterGoalGlasses} {t(" glasses")}
               </p>
               <Button
+                className="mt-auto w-full px-3! text-base!"
                 disabled={busy}
                 onClick={() => void run(() => api.addWaterGlass())}
               >
                 {t("+1 glass")}
               </Button>
-              <div className="mt-4 flex h-20 items-end justify-center overflow-hidden rounded-xl bg-mint-wash">
-                <Sprout
-                  aria-label={t("Hydration plant")}
-                  size={
-                    36 +
-                    35 *
-                      Math.min(
-                        1,
-                        data.waterGlasses / data.settings.waterGoalGlasses,
-                      )
-                  }
-                  className="text-protein motion-safe:transition-all motion-safe:duration-700"
-                />
-              </div>
             </Card>
           </div>
           <Link
@@ -650,7 +670,7 @@ export function InsightsPage() {
         <p role="status">{t("Loading your insights…")}</p>
       )}
       {error && (
-        <p role="alert" className="text-red-800">
+        <p role="alert" className="text-label-red-800">
           {errorMessage(error)}
         </p>
       )}
@@ -718,7 +738,7 @@ export function FestivalPage() {
           <label className="block font-bold">
             {t("Festival mode")}
             <select
-              className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-3"
+              className="mt-1 min-h-11 w-full rounded-xl border border-control-border bg-control px-3"
               value={settings.festivalMode ?? ""}
               onChange={(event) =>
                 setSettings({
@@ -743,7 +763,7 @@ export function FestivalPage() {
                 {key === "festivalStart" ? t("Start date") : t("End date")}
                 <input
                   type="date"
-                  className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-2"
+                  className="mt-1 min-h-11 w-full rounded-xl border border-control-border bg-control px-2"
                   value={settings[key] ?? ""}
                   onChange={(event) =>
                     setSettings({
@@ -793,7 +813,7 @@ export function FestivalPage() {
               type="number"
               min="1000"
               max="50000"
-              className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-3"
+              className="mt-1 min-h-11 w-full rounded-xl border border-control-border bg-control px-3"
               value={settings.stepsGoal}
               onChange={(event) =>
                 setSettings({
@@ -809,7 +829,7 @@ export function FestivalPage() {
               type="number"
               min="1"
               max="20"
-              className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-3"
+              className="mt-1 min-h-11 w-full rounded-xl border border-control-border bg-control px-3"
               value={settings.waterGoalGlasses}
               onChange={(event) =>
                 setSettings({
@@ -826,7 +846,7 @@ export function FestivalPage() {
       )}
       {notice && <p role="status">{t(notice)}</p>}
       {error && (
-        <p role="alert" className="text-red-800">
+        <p role="alert" className="text-label-red-800">
           {errorMessage(error)}
         </p>
       )}

@@ -1,15 +1,15 @@
 import { FoodIcon } from "../../components/FoodIcon.tsx";
-import { Zap } from "lucide-react";
+import { ChevronLeft, ChevronRight, Menu, Zap } from "lucide-react";
 import { errorMessage, foodName } from "../../i18n/index.ts";
-import { t, useLocale } from "../../i18n/index.ts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { t, useLocale, locale } from "../../i18n/index.ts";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  MEAL_TYPES,
   addDays,
   type DaySummary,
   type MealItem,
   type MealLog,
+  type Rewards,
 } from "@poshan/shared";
 import { DayProgress } from "../../components/DayProgress.tsx";
 import { api } from "../../lib/api.ts";
@@ -24,12 +24,25 @@ import { unitLabel } from "../../lib/labels.ts";
 import { cheer, useToastStore } from "../../lib/toast.ts";
 import { announceRewards } from "../../lib/rewards.ts";
 import { TextLogBox } from "./TextLogBox.tsx";
+import { DiaryWeekStrip } from "./DiaryWeekStrip.tsx";
+import { DiaryCalendar, DiaryDayMenu } from "./DiaryDayMenu.tsx";
+import { DiaryCopySheet } from "./DiaryCopySheet.tsx";
+import {
+  copySequentially,
+  copyTimestamp,
+  hasIdenticalMeal,
+  mealGroups,
+  mealTime,
+} from "./diary.ts";
 
 const UNDO_MS = 5000;
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
 }
+
+/** Where selected meals are copied. "now" keeps the server default timestamp. */
+type CopyTarget = { kind: "now" } | { kind: "date"; date: string };
 
 export function TodayPage() {
   useLocale();
@@ -39,20 +52,20 @@ export function TodayPage() {
   const [date, setDate] = useState(today);
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
+    <main className="diary-page mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
+        <h1 className="text-3xl font-semibold tracking-tight text-label-stone-900">
           {t("Food log")}
         </h1>
         <Link
           to="/"
-          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+          className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
         >
           {t("← Home")}
         </Link>
       </div>
       <div
-        className="grid grid-cols-2 gap-1 rounded-2xl bg-white/70 p-1 ring-1 ring-amber-100"
+        className="grid grid-cols-2 gap-1 rounded-2xl bg-surface/70 p-1 ring-1 ring-line-amber-100"
         role="tablist"
       >
         {(
@@ -69,8 +82,8 @@ export function TodayPage() {
             onClick={() => setTab(id)}
             className={`min-h-11 rounded-xl text-sm font-semibold transition ${
               tab === id
-                ? "bg-amber-500 text-white"
-                : "text-stone-700 hover:bg-amber-50"
+                ? "bg-indicator-amber-500 text-primary-foreground"
+                : "text-label-stone-700 hover:bg-tint-amber-50"
             }`}
           >
             {t(label)}
@@ -96,27 +109,59 @@ function DayView({
   today: string;
 }) {
   useLocale();
+  const timezone = useTimezone();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [hideTotals, setHideTotals] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const selectedDate = useRef(date);
+  selectedDate.current = date;
   const showToast = useToastStore((s) => s.show);
-  const [day, setDay] = useState<DaySummary | null>(null);
+  const [loadedDay, setDay] = useState<DaySummary | null>(null);
+  const day = loadedDay?.date === date && loadedDay.timezone === timezone ? loadedDay : null;
+  const loadVersion = useRef(0);
+  function acceptDay(value: DaySummary) {
+    if (value.date === selectedDate.current) {
+      loadVersion.current += 1;
+      setDay(value);
+    }
+  }
   const [error, setError] = useState<string | null>(null);
   const [hiddenItems, setHiddenItems] = useState<Set<string>>(new Set());
   const pending = useRef(new Map<string, number>());
-
-  const load = useCallback((d: string) => {
-    api
-      .getDay(d)
-      .then((res) => {
-        setDay(res);
-        setError(null);
-      })
-      .catch((err: unknown) =>
-        setError(errorText(err, t("Could not load this day"))),
-      );
-  }, []);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [copySheetOpen, setCopySheetOpen] = useState(false);
+  const [copying, setCopying] = useState<{ done: number; total: number } | null>(null);
+  const [copyFailure, setCopyFailure] = useState<{
+    succeeded: number;
+    failed: number;
+    target: CopyTarget;
+  } | null>(null);
+  // Day summary for a copy target on another date; keeps the week strip fresh.
+  const [stripDay, setStripDay] = useState<DaySummary | null>(null);
+  const copyBusy = useRef(false);
 
   useEffect(() => {
-    load(date);
-  }, [date, load]);
+    setSelecting(false);
+    setSelected(new Set());
+    setCopySheetOpen(false);
+    setCopyFailure(null);
+    setStripDay(null);
+  }, [date]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const version = ++loadVersion.current;
+    setError(null);
+    void api.getDay(date).then((res) => {
+      if (!cancelled && version === loadVersion.current) setDay(res);
+    }).catch((err: unknown) => {
+      if (!cancelled && version === loadVersion.current) setError(errorText(err, t("Could not load this day")));
+    });
+    return () => { cancelled = true; };
+  }, [date, timezone]);
 
   useEffect(() => {
     const timers = pending.current;
@@ -138,7 +183,7 @@ function DayView({
       pending.current.delete(item.id);
       try {
         const res = await api.updateMeal(meal.id, { removeItemIds: [item.id] });
-        setDay(res.day);
+        acceptDay(res.day);
       } catch (err) {
         setError(errorText(err, t("Could not remove that item")));
       } finally {
@@ -165,7 +210,7 @@ function DayView({
 
   async function toggleIncomplete(incomplete: boolean) {
     try {
-      setDay(await api.setDayIncomplete(date, incomplete));
+      acceptDay(await api.setDayIncomplete(date, incomplete));
     } catch (err) {
       setError(errorText(err, t("Could not update this day")));
     }
@@ -180,46 +225,175 @@ function DayView({
       const res = await api.updateMeal(meal.id, {
         items: [{ id: item.id, quantity }],
       });
-      setDay(res.day);
+      acceptDay(res.day);
     } catch (err) {
       setError(errorText(err, t("Could not update that item")));
     }
   }
 
+  const groups = day ? mealGroups(day.meals, hiddenItems) : [];
+
+  function startSelection(all: boolean) {
+    setCopyFailure(null);
+    setSelected(all ? new Set(groups.map(({ meal }) => meal.id)) : new Set());
+    setSelecting(true);
+  }
+
+  function toggleSelected(mealId: string) {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (next.has(mealId)) next.delete(mealId);
+      else next.add(mealId);
+      return next;
+    });
+  }
+
+  /** One logMealAgain call per meal, in order; failures stay selected for Retry. */
+  async function runCopy(target: CopyTarget, mealIds: string[]) {
+    if (!day || copyBusy.current || copying || mealIds.length === 0) return;
+    // XP comes only from real logging consistency: never copy into the future.
+    if (target.kind === "date" && target.date > today) {
+      setError(t("Meals can be copied to today or earlier."));
+      return;
+    }
+    copyBusy.current = true;
+    try {
+      await runCopyInner(target, mealIds);
+    } finally {
+      copyBusy.current = false;
+    }
+  }
+
+  async function runCopyInner(target: CopyTarget, mealIds: string[]) {
+    if (!day) return;
+    const byId = new Map(day.meals.map((meal) => [meal.id, meal]));
+    const chosen = mealIds
+      .map((id) => byId.get(id))
+      .filter((meal): meal is MealLog => Boolean(meal));
+    if (chosen.length === 0) return;
+    if (target.kind === "date") {
+      try {
+        const targetDay = await api.getDay(target.date);
+        const duplicate = chosen.some((meal) =>
+          hasIdenticalMeal(
+            meal,
+            targetDay.meals,
+            copyTimestamp(meal.loggedAt, target.date, timezone),
+          ),
+        );
+        if (
+          duplicate &&
+          !window.confirm(
+            t("The target day already has an identical meal. Copy anyway?"),
+          )
+        )
+          return;
+      } catch {
+        // The duplicate check is best effort; copying still works without it.
+      }
+    }
+    setCopying({ done: 0, total: chosen.length });
+    setCopyFailure(null);
+    setError(null);
+    let lastDay: DaySummary | null = null;
+    let rewards: Rewards | undefined;
+    const result = await copySequentially(chosen, async (meal) => {
+      const res = await api.logMealAgain({
+        sourceMealLogId: meal.id,
+        mealType: meal.mealType,
+        ...(target.kind === "date"
+          ? { loggedAt: copyTimestamp(meal.loggedAt, target.date, timezone) }
+          : {}),
+      });
+      lastDay = res.day;
+      rewards = rewards ?? res.rewards;
+      setCopying((state) =>
+        state ? { done: state.done + 1, total: state.total } : state,
+      );
+    });
+    setCopying(null);
+    if (lastDay !== null) {
+      const summary: DaySummary = lastDay;
+      if (summary.date === selectedDate.current) acceptDay(summary);
+      else setStripDay(summary);
+    }
+    const targetDate =
+      target.kind === "date"
+        ? target.date
+        : ((lastDay as DaySummary | null)?.date ?? today);
+    const targetLabel = formatDayLabel(targetDate, today);
+    if (result.failed.length === 0) {
+      setSelecting(false);
+      setSelected(new Set());
+      announceRewards(
+        rewards,
+        result.succeeded.length === 1
+          ? t("Copied 1 meal to {{value1}}.", { value1: targetLabel })
+          : t("Copied {{value1}} meals to {{value2}}.", {
+              value1: result.succeeded.length,
+              value2: targetLabel,
+            }),
+      );
+    } else {
+      setSelected(new Set(result.failed.map((meal) => meal.id)));
+      setCopyFailure({
+        succeeded: result.succeeded.length,
+        failed: result.failed.length,
+        target,
+      });
+    }
+  }
+
   return (
     <>
-      <div className="flex items-center justify-between rounded-2xl bg-white/70 p-1 ring-1 ring-amber-100">
-        <button
-          type="button"
-          onClick={() => setDate(addDays(date, -1))}
-          aria-label={t("Previous day")}
-          className="size-11 rounded-xl text-lg text-stone-700 hover:bg-amber-50"
-        >
-          ‹
+      <div className="diary-date-header">
+        <button type="button" onClick={() => setDate(addDays(date, -1))} aria-label={t("Previous day")}>
+          <ChevronLeft size={20} strokeWidth={1.75} />
         </button>
-        <span className="font-semibold text-stone-900">
-          {formatDayLabel(date, today)}
-        </span>
-        <button
-          type="button"
-          onClick={() => setDate(addDays(date, 1))}
-          disabled={date >= today}
-          aria-label={t("Next day")}
-          className="size-11 rounded-xl text-lg text-stone-700 hover:bg-amber-50 disabled:opacity-30"
-        >
-          ›
+        <span>{formatDayLabel(date, today)}</span>
+        <button type="button" onClick={() => setDate(addDays(date, 1))} disabled={date >= today} aria-label={t("Next day")}>
+          <ChevronRight size={20} strokeWidth={1.75} />
         </button>
+        <button ref={menuButton} type="button" aria-haspopup="dialog" aria-expanded={menuOpen || calendarOpen}
+          aria-label={t("Day menu")} onClick={() => setMenuOpen(true)}><Menu size={20} strokeWidth={1.75} /></button>
       </div>
+      <DiaryWeekStrip date={date} today={today} timezone={timezone} currentDay={stripDay ?? day}
+        onSelect={(value) => { if (value <= today) setDate(value); }} />
+      {menuOpen && <DiaryDayMenu collapsed={collapsed} hideTotals={hideTotals}
+        onCollapse={() => setCollapsed((value) => !value)} onTotals={() => setHideTotals((value) => !value)}
+        onCalendar={() => { setMenuOpen(false); setCalendarOpen(true); }}
+        onSelectMeals={() => startSelection(false)} onCopyDay={() => startSelection(true)}
+        onClose={() => setMenuOpen(false)} returnFocus={menuButton.current} />}
+      {calendarOpen && <DiaryCalendar date={date} today={today}
+        onSelect={(value) => { if (value <= today) setDate(value); }}
+        onClose={() => setCalendarOpen(false)} returnFocus={menuButton.current} />}
+      {copySheetOpen && <DiaryCopySheet date={date} today={today}
+        onPick={(value) => void runCopy({ kind: "date", date: value }, [...selected])}
+        onClose={() => setCopySheetOpen(false)} returnFocus={menuButton.current} />}
+
+      {selecting && (
+        <div className="diary-select-bar">
+          <span role="status">{t("{{value1}} selected", { value1: selected.size })}</span>
+          <button type="button" disabled={copying !== null}
+            onClick={() => setSelected(new Set(groups.map(({ meal }) => meal.id)))}>
+            {t("Select all")}
+          </button>
+          <button type="button" disabled={copying !== null}
+            onClick={() => { setSelecting(false); setSelected(new Set()); setCopyFailure(null); }}>
+            {t("Cancel")}
+          </button>
+        </div>
+      )}
 
       {error ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-label-red-700" role="alert">
           {errorMessage(error)}
         </p>
       ) : null}
 
-      <section className="rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100">
+      <section className="card">
         {!day ? (
-          <p className="text-stone-600">{t("Loading…")}</p>
+          <p className="text-label-stone-600">{t("Loading…")}</p>
         ) : (
           <DayProgress
             totals={day.totals}
@@ -228,7 +402,7 @@ function DayView({
           />
         )}
         {day && day.meals.length > 0 ? (
-          <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl bg-stone-50 px-3 py-2 text-sm text-stone-700 ring-1 ring-stone-200">
+          <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl bg-tint-stone-50 px-3 py-2 text-sm text-label-stone-700 ring-1 ring-line-stone-200">
             <input
               type="checkbox"
               className="size-5 accent-amber-600"
@@ -237,7 +411,7 @@ function DayView({
             />
             <span>
               {t("I forgot to log something this day")}
-              <span className="block text-xs text-stone-500">
+              <span className="block text-xs text-label-stone-500">
                 {t("We'll leave this day out when learning your energy needs.")}
               </span>
             </span>
@@ -245,78 +419,109 @@ function DayView({
         ) : null}
       </section>
 
-      {date === today ? <TextLogBox onLogged={setDay} /> : null}
+      {date === today && !selecting ? <TextLogBox onLogged={acceptDay} /> : null}
 
-      {day
-        ? MEAL_TYPES.map((type) => {
-            const meals = day.meals.filter((m) => m.mealType === type);
-            const rows = meals.flatMap((meal) =>
-              meal.items
-                .filter((i) => !hiddenItems.has(i.id))
-                .map((item) => ({ meal, item })),
-            );
-            const kcal = rows.reduce(
-              (sum, r) => sum + r.item.nutrition.energyKcal,
-              0,
-            );
-            return (
-              <section
-                key={type}
-                className="rounded-3xl bg-white/85 p-5 shadow-sm ring-1 ring-amber-100"
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-semibold text-stone-900">
-                    {t(MEAL_TYPE_LABELS[type])}
-                  </h2>
-                  {rows.length > 0 ? (
-                    <span className="text-sm font-medium text-stone-600">
-                      {kcal} {t(" kcal")}
-                    </span>
-                  ) : null}
-                </div>
-                {rows.length === 0 ? (
-                  <p className="mt-2 text-sm text-stone-500">
-                    {t("Nothing yet.")}
-                  </p>
-                ) : (
-                  <ul className="mt-3 flex flex-col gap-2">
-                    {rows.map(({ meal, item }) => (
-                      <ItemRow
-                        key={item.id}
-                        item={item}
-                        onRemove={() => removeItem(meal, item)}
-                        onChangeQuantity={(q) => changeQuantity(meal, item, q)}
-                      />
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })
-        : null}
+      {day && groups.map(({ meal, items, totals }) => (
+        <section key={meal.id} className="card diary-meal">
+          <div className="diary-meal-head">
+            {selecting && (
+              <input type="checkbox" className="diary-meal-check"
+                checked={selected.has(meal.id)} disabled={copying !== null}
+                onChange={() => toggleSelected(meal.id)}
+                aria-label={t("Select {{value1}}", {
+                  value1: t("{{meal}} · {{time}}", {
+                    meal: t(MEAL_TYPE_LABELS[meal.mealType]),
+                    time: mealTime(meal.loggedAt, day.timezone, locale()),
+                  }),
+                })} />
+            )}
+            <h2>{t("{{meal}} · {{time}}", {
+              meal: t(MEAL_TYPE_LABELS[meal.mealType]), time: mealTime(meal.loggedAt, day.timezone, locale()),
+            })}</h2>
+          </div>
+          {!collapsed && <>
+            {!hideTotals && <p className="diary-subtotal">{t("{{kcal}} kcal · {{protein}}P · {{fat}}F · {{carbs}}C", {
+              kcal: Math.round(totals.energyKcal), protein: Math.round(totals.proteinG),
+              fat: Math.round(totals.fatG), carbs: Math.round(totals.carbsG),
+            })}</p>}
+            <ul>{items.map((item) => <ItemRow key={item.id} item={item} readOnly={selecting}
+              onRemove={() => removeItem(meal, item)} onChangeQuantity={(quantity) => changeQuantity(meal, item, quantity)} />)}</ul>
+          </>}
+        </section>
+      ))}
+      {day && groups.length === 0 && <p className="card text-muted">{t("Nothing yet.")}</p>}
 
-      <Link
+      {!selecting && <Link
         to="/foods"
-        className="flex min-h-12 items-center justify-center rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700"
+        className="flex min-h-12 items-center justify-center rounded-2xl bg-indicator-amber-600 px-4 py-3 font-semibold text-primary-foreground transition hover:bg-indicator-amber-700"
       >
         {t("+ Add food")}
-      </Link>
-      <Link
+      </Link>}
+      {!selecting && <Link
         to="/recipes"
-        className="flex min-h-12 items-center justify-center rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800"
+        className="flex min-h-12 items-center justify-center rounded-2xl border border-control-border bg-surface px-4 py-3 font-semibold text-label-stone-800"
       >
         {t("My recipes")}
-      </Link>
+      </Link>}
+
+      {selecting && <div className="diary-copy-spacer" aria-hidden="true" />}
+      {selecting && (
+        <div className="diary-copy-bar">
+          {copying ? (
+            <p role="status" className="diary-copy-note">
+              {t("Copying {{value1}} of {{value2}}…", {
+                value1: Math.min(copying.done + 1, copying.total),
+                value2: copying.total,
+              })}
+            </p>
+          ) : copyFailure ? (
+            <div className="diary-copy-actions">
+              <p role="alert" className="diary-copy-note">
+                {t("{{value1}} copied, {{value2}} not copied yet.", {
+                  value1: copyFailure.succeeded, value2: copyFailure.failed,
+                })}
+              </p>
+              <button type="button" disabled={selected.size === 0}
+                onClick={() => void runCopy(copyFailure.target, [...selected])}>
+                {t("Retry")}
+              </button>
+            </div>
+          ) : (
+            <>
+              <p className="diary-copy-note">{t("Only whole meals are copied.")}</p>
+              <p className="diary-copy-note">
+                {t("Meals copied to earlier days don't earn XP or streak.")}
+              </p>
+              <div className="diary-copy-actions">
+                <button type="button" disabled={selected.size === 0}
+                  onClick={() => void runCopy({ kind: "now" }, [...selected])}>
+                  {t("To now")}
+                </button>
+                <button type="button" disabled={selected.size === 0}
+                  onClick={() => void runCopy({ kind: "date", date: today }, [...selected])}>
+                  {t("To today")}
+                </button>
+                <button type="button" disabled={selected.size === 0}
+                  onClick={() => setCopySheetOpen(true)}>
+                  {t("Pick date")}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 }
 
 function ItemRow({
   item,
+  readOnly = false,
   onRemove,
   onChangeQuantity,
 }: {
   item: MealItem;
+  readOnly?: boolean;
   onRemove: () => void;
   onChangeQuantity: (quantity: number) => Promise<void>;
 }) {
@@ -335,7 +540,7 @@ function ItemRow({
   }
 
   return (
-    <li className="rounded-2xl bg-stone-50 px-3 py-2 ring-1 ring-stone-200">
+    <li className="diary-food-row">
       <div className="flex items-center justify-between gap-2">
         {item.isQuickAdd ? (
           <Zap
@@ -346,29 +551,30 @@ function ItemRow({
         ) : (
           <FoodIcon food={item} size={32} />
         )}
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium text-stone-900">
+        <button type="button" className="diary-food-edit" disabled={readOnly}
+          aria-label={t("Edit {{name}}", { name: foodName(item) })}
+          onClick={() => { setText(String(item.quantity)); setEditing((value) => !value); }}>
+          <span className="diary-food-name font-medium text-ink">
             {item.isQuickAdd ? t("Quick add") : foodName(item)}
-          </p>
+          </span>
           {item.isQuickAdd && item.name !== "Quick add" && (
-            <p className="text-sm text-muted">{item.name}</p>
+            <span className="diary-food-name text-sm text-muted">{item.name}</span>
           )}
-          <p className="text-sm text-stone-500">
-            {item.quantity} {unitLabel(item.unitName)}
-            {t(" · {{value1}} kcal · P {{value2}} g", {
-              value1: item.nutrition.energyKcal,
-              value2: item.nutrition.proteinG,
-            })}
-          </p>
-        </div>
-        <div className="flex shrink-0 gap-1">
+          <span className="diary-food-nutrition">{t("{{kcal}} kcal · {{protein}}P · {{fat}}F · {{carbs}}C · {{grams}} g", {
+            kcal: item.nutrition.energyKcal, protein: item.nutrition.proteinG, fat: item.nutrition.fatG,
+            carbs: item.nutrition.carbsG, grams: item.nutrition.grams,
+          })}</span>
+          <span className="block text-xs text-muted">{item.quantity} {unitLabel(item.unitName)}</span>
+        </button>
+        {!readOnly && (
+        <div className="diary-food-actions">
           <button
             type="button"
             onClick={() => {
               setText(String(item.quantity));
               setEditing((v) => !v);
             }}
-            className="min-h-10 rounded-xl px-3 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+            className="min-h-10 rounded-xl px-3 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
           >
             {t("Edit")}
           </button>
@@ -376,19 +582,20 @@ function ItemRow({
             type="button"
             onClick={onRemove}
             aria-label={t("Remove {{value1}}", { value1: foodName(item) })}
-            className="min-h-10 rounded-xl px-3 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+            className="min-h-10 rounded-xl px-3 text-sm font-semibold text-label-rose-700 hover:bg-tint-rose-50"
           >
             {t("Remove")}
           </button>
         </div>
+        )}
       </div>
-      {editing ? (
+      {editing && !readOnly ? (
         <div className="mt-2 flex gap-2">
           <input
             aria-label={t("New quantity of {{value1}}", {
               value1: foodName(item),
             })}
-            className="min-h-10 w-24 rounded-xl border border-stone-200 bg-white px-3 text-center"
+            className="min-h-10 w-24 rounded-xl border border-control-border bg-control px-3 text-center"
             type="number"
             inputMode="decimal"
             min="0"
@@ -396,14 +603,14 @@ function ItemRow({
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-          <span className="self-center text-sm text-stone-600">
+          <span className="self-center text-sm text-label-stone-600">
             {unitLabel(item.unitName)}
           </span>
           <button
             type="button"
             onClick={() => void save()}
             disabled={saving || !(value > 0)}
-            className="ml-auto min-h-10 rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white disabled:opacity-50"
+            className="ml-auto min-h-10 rounded-xl bg-indicator-amber-600 px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
           >
             {saving ? t("Saving…") : t("Save")}
           </button>
@@ -453,15 +660,15 @@ function RecentView({ today }: { today: string }) {
 
   if (error) {
     return (
-      <p className="text-sm text-red-700" role="alert">
+      <p className="text-sm text-label-red-700" role="alert">
         {errorMessage(error)}
       </p>
     );
   }
-  if (!meals) return <p className="text-stone-600">{t("Loading…")}</p>;
+  if (!meals) return <p className="text-label-stone-600">{t("Loading…")}</p>;
   if (meals.length === 0) {
     return (
-      <p className="rounded-3xl bg-white/80 p-6 text-stone-600 ring-1 ring-amber-100">
+      <p className="rounded-3xl bg-surface/80 p-6 text-label-stone-600 ring-1 ring-line-amber-100">
         {t(
           "Meals you log will show here so you can log them again in one tap.",
         )}
@@ -473,22 +680,22 @@ function RecentView({ today }: { today: string }) {
       {meals.map((meal) => (
         <li
           key={meal.id}
-          className="rounded-2xl bg-white px-4 py-3 ring-1 ring-stone-200"
+          className="rounded-2xl bg-surface px-4 py-3 ring-1 ring-line-stone-200"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-semibold tracking-wide text-amber-700 uppercase">
+              <p className="text-xs font-semibold tracking-wide text-label-amber-700 uppercase">
                 {formatDayLabel(meal.localDate, today)} ·{" "}
                 {t(MEAL_TYPE_LABELS[meal.mealType])}
               </p>
-              <p className="truncate font-medium text-stone-900">
+              <p className="truncate font-medium text-label-stone-900">
                 {meal.items
                   .map(
                     (i) => `${i.quantity} ${unitLabel(i.unitName)} ${i.name}`,
                   )
                   .join(", ")}
               </p>
-              <p className="text-sm text-stone-500">
+              <p className="text-sm text-label-stone-500">
                 {meal.totals.energyKcal} {t(" kcal")}
               </p>
             </div>
@@ -496,7 +703,7 @@ function RecentView({ today }: { today: string }) {
               type="button"
               onClick={() => void logAgain(meal)}
               disabled={busyId === meal.id}
-              className="min-h-11 shrink-0 rounded-2xl bg-amber-600 px-3 text-sm font-semibold text-white disabled:opacity-50"
+              className="min-h-11 shrink-0 rounded-2xl bg-indicator-amber-600 px-3 text-sm font-semibold text-primary-foreground disabled:opacity-50"
             >
               {busyId === meal.id ? "…" : t("Log again")}
             </button>

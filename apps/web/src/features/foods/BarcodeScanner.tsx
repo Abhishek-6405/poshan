@@ -87,7 +87,7 @@ export function BarcodeScanner({
   return (
     <div className="flex flex-col gap-3">
       <div
-        className={`relative overflow-hidden rounded-3xl bg-stone-900 ${active ? "aspect-[4/3]" : "hidden"}`}
+        className={`relative overflow-hidden rounded-3xl bg-camera-surface ${active ? "aspect-[4/3]" : "hidden"}`}
       >
         <video
           ref={videoRef}
@@ -95,7 +95,7 @@ export function BarcodeScanner({
           muted
           playsInline
         />
-        <div className="pointer-events-none absolute inset-x-8 top-1/2 h-0.5 -translate-y-1/2 bg-amber-400/80" />
+        <div className="pointer-events-none absolute inset-x-8 top-1/2 h-0.5 -translate-y-1/2 bg-indicator-amber-400/80" />
       </div>
       {active ? (
         <button
@@ -104,7 +104,7 @@ export function BarcodeScanner({
             stop();
             setStatus("idle");
           }}
-          className="min-h-12 rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-800"
+          className="min-h-12 rounded-2xl border border-control-border bg-control px-4 py-3 font-semibold text-label-stone-800"
         >
           {status === "starting" ? t("Opening camera…") : t("Stop scanning")}
         </button>
@@ -112,18 +112,18 @@ export function BarcodeScanner({
         <button
           type="button"
           onClick={() => void start()}
-          className="min-h-12 rounded-2xl bg-amber-600 px-4 py-3 font-semibold text-white transition hover:bg-amber-700"
+          className="min-h-12 rounded-2xl bg-indicator-amber-600 px-4 py-3 font-semibold text-primary-foreground transition hover:bg-indicator-amber-700"
         >
           {t("Scan with camera")}
         </button>
       )}
       {status === "scanning" ? (
-        <p className="text-center text-sm text-stone-600">
+        <p className="text-center text-sm text-label-stone-600">
           {t("Point the camera at the barcode on the pack.")}
         </p>
       ) : null}
       {error ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-label-red-700" role="alert">
           {errorMessage(error)}
         </p>
       ) : null}

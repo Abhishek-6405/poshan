@@ -590,9 +590,11 @@ export class ParivaarService {
     const last = dates[dates.length - 1];
     const [meals, targets, waterLogs] = await Promise.all([
       this.prisma.mealLog.findMany({
+        // Team quests reward real-time logging; back-filled meals don't count.
         where: {
           userId,
           deletedAt: null,
+          isBackfilled: false,
           localDate: { gte: toDbDate(first), lte: toDbDate(last) },
           items: { some: {} },
         },

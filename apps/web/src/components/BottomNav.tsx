@@ -1,35 +1,42 @@
 import { t, useLocale } from "../i18n/index.ts";
-import { Gamepad2, Home, Plus, Users, UserRound } from "lucide-react";
-import { NavLink, useLocation } from "react-router-dom";
+import { BookOpen, Ellipsis, Home, Plus, Target } from "lucide-react";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "../lib/api.ts";
+import { HomeFoodSearchBar } from "./HomeFoodSearchBar.tsx";
 export function BottomNav() {
   useLocale();
   const me = useAuthStore((state) => state.me);
   const location = useLocation();
+  const moreActive = ["/more", "/profile", "/parivaar", "/khel"].some(
+    (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
+  );
   if (location.pathname.startsWith("/story/") || location.pathname === "/photo")
     return null;
   if (!me?.onboardingCompleted) return null;
   return (
+    <>
+      {location.pathname === "/" && <HomeFoodSearchBar />}
     <nav className="bottom-nav" aria-label={t("Main menu")}>
       <NavLink to="/" end>
-        <Home size={24} />
+        <Home size={20} strokeWidth={1.75} />
         {t("Home")}
       </NavLink>
-      <NavLink to="/khel">
-        <Gamepad2 size={24} />
-        {t("Khel")}
+      <NavLink to="/today">
+        <BookOpen size={20} strokeWidth={1.75} />
+        {t("Food Log")}
       </NavLink>
-      <NavLink to="/foods" className="log-action" aria-label={t("Log food")}>
-        <Plus size={28} />
+      <Link to="/foods?tab=search" className="log-action" aria-label={t("Log food")}>
+        <Plus size={28} strokeWidth={1.75} />
+      </Link>
+      <NavLink to="/strategy">
+        <Target size={20} strokeWidth={1.75} />
+        {t("Strategy")}
       </NavLink>
-      <NavLink to="/parivaar">
-        <Users size={24} />
-        {t("Parivaar")}
-      </NavLink>
-      <NavLink to="/profile">
-        <UserRound size={24} />
-        {t("Me")}
-      </NavLink>
+      <Link to="/more" aria-current={moreActive ? "page" : undefined}>
+        <Ellipsis size={20} strokeWidth={1.75} />
+        {t("More")}
+      </Link>
     </nav>
+    </>
   );
 }

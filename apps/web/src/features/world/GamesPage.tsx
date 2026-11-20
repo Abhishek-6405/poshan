@@ -493,7 +493,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
           <div className="flex flex-col gap-3">
             {game.choices.map((choice, index) => (
               <button
-                className="min-h-12 bg-white p-4 text-left font-semibold shadow-ledge disabled:cursor-default"
+                className="min-h-12 bg-control p-4 text-left font-semibold shadow-ledge disabled:cursor-default"
                 disabled={busy || game.completed}
                 key={t(choice)}
                 onClick={() => void answer({ choice: index })}
@@ -507,7 +507,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
           )}
           {game.share && (
             <>
-              <pre className="whitespace-pre-wrap rounded-[20px] bg-white p-4 font-body text-base">
+              <pre className="whitespace-pre-wrap rounded-[20px] bg-surface p-4 font-body text-base">
                 {t(game.share)}
               </pre>
               <Button variant="outline" onClick={() => void share()}>
@@ -572,7 +572,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
           </p>
           {selections.map((food) => (
             <div
-              className="flex items-center gap-2 rounded-[16px] bg-white p-3"
+              className="flex items-center gap-2 rounded-[16px] bg-surface p-3"
               key={food.id}
             >
               <FoodIcon food={food} size={32} />
@@ -594,7 +594,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
                   step="0.5"
                   disabled={!active || busy}
                   value={items[food.id]}
-                  className="w-16 rounded-lg border border-border px-2"
+                  className="w-16 rounded-lg border border-control-border px-2"
                   onChange={(event) => {
                     const value = Number(event.target.value);
                     if (value >= 0.5 && value <= 3)
@@ -622,7 +622,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
               <div
                 role="tablist"
                 aria-label={t("Food groups")}
-                className="grid grid-cols-4 gap-1 rounded-full bg-white p-1"
+                className="grid grid-cols-4 gap-1 rounded-full bg-surface p-1"
               >
                 {categories.map((value) => {
                   const Icon = categoryIcons[value];
@@ -760,7 +760,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
         </Card>
       )}
       {error && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="text-label-red-700">
           {errorMessage(error)}
         </p>
       )}

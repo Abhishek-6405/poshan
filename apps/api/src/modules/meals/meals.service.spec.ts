@@ -35,6 +35,7 @@ function mealRow(overrides: Record<string, unknown> = {}) {
     mealType: 'LUNCH',
     loggedAt: new Date('2026-09-20T07:00:00.000Z'),
     localDate: new Date('2026-09-20T00:00:00.000Z'),
+    isBackfilled: false,
     notes: null,
     deletedAt: null,
     createdAt: new Date(),
@@ -56,6 +57,7 @@ describe('MealsService', () => {
     macroTarget: { findFirst: jest.fn() },
     food: { findMany: jest.fn() },
     dayStatus: { findUnique: jest.fn() },
+    $transaction: jest.fn(),
   };
   const recipes = { forLogging: jest.fn() };
   const parser: MealTextParser = { parse: jest.fn() };
@@ -65,6 +67,7 @@ describe('MealsService', () => {
   type CreatedMeal = {
     mealType: string;
     localDate: Date;
+    isBackfilled: boolean;
     items: {
       create: {
         nameSnapshot: string;
@@ -83,6 +86,17 @@ describe('MealsService', () => {
       timezone: 'Asia/Kolkata',
     });
     prisma.mealLog.findMany.mockResolvedValue([]);
+    prisma.$transaction.mockImplementation(
+      (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          mealLogItem: {
+            update: jest.fn(),
+            deleteMany: jest.fn(),
+            count: jest.fn().mockResolvedValue(1),
+          },
+          mealLog: { update: jest.fn() },
+        }),
+    );
     prisma.macroTarget.findFirst.mockResolvedValue({
       caloriesKcal: 1800,
       proteinG: 100,
@@ -334,5 +348,74 @@ describe('MealsService', () => {
         energyKcal: 420,
       }),
     );
+  });
+
+  describe('back-filled meals (XP only from real logging)', () => {
+    it('a copy to a past day is flagged and earns no XP', async () => {
+      prisma.mealLog.findFirst.mockResolvedValue(mealRow());
+      const result = await service.logAgain(USER_ID, {
+        sourceMealLogId: MEAL_ID,
+        loggedAt: '2026-09-21T07:00:00.000Z',
+      });
+      expect(createdData().isBackfilled).toBe(true);
+      expect(engagement.recordActivity).not.toHaveBeenCalled();
+      expect(result.rewards).toBeUndefined();
+      // The response tells clients the meal is back-filled.
+      expect(result.meal?.isBackfilled).toBe(true);
+    });
+
+    it('a copy to today earns XP exactly as before', async () => {
+      prisma.mealLog.findFirst.mockResolvedValue(mealRow());
+      engagement.recordActivity.mockResolvedValue({ xpGained: 10 });
+      const result = await service.logAgain(USER_ID, {
+        sourceMealLogId: MEAL_ID,
+      });
+      expect(createdData().isBackfilled).toBe(false);
+      expect(engagement.recordActivity).toHaveBeenCalledTimes(1);
+      expect(result.rewards).toEqual({ xpGained: 10 });
+      expect(result.meal?.isBackfilled).toBe(false);
+    });
+
+    it('rejects a future day before creating anything', async () => {
+      prisma.mealLog.findFirst.mockResolvedValue(mealRow());
+      const future = new Date(Date.now() + 2 * 86_400_000).toISOString();
+      await expect(
+        service.logAgain(USER_ID, {
+          sourceMealLogId: MEAL_ID,
+          loggedAt: future,
+        }),
+      ).rejects.toThrow('Meals can be logged for today or earlier.');
+      expect(prisma.mealLog.create).not.toHaveBeenCalled();
+      expect(engagement.recordActivity).not.toHaveBeenCalled();
+    });
+
+    it('editing a back-filled meal does not award XP', async () => {
+      prisma.mealLog.findFirst.mockResolvedValue(
+        mealRow({ isBackfilled: true }),
+      );
+      prisma.mealLog.findUnique.mockResolvedValue(
+        mealRow({ isBackfilled: true }),
+      );
+      const result = await service.update(USER_ID, MEAL_ID, {
+        mealType: 'DINNER',
+      });
+      expect(engagement.recordActivity).not.toHaveBeenCalled();
+      expect(result.rewards).toBeUndefined();
+      expect(result.meal).not.toBeNull();
+    });
+
+    it('editing a normal meal still awards XP for its day', async () => {
+      prisma.mealLog.findFirst.mockResolvedValue(mealRow());
+      prisma.mealLog.findUnique.mockResolvedValue(mealRow());
+      engagement.recordActivity.mockResolvedValue({ xpGained: 5 });
+      const result = await service.update(USER_ID, MEAL_ID, {
+        mealType: 'DINNER',
+      });
+      expect(engagement.recordActivity).toHaveBeenCalledWith(
+        USER_ID,
+        '2026-09-20',
+      );
+      expect(result.rewards).toEqual({ xpGained: 5 });
+    });
   });
 });

@@ -16,9 +16,9 @@ export function Button({
 }) {
   useLocale();
   const tones = {
-    primary: "bg-mango-deep text-white hover:bg-amber-700",
-    dark: "bg-ink text-mango-wash",
-    outline: "border-2 border-border bg-white text-ink",
+    primary: "bg-mango-deep text-primary-foreground hover:bg-indicator-amber-700",
+    dark: "bg-inverse text-inverse-accent",
+    outline: "border-2 border-control-border bg-control text-ink",
   };
   return (
     <button
@@ -36,7 +36,7 @@ export function Chip({
   return (
     <button
       aria-pressed={selected}
-      className={`min-h-11 rounded-full border-2 px-4 font-semibold ${selected ? "border-ink bg-ink text-cream" : "border-border bg-white text-ink"} ${className}`}
+      className={`min-h-11 rounded-full border-2 px-4 font-semibold ${selected ? "border-inverse bg-inverse text-cream" : "border-control-border bg-control text-ink"} ${className}`}
       {...props}
     />
   );
