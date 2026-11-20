@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Menu, Zap } from "lucide-react";
 import { errorMessage, foodName } from "../../i18n/index.ts";
 import { t, useLocale, locale } from "../../i18n/index.ts";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   addDays,
   type DaySummary,
@@ -30,10 +30,12 @@ import { DiaryCopySheet } from "./DiaryCopySheet.tsx";
 import {
   copySequentially,
   copyTimestamp,
+  dateText,
   hasIdenticalMeal,
   mealGroups,
   mealTime,
 } from "./diary.ts";
+import { mealsToRecipeDraft } from "../recipes/recipe-draft.ts";
 
 const UNDO_MS = 5000;
 
@@ -142,6 +144,8 @@ function DayView({
   // Day summary for a copy target on another date; keeps the week strip fresh.
   const [stripDay, setStripDay] = useState<DaySummary | null>(null);
   const copyBusy = useRef(false);
+  const navigate = useNavigate();
+  const [recipeNotice, setRecipeNotice] = useState("");
 
   useEffect(() => {
     setSelecting(false);
@@ -149,6 +153,7 @@ function DayView({
     setCopySheetOpen(false);
     setCopyFailure(null);
     setStripDay(null);
+    setRecipeNotice("");
   }, [date]);
 
   useEffect(() => {
@@ -246,6 +251,27 @@ function DayView({
       else next.add(mealId);
       return next;
     });
+  }
+
+  /** Opens the recipe builder prefilled from the selected meals' foods. */
+  function saveAsRecipe() {
+    if (!day || selected.size === 0) return;
+    const byId = new Map(day.meals.map((meal) => [meal.id, meal]));
+    const chosen = [...selected]
+      .map((id) => byId.get(id))
+      .filter((meal): meal is MealLog => Boolean(meal));
+    const draft = mealsToRecipeDraft(
+      chosen,
+      (meal) =>
+        `${t(MEAL_TYPE_LABELS[meal.mealType])} · ${dateText(meal.localDate, locale(), { day: "numeric", month: "short" })}`,
+    );
+    if (draft.ingredients.length === 0) {
+      setRecipeNotice(
+        t("These meals have no foods that can be saved as a recipe."),
+      );
+      return;
+    }
+    navigate("/recipes/new", { state: { recipeDraft: draft } });
   }
 
   /** One logMealAgain call per meal, in order; failures stay selected for Retry. */
@@ -492,6 +518,11 @@ function DayView({
               <p className="diary-copy-note">
                 {t("Meals copied to earlier days don't earn XP or streak.")}
               </p>
+              {recipeNotice && (
+                <p role="status" className="diary-copy-note">
+                  {recipeNotice}
+                </p>
+              )}
               <div className="diary-copy-actions">
                 <button type="button" disabled={selected.size === 0}
                   onClick={() => void runCopy({ kind: "now" }, [...selected])}>
@@ -504,6 +535,10 @@ function DayView({
                 <button type="button" disabled={selected.size === 0}
                   onClick={() => setCopySheetOpen(true)}>
                   {t("Pick date")}
+                </button>
+                <button type="button" disabled={selected.size === 0}
+                  onClick={saveAsRecipe}>
+                  {t("Save as recipe")}
                 </button>
               </div>
             </>

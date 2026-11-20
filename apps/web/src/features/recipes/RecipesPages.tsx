@@ -2,7 +2,7 @@ import { errorMessage } from "../../i18n/index.ts";
 import { foodName } from "../../i18n/index.ts";
 import { t, useLocale } from "../../i18n/index.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   recipeNutrition,
   roundSnapshotForDisplay,
@@ -20,6 +20,14 @@ import { unitLabel } from "../../lib/labels.ts";
 import { cheer, useToastStore } from "../../lib/toast.ts";
 import { announceRewards } from "../../lib/rewards.ts";
 import { RecipeLogSheet } from "../foods/RecipeLogSheet.tsx";
+import {
+  MAX_RECIPE_INGREDIENTS,
+  withTimeout,
+  type RecipeDraft,
+} from "./recipe-draft.ts";
+
+/** A food lookup may never hang the builder's loading screen. */
+const LOOKUP_TIMEOUT_MS = 10_000;
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
@@ -160,15 +168,92 @@ export function RecipeBuilderPage() {
   useLocale();
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const showToast = useToastStore((s) => s.show);
   const [name, setName] = useState("");
   const [servingsText, setServingsText] = useState("4");
   const [notes, setNotes] = useState("");
   const [ingredients, setIngredients] = useState<Draft[]>([]);
-  const [loading, setLoading] = useState(Boolean(id));
+  // A draft arrives from "Save as recipe" in the diary; apply it once.
+  const draftRef = useRef<RecipeDraft | null>(
+    !id
+      ? ((location.state as { recipeDraft?: RecipeDraft } | null)
+          ?.recipeDraft ?? null)
+      : null,
+  );
+  const [draftNote, setDraftNote] = useState("");
+  const [loading, setLoading] = useState(
+    Boolean(id) || draftRef.current !== null,
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const keySeq = useRef(0);
+
+  useEffect(() => {
+    // The ref is read, never consumed: StrictMode runs this effect twice in
+    // development, and the first run is cancelled before it can finish. A
+    // consumed ref would leave the second run with nothing to do and the
+    // loading flag stuck on. Lookups are plain GETs, so re-running is safe.
+    const draft = draftRef.current;
+    if (!draft) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const inputs = Array.isArray(draft.ingredients)
+          ? draft.ingredients
+          : [];
+        // The same per-food lookup manual adds use, one per ingredient,
+        // each bounded so the loading state always resolves.
+        const results = await Promise.allSettled(
+          inputs.map((ingredient) =>
+            withTimeout(api.getFood(ingredient.foodId), LOOKUP_TIMEOUT_MS),
+          ),
+        );
+        if (cancelled) return;
+        const rows: Draft[] = [];
+        let missing = 0;
+        results.forEach((result, index) => {
+          if (result.status === "fulfilled") {
+            rows.push({
+              key: `d${keySeq.current++}`,
+              food: result.value.food,
+              quantityText: String(inputs[index].quantity),
+              unitName: inputs[index].unitName,
+            });
+          } else {
+            missing += 1;
+          }
+        });
+        setName(draft.suggestedName);
+        setServingsText(String(draft.servings));
+        setIngredients(rows);
+        const parts: string[] = [];
+        const unusable = draft.skipped + missing;
+        if (unusable > 0)
+          parts.push(
+            t(
+              "{{value1}} items could not be added because they have no linked food.",
+              { value1: unusable },
+            ),
+          );
+        if (draft.truncated > 0)
+          parts.push(
+            t("Only the first {{value1}} ingredients were added.", {
+              value1: MAX_RECIPE_INGREDIENTS,
+            }),
+          );
+        setDraftNote(parts.join(" "));
+      } finally {
+        // The builder must always leave its loading state, whatever happened.
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Runs once per mount for the draft captured at mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -305,6 +390,15 @@ export function RecipeBuilderPage() {
           {t("Cancel")}
         </Link>
       </div>
+
+      {draftNote && (
+        <p
+          role="status"
+          className="rounded-2xl bg-tint-amber-50 p-3 text-sm text-label-stone-700"
+        >
+          {draftNote}
+        </p>
+      )}
 
       <section className="flex flex-col gap-3 rounded-3xl bg-surface/85 p-5 shadow-sm ring-1 ring-line-amber-100">
         <label className="flex flex-col gap-1.5">
