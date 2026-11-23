@@ -10,7 +10,7 @@ import { api, loadMe, refreshSessionOnce, useAuthStore } from "./lib/api.ts";
 import "./App.css";
 
 const MorePage = lazy(() => import("./features/more/MorePage.tsx").then((module) => ({ default: module.MorePage })));
-const StrategyPage = lazy(() => import("./features/shell/PlaceholderPages.tsx").then((module) => ({ default: module.StrategyPage })));
+const StrategyPage = lazy(() => import("./features/strategy/StrategyPage.tsx").then((module) => ({ default: module.StrategyPage })));
 
 const LoginPage = lazy(() =>
   import("./features/auth/AuthPages.tsx").then((module) => ({
