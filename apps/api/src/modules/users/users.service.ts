@@ -9,8 +9,10 @@ import {
   buildInitialTargets,
   ageFromDateOfBirth,
   checkGoalAllowed,
-  getWeekStartDate,
+  DEFAULT_TIMEZONE,
+  localDateOf,
   parseDateOfBirth,
+  weekStartOf,
   type CreateGoalRequest,
   type CreateGoalResponse,
   type GoalsListResponse,
@@ -22,7 +24,9 @@ import {
   type UpdateSettingsResponse,
   type UpdateBuddyRequest,
 } from '@poshan/shared';
+import { toDbDate } from '../../common/local-date';
 import { PrismaService } from '../../prisma/prisma.service';
+import { MetabolismService } from '../metabolism/metabolism.service';
 import {
   toCompanionDto,
   toGoalDto,
@@ -44,7 +48,8 @@ export type GoalWithTargetInput = {
   doctorSupervised: boolean;
   targetWeightKg?: number;
   weeklyRatePct?: number;
-  now?: Date;
+  now: Date;
+  timezone: string;
 };
 
 const HEALTH_FIELDS: ReadonlyArray<keyof UpdateProfileRequest> = [
@@ -305,6 +310,8 @@ export class UsersService {
       );
     }
 
+    const now = new Date();
+    const timezone = profile.timezone || DEFAULT_TIMEZONE;
     const { goal, macroTarget, targets } = await this.prisma.$transaction(
       (tx) =>
         this.createGoalWithTarget(tx, {
@@ -318,8 +325,11 @@ export class UsersService {
           doctorSupervised: user.doctorSupervised,
           targetWeightKg: input.targetWeightKg,
           weeklyRatePct: input.weeklyRatePct,
+          now,
+          timezone,
         }),
     );
+    await this.refreshGoalWeek(userId, now, timezone);
 
     return {
       goal: toGoalDto(goal),
@@ -333,7 +343,7 @@ export class UsersService {
    * Shared by POST /me/goals and onboarding; callers run it inside a transaction.
    */
   async createGoalWithTarget(db: Db, input: GoalWithTargetInput) {
-    const now = input.now ?? new Date();
+    const { now, timezone } = input;
     const targets = buildInitialTargets({
       weightKg: input.weightKg,
       heightCm: input.heightCm,
@@ -362,7 +372,7 @@ export class UsersService {
       },
     });
 
-    const weekStartDate = getWeekStartDate(now);
+    const weekStartDate = toDbDate(weekStartOf(localDateOf(now, timezone)));
     const targetData = {
       caloriesKcal: targets.caloriesKcal,
       proteinG: targets.proteinG,
@@ -377,6 +387,17 @@ export class UsersService {
     });
 
     return { goal, macroTarget, targets };
+  }
+
+  async refreshGoalWeek(
+    userId: string,
+    now: Date,
+    timezone: string,
+  ): Promise<void> {
+    await new MetabolismService(this.prisma).refreshAfterGoalChange(
+      userId,
+      localDateOf(now, timezone),
+    );
   }
 
   toPlanSummary(targets: InitialTargets) {

@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  DEFAULT_TIMEZONE,
   localDateOf,
   ageFromDateOfBirth,
   parseDateOfBirth,
@@ -61,7 +62,7 @@ export class OnboardingService {
     }
     const now = new Date();
 
-    return this.prisma.$transaction(async (tx) => {
+    const { response, timezone } = await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: userId },
         data: { consentHealthAt: existing.consentHealthAt ?? now },
@@ -81,13 +82,14 @@ export class OnboardingService {
         update: profileData,
         create: { ...profileData, userId },
       });
+      const timezone = profile.timezone || DEFAULT_TIMEZONE;
 
       await tx.weightLog.create({
         data: {
           userId,
           weightKg: input.weightKg,
           loggedAt: now,
-          localDate: toDbDate(localDateOf(now, profile.timezone)),
+          localDate: toDbDate(localDateOf(now, timezone)),
         },
       });
 
@@ -104,6 +106,7 @@ export class OnboardingService {
           targetWeightKg: input.targetWeightKg,
           weeklyRatePct: input.weeklyRatePct,
           now,
+          timezone,
         });
 
       const defaults = await tx.companionDefault.findUnique({
@@ -131,13 +134,18 @@ export class OnboardingService {
       });
 
       return {
-        profile: toProfileDto(profile),
-        settings: toSettingsDto(user, profile),
-        goal: toGoalDto(goal),
-        macroTarget: toMacroTargetDto(macroTarget),
-        companion: toCompanionDto(companion),
-        plan: this.usersService.toPlanSummary(targets),
+        timezone,
+        response: {
+          profile: toProfileDto(profile),
+          settings: toSettingsDto(user, profile),
+          goal: toGoalDto(goal),
+          macroTarget: toMacroTargetDto(macroTarget),
+          companion: toCompanionDto(companion),
+          plan: this.usersService.toPlanSummary(targets),
+        },
       };
     });
+    await this.usersService.refreshGoalWeek(userId, now, timezone);
+    return response;
   }
 }

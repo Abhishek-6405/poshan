@@ -76,9 +76,36 @@ export class MetabolismService {
     }
   }
 
-  /** Recalculates this week's estimate and targets. Returns null if the profile is not complete yet. */
-  async recalculate(userId: string): Promise<WeeklySummary | null> {
-    const today = await this.localToday(userId);
+  /** Refresh an existing weekly pair after the initial goal target commits. */
+  async refreshAfterGoalChange(userId: string, today: string): Promise<void> {
+    try {
+      const estimate = await this.prisma.tdeeEstimate.findUnique({
+        where: {
+          userId_weekStartDate: {
+            userId,
+            weekStartDate: toDbDate(weekStartOf(today)),
+          },
+        },
+        select: { id: true },
+      });
+      if (estimate && !(await this.recalculate(userId, today))) {
+        this.logger.warn(
+          `Weekly update skipped after goal change for ${userId}: missing prerequisites`,
+        );
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Weekly update failed after goal change for ${userId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  /** Recalculates the estimate and targets for the given local day, defaulting to today. */
+  async recalculate(
+    userId: string,
+    localDate?: string,
+  ): Promise<WeeklySummary | null> {
+    const today = localDate ?? (await this.localToday(userId));
     const weekStart = weekStartOf(today);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },

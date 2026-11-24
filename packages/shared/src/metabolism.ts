@@ -183,9 +183,10 @@ export function computeWeeklyTargets(input: WeeklyTargetsInput): WeeklyTargetsRe
   }
 
   const maxDailyDeficit = (input.weightKg * (WEIGHT_LOSS_RATE_PCT.MAX / 100) * KCAL_PER_KG) / 7;
+  const deficitBound = input.blendedTdee - maxDailyDeficit;
   let rateCapped = false;
-  if (kcal < input.blendedTdee - maxDailyDeficit) {
-    kcal = input.blendedTdee - maxDailyDeficit;
+  if (kcal < deficitBound) {
+    kcal = deficitBound;
     rateCapped = true;
   }
 
@@ -195,10 +196,13 @@ export function computeWeeklyTargets(input: WeeklyTargetsInput): WeeklyTargetsRe
     careHeld = true;
   }
 
-  const floored = applyCalorieFloor(Math.round(kcal / 10) * 10, input.sex, input.doctorSupervised);
+  const floored = applyCalorieFloor(kcal, input.sex, input.doctorSupervised);
+  const bound = input.doctorSupervised ? deficitBound : Math.max(deficitBound, CALORIE_FLOOR[input.sex]);
+  const nearest = Math.round(floored.caloriesKcal / 10) * 10;
+  const caloriesKcal = nearest < bound ? Math.ceil(bound / 10) * 10 : nearest;
   return {
-    caloriesKcal: floored.caloriesKcal,
-    ...calculateMacroSplit(floored.caloriesKcal, input.weightKg, goalUsed),
+    caloriesKcal,
+    ...calculateMacroSplit(caloriesKcal, input.weightKg, goalUsed),
     goalUsed,
     changeLimited,
     rateCapped,

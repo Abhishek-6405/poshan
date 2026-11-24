@@ -126,6 +126,46 @@ const BASE = {
 };
 
 describe('Weekly targets: safety', () => {
+  it('rounds up when nearest-10 would cross a fractional deficit bound', () => {
+    const result = computeWeeklyTargets({
+      ...BASE,
+      blendedTdee: 2603,
+      goal: 'FAT_LOSS',
+      previousCaloriesKcal: 1500,
+    });
+    expect(result.rateCapped).toBe(true);
+    expect(result.caloriesKcal).toBe(1950);
+    expect(result.caloriesKcal).toBeGreaterThanOrEqual(1943);
+  });
+
+  it('keeps nearest-10 rounding when neither lower bound binds', () => {
+    const result = computeWeeklyTargets({
+      ...BASE,
+      blendedTdee: 2103,
+      goal: 'MAINTENANCE',
+    });
+    expect(result.caloriesKcal).toBe(2100);
+    expect(result.rateCapped).toBe(false);
+    expect(result.floorApplied).toBe(false);
+  });
+
+  it.each(['FEMALE', 'MALE'] as const)(
+    'keeps the %s floor when a fractional cap is just below it',
+    (sex) => {
+      const floor = CALORIE_FLOOR[sex];
+      const result = computeWeeklyTargets({
+        ...BASE,
+        sex,
+        blendedTdee: floor + 657,
+        weeklyRatePct: 1,
+        previousCaloriesKcal: floor - 160,
+        goal: 'FAT_LOSS',
+      });
+      expect(result.caloriesKcal).toBe(floor);
+      expect(result.floorApplied).toBe(true);
+    },
+  );
+
   it('never goes below the calorie floor', () => {
     const r = computeWeeklyTargets({
       ...BASE,
