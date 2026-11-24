@@ -1,9 +1,9 @@
 import { errorMessage } from "../../i18n/index.ts";
 import { t, useLocale } from "../../i18n/index.ts";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, useAuthStore } from "../../lib/api.ts";
-import { LEGAL_DOCUMENT_VERSION } from "@poshan/shared";
+import { EmailSchema, LEGAL_DOCUMENT_VERSION } from "@poshan/shared";
 
 export function SignupPage() {
   useLocale();
@@ -55,7 +55,10 @@ export function SignupPage() {
         />
         <Field
           label={t("Email")}
+          id="signup-email"
+          name="email"
           type="email"
+          inputMode="email"
           value={email}
           onChange={setEmail}
           autoComplete="email"
@@ -63,6 +66,8 @@ export function SignupPage() {
         />
         <Field
           label={t("Password")}
+          id="signup-password"
+          name="password"
           type="password"
           value={password}
           onChange={setPassword}
@@ -130,22 +135,44 @@ export function LoginPage() {
   useLocale();
   const navigate = useNavigate();
   const setSession = useAuthStore((s) => s.setSession);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
 
-  async function onSubmit(event: FormEvent) {
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting.current) return;
+
+    const fields = new FormData(event.currentTarget);
+    const email = EmailSchema.safeParse(fields.get("email"));
+    const password = fields.get("password");
+    if (!email.success) {
+      setError("Enter a valid email address");
+      return;
+    }
+    if (typeof password !== "string" || password.length === 0) {
+      setError("Password is required");
+      return;
+    }
+
+    submitting.current = true;
     setError(null);
     setLoading(true);
     try {
-      const result = await api.login({ email, password });
+      const result = await api.login({ email: email.data, password });
       setSession(result.user, result.accessToken);
       navigate("/", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("Login failed"));
+      // The API client exposes the server message but discards the HTTP status.
+      const rejectedCredentials =
+        err instanceof Error &&
+        (err.message === "Invalid email or password" ||
+          err.message === "Request failed (401)");
+      setError(rejectedCredentials
+        ? "Invalid email or password"
+        : "We couldn't log you in right now. Please try again.");
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   }
@@ -155,25 +182,28 @@ export function LoginPage() {
       title={t("Welcome back")}
       subtitle={t("Log in to keep eating smarter.")}
     >
-      <form className="flex w-full flex-col gap-4" onSubmit={onSubmit}>
+      <form className="flex w-full flex-col gap-4" onSubmit={onSubmit} noValidate>
         <Field
           label={t("Email")}
+          id="login-email"
+          name="email"
           type="email"
-          value={email}
-          onChange={setEmail}
-          autoComplete="email"
+          inputMode="email"
+          onChange={() => setError(null)}
+          autoComplete="username"
           required
         />
         <Field
           label={t("Password")}
+          id="login-password"
+          name="password"
           type="password"
-          value={password}
-          onChange={setPassword}
+          onChange={() => setError(null)}
           autoComplete="current-password"
           required
         />
         {error ? (
-          <p className="text-sm text-label-red-700">{errorMessage(error)}</p>
+          <p className="text-sm text-label-red-700" role="alert">{t(error)}</p>
         ) : null}
         <button
           type="submit"
@@ -237,7 +267,10 @@ function AuthShell({
 
 function Field({
   label,
+  id,
+  name,
   type,
+  inputMode,
   value,
   onChange,
   autoComplete,
@@ -246,8 +279,11 @@ function Field({
   hint,
 }: {
   label: string;
+  id?: string;
+  name?: string;
   type: string;
-  value: string;
+  inputMode?: "email";
+  value?: string;
   onChange: (value: string) => void;
   autoComplete?: string;
   required?: boolean;
@@ -259,8 +295,11 @@ function Field({
     <label className="flex flex-col gap-1.5 text-left">
       <span className="text-sm font-medium text-label-stone-700">{label}</span>
       <input
-        className="rounded-2xl border border-control-border bg-control px-4 py-3 text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
+        className="min-w-0 rounded-2xl border border-control-border bg-control px-4 py-3 text-label-stone-900 outline-none ring-line-amber-500/30 focus:ring-2"
+        id={id}
+        name={name}
         type={type}
+        inputMode={inputMode}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         autoComplete={autoComplete}
