@@ -564,6 +564,12 @@ body:has(.home-food-search) .app-page { padding-bottom: calc(var(--shell-nav-hei
 .logger-select-toggle[aria-pressed="true"] { border-color: var(--color-protein); background: var(--color-protein); color: var(--color-surface); }
 .logger-select-toggle:disabled { opacity: 0.4; }
 .logger-type-badge { display: inline-flex; align-items: center; min-height: 20px; padding-inline: 8px; border-radius: 999px; background: var(--color-ledge); color: var(--color-muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.budget-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 48px; padding: 4px 16px; font-weight: 700; color: var(--color-ink); text-align: left; }
+.budget-toggle svg { flex-shrink: 0; color: var(--color-muted); }
+.budget-body { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 14px; }
+.budget-modes { display: flex; flex-wrap: wrap; gap: 8px; }
+.budget-modes > button { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding-inline: 12px; border: 2px solid var(--color-control-border); border-radius: 999px; background: var(--color-surface); color: var(--color-ink); font-size: 13px; font-weight: 600; }
+.budget-modes > button[aria-checked="true"] { border-color: var(--color-protein); background: var(--color-mint-wash); font-weight: 700; }
 .logger-pill-spacer { height: 72px; flex-shrink: 0; }
 .logger-pill { position: fixed; z-index: 28; bottom: calc(var(--shell-nav-height) + 16px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: calc(min(100%, 430px) - 40px); }
 .logger-pill-log { flex: 1; min-width: 0; min-height: 48px; padding-inline: 16px; border-radius: 999px; background: var(--color-action-surface); color: var(--color-mango); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--shadow-ledge); }
