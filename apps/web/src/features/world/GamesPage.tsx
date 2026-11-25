@@ -19,6 +19,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import {
   THALI_THEMES,
   THALI_THEME_LABELS,
+  comparisonWinner,
   type ThaliTheme,
   type GameAnswer,
   type GameFood,
@@ -40,6 +41,7 @@ import {
   Celebration,
 } from "./KhelExperience.tsx";
 import { gameCategory, thaliSlot } from "./khel-layout.ts";
+import { cardState } from "./which-card-state.ts";
 import {
   gameFeedback,
   readGameSoundPreference,
@@ -69,6 +71,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
   const [bests, setBests] = useState<Partial<Record<ThaliTheme, number>>>({});
   const [sound, setSound] = useState(readGameSoundPreference);
   const [roundCorrect, setRoundCorrect] = useState<boolean | null>(null);
+  const [pickedId, setPickedId] = useState<string>();
   const [reaction, setReaction] = useState("Your next tasty adventure!");
   const [mood, setMood] = useState<
     "happy" | "thinking" | "surprised" | "celebrating"
@@ -124,6 +127,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
       setBests((previous) => result.bestScores ?? previous);
       setStreak(0);
       setRoundCorrect(null);
+      setPickedId(undefined);
       setCelebration("");
       setReaction("Your next tasty adventure!");
       setMood("happy");
@@ -148,6 +152,9 @@ export function GamesPage({ kind }: { kind: GameKind }) {
       if (kind === "WHICH_MORE") {
         const correct = result.score > game.score;
         setRoundCorrect(correct);
+        setPickedId(
+          body.choice === undefined ? undefined : game.foods[body.choice]?.id,
+        );
         const nextStreak = correct ? streak + 1 : 0;
         setStreak(nextStreak);
         setMood(correct ? "celebrating" : "thinking");
@@ -200,6 +207,7 @@ export function GamesPage({ kind }: { kind: GameKind }) {
     try {
       setGame(await api.getGame(game.id));
       setRoundCorrect(null);
+      setPickedId(undefined);
       setCelebration("");
     } catch (err) {
       setError(
@@ -235,6 +243,20 @@ export function GamesPage({ kind }: { kind: GameKind }) {
         ? t("Thali Challenge")
         : t("Daily Puzzle");
   const active = game && !game.completed;
+  const comparisonMetric = game?.question.includes("protein")
+    ? "protein"
+    : "calories";
+  const [leftFood, rightFood] = game?.foods ?? [];
+  const leftAmount = leftFood?.[comparisonMetric];
+  const rightAmount = rightFood?.[comparisonMetric];
+  const winner =
+    kind === "WHICH_MORE" &&
+    game?.feedback &&
+    leftAmount != null &&
+    rightAmount != null
+      ? comparisonWinner(leftAmount, rightAmount)
+      : undefined;
+  const correctId = winner === undefined ? undefined : game?.foods[winner]?.id;
   const comparisonFeedback =
     game?.feedback && kind === "WHICH_MORE"
       ? `${t(roundCorrect ? "Correct!" : "Nice try!")} ${game.foods.map((food) => t("{{name}}: about {{amount}} {{unit}}", { name: foodName(food), amount: Math.round(game.question.includes("protein") ? (food.protein ?? 0) : (food.calories ?? 0)), unit: game.question.includes("protein") ? t(" g protein").trim() : t("kcal") })).join("; ")}. ${t("Portions and recipes can vary. Neither food is good or bad.")}`
@@ -411,56 +433,75 @@ export function GamesPage({ kind }: { kind: GameKind }) {
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
-            {game.foods.map((food, index) => (
-              <motion.button
-                key={food.id}
-                disabled={busy || !!game.feedback || game.completed}
-                aria-label={t("Choose {{value1}}", { value1: foodName(food) })}
-                className="khel-compare-card disabled:cursor-default"
-                data-answer={
-                  game.feedback
-                    ? roundCorrect
-                      ? "correct"
-                      : "incorrect"
-                    : undefined
-                }
-                animate={
-                  !reduced && game.feedback
-                    ? roundCorrect
-                      ? { y: [0, -5, 0], x: 0 }
-                      : { x: [0, -4, 4, -2, 2, 0], y: 0 }
-                    : { y: 0, x: 0 }
-                }
-                onClick={() =>
-                  void answer({ round: game.round, choice: index })
-                }
-              >
-                <motion.div
-                  className="flex justify-center"
+            {game.foods.map((food, index) => {
+              const { state, picked } = cardState({
+                cardId: food.id,
+                correctId,
+                pickedId,
+                answered: !!game.feedback,
+              });
+              const badgeId = `which-result-${index}`;
+              return (
+                <motion.button
+                  key={food.id}
+                  disabled={busy || !!game.feedback || game.completed}
+                  aria-label={t("Choose {{value1}}", { value1: foodName(food) })}
+                  aria-describedby={state === "idle" ? undefined : badgeId}
+                  className="khel-compare-card disabled:cursor-default"
+                  data-answer={state}
                   animate={
                     !reduced && game.feedback
-                      ? { rotateY: [0, 90, 0], opacity: [1, 0.3, 1] }
-                      : { rotateY: 0, opacity: 1 }
+                      ? roundCorrect
+                        ? { y: [0, -5, 0], x: 0 }
+                        : { x: [0, -4, 4, -2, 2, 0], y: 0 }
+                      : { y: 0, x: 0 }
                   }
-                  transition={{ duration: 0.4 }}
+                  onClick={() =>
+                    void answer({ round: game.round, choice: index })
+                  }
                 >
-                  <FoodIcon food={food} size={104} />
-                </motion.div>
-                <h3 className="mt-3 text-lg font-bold">{foodName(food)}</h3>
-                <p className="mt-1 text-sm text-muted">
-                  {servingLabel(food.unit)} {t(" · about ")}
-                  {Math.round(food.grams)} {t(" g")}
-                </p>
-                <FoodDataBadge food={food} />
-                {game.feedback && (
-                  <p className="mt-2 font-bold text-protein">
-                    {t("About ")}
-                    {Math.round(food.calories ?? 0)} {t(" kcal ·")}{" "}
-                    {Math.round(food.protein ?? 0)} {t(" g protein")}
+                  <motion.div
+                    className="flex justify-center"
+                    animate={
+                      !reduced && game.feedback
+                        ? { rotateY: [0, 90, 0], opacity: [1, 0.3, 1] }
+                        : { rotateY: 0, opacity: 1 }
+                    }
+                    transition={{ duration: 0.4 }}
+                  >
+                    <FoodIcon food={food} size={104} />
+                  </motion.div>
+                  <h3 className="mt-3 text-lg font-bold">{foodName(food)}</h3>
+                  <p className="mt-1 text-sm text-muted">
+                    {servingLabel(food.unit)} {t(" · about ")}
+                    {Math.round(food.grams)} {t(" g")}
                   </p>
-                )}
-              </motion.button>
-            ))}
+                  <FoodDataBadge food={food} />
+                  {game.feedback && (
+                    <p className="mt-2 font-bold text-protein">
+                      {t("About ")}
+                      {Math.round(food.calories ?? 0)} {t(" kcal ·")}{" "}
+                      {Math.round(food.protein ?? 0)} {t(" g protein")}
+                    </p>
+                  )}
+                  {state !== "idle" && (
+                    <span id={badgeId} className="khel-compare-badges">
+                      <span>
+                        {state === "incorrect" ? <X size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+                        {correctId == null
+                          ? winner === 2 ? t("About the same") : t("No clear winner")
+                          : state === "incorrect"
+                            ? t("Lower")
+                            : comparisonMetric === "protein"
+                              ? t("Higher protein")
+                              : t("Higher calories")}
+                      </span>
+                      {picked && <span className="khel-compare-pick">{t("Your pick")}</span>}
+                    </span>
+                  )}
+                </motion.button>
+              );
+            })}
           </div>
           {!game.feedback && !game.completed && (
             <Button
@@ -471,11 +512,13 @@ export function GamesPage({ kind }: { kind: GameKind }) {
               {t("About the same")}
             </Button>
           )}
-          {game.feedback && (
-            <Card className="!bg-mint-wash">
-              <p className="font-semibold text-protein">{comparisonFeedback}</p>
-            </Card>
-          )}
+          <div role="status" className={game.feedback ? undefined : "sr-only"}>
+            {game.feedback && (
+              <Card className="!bg-mint-wash">
+                <p className="font-semibold text-protein">{comparisonFeedback}</p>
+              </Card>
+            )}
+          </div>
           {game.feedback && !game.completed && (
             <Button disabled={busy} onClick={() => void next()}>
               {t("Next round")}

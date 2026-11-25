@@ -291,8 +291,34 @@ body:has(.khel-play[data-game-active="true"]) .bottom-nav {
   background: var(--color-khel-correct);
 }
 .khel-compare-card[data-answer="incorrect"] {
-  border-color: var(--color-khel-incorrect-edge);
-  background: var(--color-khel-incorrect);
+  border-color: var(--color-danger-label);
+  background: var(--color-danger-wash);
+}
+.khel-compare-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.khel-compare-badges > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 2px 5px;
+  overflow-wrap: anywhere;
+}
+.khel-compare-badges svg {
+  flex-shrink: 0;
+}
+.khel-compare-pick {
+  border: 1px solid currentColor;
+  border-radius: 999px;
 }
 .khel-theme-picker {
   display: grid;
@@ -322,4 +348,4 @@ body:has(.khel-play[data-game-active="true"]) .bottom-nav {
 :root[data-theme="dark"] :is(.khel-compare-card, .khel-theme-picker button) { border-color: var(--color-control-border); }
 :root[data-theme="dark"] .khel-compare-card[data-answer="correct"],
 :root[data-theme="dark"] .khel-theme-picker button[aria-pressed="true"] { border-color: var(--color-protein); }
-:root[data-theme="dark"] .khel-compare-card[data-answer="incorrect"] { border-color: var(--color-mango-deep); }
+:root[data-theme="dark"] .khel-compare-card[data-answer="incorrect"] { border-color: var(--color-danger-label); }
