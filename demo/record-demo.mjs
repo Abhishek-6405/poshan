@@ -43,6 +43,13 @@ const { chromium } = createRequire(join(root, "package.json"))("@playwright/test
 const output = join(root, "demo", "output");
 await mkdir(output, { recursive: true });
 const credentialsPath = join(output, "credentials.txt");
+if (process.argv.includes("--slow")) {
+  await recordSlow({ output, credentialsPath, chromium, web, api });
+} else {
+  await recordOriginal();
+}
+
+async function recordOriginal() {
 const retryUnsubmitted = process.argv.includes("--retry-unsubmitted");
 const resumeAccount = process.argv.includes("--resume-account");
 const reuseCredentials = retryUnsubmitted || resumeAccount;
@@ -416,4 +423,396 @@ try {
     steps, durationSeconds: (Date.now() - start) / 1000,
     photo: photo ? basename(photo) : null,
   }, null, 2));
+}
+}
+
+async function recordSlow({ output, credentialsPath, chromium, web, api }) {
+  const guideMarkdown = await readFile(new URL("./USER_GUIDE.md", import.meta.url), "utf8");
+  const chapterMatches = [...guideMarkdown.matchAll(
+    /^## (.+)\r?\n\r?\n!\[[^\]]+\]\(output\/guide\/screenshots\/([^)]+)\)\r?\n\r?\n### What this page is for\r?\n\r?\n([^\r\n]+)[\s\S]*?^### What to look at\r?\n\r?\n- ([^\r\n]+)/gm,
+  )];
+  const closing = guideMarkdown.match(/^## What is not in this beta\r?\n\r?\n- ([^\r\n]+)\r?\n- ([^\r\n]+)/m);
+  if (chapterMatches.length !== 40 || !closing) throw new Error("The final user guide is incomplete.");
+  const chapters = chapterMatches.map(([, title, image, purpose, detail]) => ({
+    title, image, narration: purpose + " " + detail,
+  }));
+  chapters.push({ title: "What is not in this beta", narration: closing.slice(1).join(" ") });
+
+  const destination = join(output, "poshan-beta-demo-slow.webm");
+  const timelinePath = new URL("./NARRATION.md", import.meta.url);
+  if (existsSync(destination)) throw new Error("A slow recording already exists. Archive it privately before starting another take.");
+  const stored = await readFile(credentialsPath, "utf8");
+  const account = [...stored.matchAll(/Guide demo \([^\r\n]+\)\r?\nEmail: (demo\.beta\.\d+@example\.com)\r?\nPassword: (Aa1![A-Za-z0-9_-]{32})/g)].at(-1);
+  if (!account) throw new Error("The Part A demo credentials were not found.");
+  const [, email, password] = account;
+  for (const chapter of chapters.slice(0, -1)) {
+    if (!/^\d{2}-[a-z0-9-]+\.png$/.test(chapter.image)
+      || !existsSync(join(output, "guide", "screenshots", chapter.image))) {
+      throw new Error("The guide screenshot set is incomplete.");
+    }
+  }
+
+  const browser = await chromium.launch({ channel: "chromium" });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true,
+    hasTouch: true, locale: "en-IN", timezoneId: "Asia/Kolkata", colorScheme: "light",
+    recordVideo: { dir: output, size: { width: 390, height: 844 } },
+  });
+  const prefix = web + "/__poshan_demo_reference__/";
+  await context.route(prefix + "**", async route => {
+    const name = new URL(route.request().url()).pathname.split("/").at(-1);
+    if (/^\d{2}-[a-z0-9-]+\.png$/.test(name)) {
+      return route.fulfill({ path: join(output, "guide", "screenshots", name), contentType: "image/png" });
+    }
+    if (name !== "screen" && name !== "closing") return route.abort();
+    const image = new URL(route.request().url()).searchParams.get("image") || "";
+    const figure = /^\d{2}-[a-z0-9-]+\.png$/.test(image)
+      ? '<img class="reference" alt="Captured beta screen" src="' + prefix + image + '">'
+      : '<main class="closing"><p>POSHAN / BETA REVIEW</p><h1>Thank you for taking a look.</h1></main>';
+    await route.fulfill({
+      contentType: "text/html",
+      body: '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+        '<title>Poshan beta reference</title><style>body{margin:0;background:#fff8eb;color:#273930;font:16px system-ui}' +
+        '.reference{display:block;width:100%;height:auto}.closing{margin:28vh 22px 0;padding:20px;border-radius:24px;background:#e1eadc}.closing p{font-size:12px;letter-spacing:.14em}h1{font-size:38px;line-height:1.08}</style>' +
+        figure + "</html>",
+    });
+  });
+  let sent = false;
+  await context.route(api + "/auth/login", async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    const body = route.request().postDataJSON();
+    if (sent || body.email !== email) return route.abort();
+    sent = true;
+    await route.continue({ postData: JSON.stringify({ ...body, password }) });
+  });
+
+  const page = await context.newPage();
+  page.setDefaultTimeout(5500);
+  page.setDefaultNavigationTimeout(12000);
+  const video = page.video();
+  const clock = performance.now();
+  const navDelay = () => page.waitForTimeout(2000);
+  const hold = milliseconds => page.waitForTimeout(milliseconds);
+  const go = async url => {
+    await page.goto(url.startsWith("http") ? url : web + url, { waitUntil: "domcontentloaded" });
+    await navDelay();
+  };
+  const role = (kind, name) => page.getByRole(kind, { name, exact: typeof name === "string" }).first();
+  const button = name => role("button", name);
+  const heading = name => role("heading", name);
+  const link = name => role("link", name);
+  const text = name => page.getByText(name, { exact: typeof name === "string" }).first();
+  const tab = name => page.locator("#logger-tab-" + name);
+  const type = async (locator, value) => {
+    await locator.fill("");
+    await locator.pressSequentially(value, { delay: 120 });
+  };
+
+  async function caption(index, chapter, explanation = chapter.narration) {
+    await page.evaluate(({ title, body }) => {
+      let element = document.querySelector("#slow-demo-caption");
+      if (!element) {
+        element = document.createElement("aside");
+        element.id = "slow-demo-caption";
+        element.style.cssText = "position:fixed;inset:8px 8px auto;z-index:2147483647;pointer-events:none;background:#16261f;color:#fff7e8;padding:10px 12px;border:1px solid #a3c1aa;border-radius:14px;box-shadow:0 2px 12px #0007;font:14px/1.32 system-ui;white-space:pre-line";
+        document.body.append(element);
+      }
+      element.replaceChildren();
+      const label = document.createElement("strong");
+      label.textContent = title;
+      element.append(label, document.createTextNode("\n" + body));
+    }, { title: "Step " + (index + 1) + " of " + chapters.length + ": " + chapter.title, body: explanation });
+  }
+
+  async function scroll(delta, selector) {
+    await page.evaluate(({ amount, selector }) => new Promise(done => {
+      const target = selector ? document.querySelector(selector) : document.scrollingElement;
+      if (!target) { done(); return; }
+      const from = target.scrollTop;
+      const to = Math.min(target.scrollHeight - target.clientHeight, Math.max(0, from + amount));
+      const duration = Math.abs(to - from) / 120 * 1000;
+      const started = performance.now();
+      function frame(time) {
+        const portion = duration ? Math.min(1, (time - started) / duration) : 1;
+        target.scrollTop = from + (to - from) * portion;
+        if (portion < 1) requestAnimationFrame(frame); else done();
+      }
+      requestAnimationFrame(frame);
+    }), { amount: delta, selector });
+    await hold(1500);
+  }
+
+  async function spotlight(locator, { noScroll = false } = {}) {
+    await locator.waitFor();
+    const delta = await locator.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return Math.max(-1100, Math.min(1100, rect.top - window.innerHeight * .35));
+    });
+    if (!noScroll && Math.abs(delta) > 145) await scroll(delta);
+    await locator.evaluate(el => {
+      document.getElementById("slow-demo-outline")?.remove();
+      const rect = el.getBoundingClientRect();
+      const outline = document.createElement("div");
+      outline.id = "slow-demo-outline";
+      const visibleTop = Math.max(rect.top, 110);
+      const visibleBottom = Math.min(rect.bottom, innerHeight - 8);
+      if (visibleBottom <= visibleTop) return;
+      outline.style.cssText = "position:fixed;z-index:2147483646;pointer-events:none;border:3px solid #81c8a2;" +
+        "border-radius:16px;box-shadow:0 0 0 3px #254f4266,0 0 14px #81c8a288;box-sizing:border-box;" +
+        "left:" + Math.max(7, rect.left - 4) + "px;top:" + visibleTop + "px;width:" +
+        Math.min(innerWidth - 14, rect.width + 8) + "px;height:" + (visibleBottom - visibleTop) + "px";
+      document.body.append(outline);
+      outline.animate([{ opacity: 0 }, { opacity: 1, offset: .22 }, { opacity: 1, offset: .72 }, { opacity: 0 }],
+        { duration: 2200, fill: "both" }).finished.then(() => outline.remove()).catch(() => {});
+    });
+    await hold(1500);
+  }
+
+  const reference = async chapter => {
+    await go(prefix + "screen?image=" + encodeURIComponent(chapter.image));
+    await page.locator(".reference").evaluate(async image => image.decode());
+  };
+  const referenceFocus = async () => {
+    const screenshot = page.locator(".reference");
+    await spotlight(screenshot, { noScroll: true });
+    const tall = await screenshot.evaluate(image => image.getBoundingClientRect().height > 1030);
+    if (tall) {
+      await scroll(540);
+      await spotlight(screenshot, { noScroll: true });
+    }
+  };
+  const openSearch = async () => {
+    await go("/foods?tab=search");
+    await tab("search").waitFor();
+  };
+  const findRoti = async () => {
+    await type(page.getByPlaceholder(/Try roti/), "roti");
+    await button(/^Roti/).waitFor();
+  };
+  const theme = async value => {
+    await go("/profile");
+    await page.locator(".theme-options label").filter({
+      has: page.locator('input[name="theme"][value="' + value + '"]'),
+    }).click();
+    await page.waitForFunction(value => document.documentElement.dataset.theme === value, value);
+  };
+  const language = async (name, lang) => {
+    await go("/profile");
+    await Promise.all([
+      page.waitForResponse(response => response.url() === api + "/me/settings" &&
+        response.request().method() === "PATCH" && response.ok()),
+      button(name).click(),
+    ]);
+    await go("/");
+    await page.waitForFunction(lang => document.documentElement.lang.toLowerCase().startsWith(lang), lang);
+  };
+  const selectMeal = async () => {
+    await button("Day menu").click();
+    await button("Select meals").click();
+    await page.locator("input.diary-meal-check").first().check();
+  };
+  const login = async () => {
+    await go("/login");
+    await type(page.locator("#login-email"), email);
+    // Only the fixed placeholder enters the DOM. The real password is used in the private request body.
+    await page.locator("#login-password").fill("••••••••••••");
+    await Promise.all([
+      page.waitForResponse(response => response.url() === api + "/auth/login" &&
+        response.request().method() === "POST" && response.ok()),
+      button("Log in").click(),
+    ]);
+    await page.waitForURL(web + "/");
+    await navDelay();
+  };
+  const home = async () => { await go("/"); await heading("Habits").waitFor(); };
+  const foodLog = async () => { await go("/today"); await page.locator(".diary-meal").first().waitFor(); };
+  const progress = async () => { await go("/progress"); await text("Current trend").waitFor(); };
+  const live = new Map([
+    [14, { enter: async () => { await login(); await heading("Habits").waitFor(); }, show: async () => {
+      await spotlight(page.getByRole("navigation", { name: "Main menu" }), { noScroll: true });
+      for (const target of [link(/^Visit .* home/), role("img", /kcal eaten/), heading("Daily quests"),
+        heading("Insights"), heading("Habits"), link(/Weekly meal plan/)]) await spotlight(target);
+    }}],
+    [15, { enter: async () => {
+      await home(); await button("This week").click(); await role("group", "This week").waitFor();
+    }, show: () => spotlight(role("group", "This week")) }],
+    [16, { enter: async () => {
+      await go("/"); await link("Log food").click(); await navDelay(); await tab("scan").click();
+    }, show: () => spotlight(tab("scan")) }],
+    [17, { enter: openSearch, show: async () => {
+      await findRoti();
+      const picks = page.getByRole("button", { name: /^Select / });
+      await picks.nth(0).click(); await picks.nth(1).click();
+      await spotlight(button(/^Log Foods/), { noScroll: true });
+    }}],
+    [18, { enter: async () => { await openSearch(); await findRoti(); await button(/^Roti/).click(); },
+      show: async () => {
+        await spotlight(page.getByRole("dialog").first(), { noScroll: true });
+        const impact = text(/Impact on targets/i);
+        await impact.waitFor();
+        await impact.evaluate(el => {
+          for (let ancestor = el.parentElement; ancestor; ancestor = ancestor.parentElement) {
+            if (ancestor.scrollHeight > ancestor.clientHeight && /auto|scroll/.test(getComputedStyle(ancestor).overflowY)) {
+              ancestor.id = "slow-demo-food-scroll";
+              break;
+            }
+          }
+        });
+        await scroll(280, "#slow-demo-food-scroll");
+        await spotlight(impact, { noScroll: true });
+      } }],
+    [19, { enter: () => go("/foods?tab=quick"), show: async () => {
+      await type(page.getByLabel("Name (optional)"), "Yogurt and fruit");
+      for (const [name, amount] of [[/Protein/, "8"], [/Carbs/, "24"], [/Fat/, "6"]]) {
+        await type(page.getByLabel(name).first(), amount);
+      }
+      await spotlight(text(/Estimated calories from macros/));
+    }}],
+    [20, { enter: async () => { await go("/foods?tab=library"); await button("What fits my day?").click(); },
+      show: async () => {
+        await type(page.getByLabel(/Calories to use/), "250");
+        await spotlight(button("What fits my day?"));
+      }}],
+    [21, { enter: () => go("/foods?tab=describe"), show: async () => {
+      await type(role("textbox", /Log by typing/), "2 roti and dal");
+      await button("Find foods").click();
+      await spotlight(button(/^Log \d+ item/));
+    }}],
+    [22, { enter: foodLog, show: async () => {
+      await spotlight(role("region", "Week")); await spotlight(page.locator(".diary-subtotal").first());
+    }}],
+    [23, { enter: async () => { await foodLog(); await button("Day menu").click(); },
+      show: () => spotlight(page.getByRole("dialog").first(), { noScroll: true }) }],
+    [24, { enter: async () => { await foodLog(); await button("Day menu").click(); await button("Show calendar").click(); },
+      show: () => spotlight(page.getByRole("dialog").first(), { noScroll: true }) }],
+    [25, { enter: async () => { await foodLog(); await selectMeal(); },
+      show: () => spotlight(button("Save as recipe"), { noScroll: true }) }],
+    [26, { enter: async () => { await foodLog(); await selectMeal(); await button("Save as recipe").click(); await page.waitForURL("**/recipes/new"); await navDelay(); },
+      show: () => spotlight(button("Save recipe")) }],
+    [27, { enter: () => go("/recipes"), show: () => spotlight(text("Roti and dal lunch")) }],
+    [28, { enter: async () => {
+      await go("/recipes");
+      await page.locator("li").filter({ hasText: "Roti and dal lunch" }).getByRole("button", { name: "Log" }).click();
+      await text("Log ingredients separately").click();
+      await text(/Amounts come from current food data/).waitFor();
+    }, show: () => spotlight(text("Log ingredients separately"), { noScroll: true }) }],
+    [29, { enter: async () => { await home(); await link("Progress").click(); await navDelay(); },
+      show: async () => { await spotlight(text("Current trend")); await spotlight(page.getByLabel("Weight trend chart")); } }],
+    [30, { enter: () => go("/insights"), show: async () => {
+      await spotlight(heading("Beyond calories")); await spotlight(page.getByLabel("Steps today"));
+      await spotlight(button("+1 glass"));
+    }}],
+    [31, { enter: () => go("/meal-plan"), show: async () => {
+      await spotlight(text(/Weekly budget/i)); await spotlight(text(/Grocer|Shopping/i));
+    }}],
+    [32, { enter: async () => { await home(); await link("More").click(); await navDelay(); },
+      show: () => spotlight(link(/^Khel/)) }],
+    [33, { enter: () => go("/profile"), show: async () => {
+      for (const target of [text("My goal"), heading("Language"), text("Theme"), link("Privacy Policy"),
+        button("Download my data")]) await spotlight(target);
+    }}],
+    [34, { enter: () => language(/^(हिन्दी|हिंदी|Hindi)$/, "hi"),
+      show: () => spotlight(page.locator(".habit-grid").first()) }],
+    [35, { enter: () => language(/^(मराठी|Marathi)$/, "mr"),
+      show: () => spotlight(page.locator(".habit-grid").first()) }],
+    [36, { enter: async () => { await language(/^(English|इंग्रजी|अंग्रेज़ी)$/, "en"); await go("/buddy"); },
+      show: () => spotlight(heading(/home/i)) }],
+    [37, { enter: async () => { await theme("dark"); await home(); }, show: () => spotlight(role("img", /kcal eaten/)) }],
+    [38, { enter: foodLog, show: () => spotlight(page.locator(".diary-subtotal").first()) }],
+    [39, { enter: openSearch, show: async () => { await findRoti(); await spotlight(button(/^Roti/)); } }],
+    [40, { enter: progress, show: () => spotlight(text("Current trend")) }],
+  ]);
+
+  const timeline = [];
+  const ensureServers = async () => {
+    try {
+      const responses = await Promise.all([web, api + "/health"].map(url => fetch(url, { signal: AbortSignal.timeout(5000) })));
+      if (!responses.every(response => response.ok)) throw new Error();
+    } catch {
+      throw new Error("The running Poshan servers stopped responding. Recording halted.");
+    }
+  };
+  let liveReady = false;
+  async function narrate(index, chapter, mode, action, reason) {
+    const started = performance.now();
+    const words = chapter.narration.trim().split(/\s+/u).length;
+    const duration = 4000 + 450 * words;
+    const entry = { ...chapter, mode, seconds: (started - clock) / 1000, reason };
+    timeline.push(entry);
+    if (reason) {
+      await caption(index, chapter, "Skipped: " + reason);
+      await hold(4000);
+    }
+    await caption(index, chapter);
+    const narrated = performance.now();
+    try {
+      await action?.();
+    } catch {
+      entry.reason = "The expected control did not appear. The guide capture follows.";
+      entry.mode = "Guide fallback";
+      await caption(index, chapter, "Skipped: " + entry.reason);
+      await hold(4000);
+      if (chapter.image) {
+        await reference(chapter);
+        await caption(index, chapter);
+        await referenceFocus();
+        await hold(duration);
+      }
+      return;
+    }
+    await hold(Math.max(0, duration - (performance.now() - narrated)));
+  }
+
+  try {
+    for (const [index, chapter] of chapters.entries()) {
+      await ensureServers();
+      const step = index + 1;
+      console.log("Step " + step + " of " + chapters.length + ": " + chapter.title);
+      if (!chapter.image) {
+        await go(prefix + "closing");
+        await narrate(index, chapter, "Closing", () => spotlight(page.locator(".closing")));
+        continue;
+      }
+      if (step <= 13) {
+        await reference(chapter);
+        await narrate(index, chapter, "Part A capture", referenceFocus);
+        continue;
+      }
+      try {
+        const scene = live.get(step);
+        if (step > 14 && !liveReady) throw new Error();
+        await scene.enter();
+        if (step === 14) liveReady = true;
+        if (step >= 37) await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+        await narrate(index, chapter, "Live demo", scene.show);
+      } catch {
+        const reason = step === 14 ? "The existing demo account could not be opened." :
+          "The live screen could not be confirmed. The guide capture follows.";
+        console.log("Skipped live step " + step);
+        await reference(chapter);
+        await narrate(index, chapter, "Guide fallback", referenceFocus, reason);
+      }
+    }
+  } finally {
+    await context.close();
+    await video.saveAs(destination);
+    await video.delete();
+    await browser.close();
+    const stamp = seconds => {
+      const whole = Math.floor(seconds);
+      return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
+    };
+    const narration = timeline.map((item, index) =>
+      (index + 1) + ". **" + stamp(item.seconds) + " · " + item.title + "** (" + item.mode + ")\n\n" +
+      "   " + (item.reason ? "Skipped: " + item.reason + "\n\n   " : "") +
+      "“" + item.narration + "”",
+    ).join("\n\n");
+    await writeFile(timelinePath,
+      "# Poshan beta slow-demo narration\n\n" +
+      "The opening uses the verified signup and onboarding screenshots from Part A. The live walkthrough reuses that same account. The captions quote the final user guide. Times are approximate.\n\n" + narration + "\n");
+    console.log(JSON.stringify({
+      chapters: chapters.length,
+      fallbacks: timeline.filter(item => item.reason).map(({ title, reason }) => ({ title, reason })),
+    }));
+  }
 }
