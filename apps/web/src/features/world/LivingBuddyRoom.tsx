@@ -27,6 +27,7 @@ import {
   daylightAt,
   plantStage,
   roomSeason,
+  type BuddyAction,
   type LifeChoice,
   type LifeEvent,
   type RoomSpot,
@@ -71,6 +72,23 @@ const SPOTS: Record<RoomSpot, { x: number; y: number }> = {
   bed: { x: 323, y: 176 },
   door: { x: -110, y: 120 },
 };
+const DEBUG_ACTIVITIES: { action: BuddyAction; label: string }[] = [
+  { action: "idle", label: "Stand / idle" },
+  { action: "walk", label: "Walk" },
+  { action: "sit", label: "Sit" },
+  { action: "sleep", label: "Sleep" },
+  { action: "wave", label: "Wave" },
+  { action: "high-five", label: "Clap / high-five" },
+  { action: "dance", label: "Dance" },
+  { action: "jump", label: "Jump" },
+  { action: "eat", label: "Eat" },
+  { action: "drink", label: "Drink" },
+  { action: "stretch", label: "Stretch" },
+  { action: "giggle", label: "Giggle" },
+  { action: "water-plant", label: "Water plant" },
+  { action: "read", label: "Read" },
+  { action: "window", label: "Window" },
+];
 type SceneProps = {
   appearance: BuddyAppearance;
   items: WorldState["shop"];
@@ -438,7 +456,7 @@ function RoomScene({
         </motion.g>
       )}
       {visitor && !(modelVisitor && buddy3DModelFor(visitor.buddyType)) && (
-        <g transform="translate(148 167) scale(.6)">
+        <g data-room-visitor transform="translate(148 167) scale(.6)">
           <BuddyCharacter
             appearance={visitor}
             action="wave"
@@ -504,13 +522,20 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
   const reduced = useSyncExternalStore(subscribeMotion, motionSnapshot);
   const userId = me?.user.id ?? "";
   const buddyType = me?.companion.buddyType ?? "MANGO";
+  const nightAtOpen = daylightAt(new Date()) === "night";
   const modelPath = buddy3DModelFor(buddyType);
   const preview3d = preview3DRequested(import.meta.env.DEV, location.search);
   const [context, setContext] = useState<BuddyRoomContext | null>(null);
   const [choice, setChoice] = useState<LifeChoice>({
-    action: "wave",
-    spot: "centre",
+    action: nightAtOpen ? "sleep" : reduced ? "wave" : "walk",
+    spot: nightAtOpen ? "bed" : "centre",
   });
+  const [entryGreeting, setEntryGreeting] = useState(!nightAtOpen && !reduced);
+  const [entryArrived, setEntryArrived] = useState(false);
+  const greetingOpen = useRef(entryGreeting);
+  const entranceWaved = useRef(false);
+  const [debugAction, setDebugAction] = useState<BuddyAction | null>(null);
+  const choiceBeforeDebug = useRef<LifeChoice | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [sleepyWake, setSleepyWake] = useState(false);
   const [visitor, setVisitor] = useState<BuddyAppearance | null>(null);
@@ -538,6 +563,15 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
   const modelReady = Boolean(
     modelPath && readyModelPath === modelPath && webgl2 && fileFound,
   );
+  const room3DActive = modelReady && !reduced && !modelFailed;
+  const debugAvailable = import.meta.env.DEV && modelReady && !reduced && !modelFailed;
+  const debugPaused = debugAvailable && debugAction !== null;
+  useEffect(() => {
+    if (debugAvailable || debugAction === null) return;
+    if (choiceBeforeDebug.current) setChoice(choiceBeforeDebug.current);
+    choiceBeforeDebug.current = null;
+    setDebugAction(null);
+  }, [debugAvailable, debugAction]);
   const [modelDiagnostic, setModelDiagnostic] = useState("");
   const [modelLoadMs, setModelLoadMs] = useState<number | null>(null);
   const [modelCanvas, setModelCanvas] = useState<HTMLCanvasElement | null>(
@@ -548,8 +582,38 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
   const [openedAt] = useState(Date.now);
   const mounted = useRef(true);
   const photoScene = useRef<SVGSVGElement>(null);
+  const liveScene = useRef<SVGSVGElement>(null);
   const [modelStarted] = useState(() => performance.now());
   const contextRef = useRef(context);
+  useEffect(() => {
+    if (!entryGreeting) return;
+    const finishGreeting = window.setTimeout(
+      () => {
+        greetingOpen.current = false;
+        setEntryGreeting(false);
+        setChoice((current) =>
+          current.spot === "centre" &&
+          (current.action === "walk" || current.action === "wave")
+            ? { action: "idle", spot: "centre" }
+            : current,
+        );
+      },
+      entryArrived ? 4500 : 6000,
+    );
+    return () => {
+      window.clearTimeout(finishGreeting);
+    };
+  }, [entryGreeting, entryArrived]);
+  const onModelArrived = useCallback((spot: RoomSpot) => {
+    if (
+      !mounted.current || !greetingOpen.current || entranceWaved.current ||
+      !entryGreeting || reduced || modelFailed ||
+      choice.action !== "walk" || spot !== "centre"
+    ) return;
+    entranceWaved.current = true;
+    setEntryArrived(true);
+    setChoice({ action: "wave", spot: "centre" });
+  }, [entryGreeting, reduced, modelFailed, choice.action]);
   useEffect(() => {
     if (!modelPath) return;
     let active = true;
@@ -655,6 +719,7 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
     };
   }, [visiting, photo]);
   useEffect(() => {
+    if (debugPaused || (entryGreeting && !reduced)) return;
     const pending = new Set<number>();
     const tick = () => {
       if (document.hidden || Date.now() < manualUntil.current) return;
@@ -727,14 +792,14 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
       }
       setSleepyWake(false);
     };
-    const entry = window.setTimeout(tick, 4200);
+    const entry = window.setTimeout(tick, 6000);
     const interval = window.setInterval(tick, 10000);
     return () => {
       window.clearTimeout(entry);
       window.clearInterval(interval);
       pending.forEach(window.clearTimeout);
     };
-  }, [reduced, userId, openedAt]);
+  }, [reduced, userId, openedAt, debugPaused, entryGreeting]);
   useEffect(() => {
     if (!visitor) return;
     const timer = window.setTimeout(() => setVisitor(null), 12000);
@@ -772,12 +837,18 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
     });
   };
   const capture = async () => {
-    if (!photoScene.current) return;
+    const source = room3DActive ? liveScene.current : photoScene.current;
+    if (!source) return;
     setCapturing(true);
     setError("");
     let objectUrl = "";
     try {
-      const clone = photoScene.current.cloneNode(true) as SVGSVGElement;
+      const clone = source.cloneNode(true) as SVGSVGElement;
+      if (room3DActive) {
+        Array.from(clone.children).forEach((child) => {
+          if (!child.hasAttribute("data-room-visitor")) child.remove();
+        });
+      }
       clone
         .querySelectorAll("[data-room-buddy]")
         .forEach((buddy) => buddy.remove());
@@ -799,9 +870,9 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
       canvas.height = 680;
       const drawing = canvas.getContext("2d");
       if (!drawing) throw new Error("Canvas unavailable");
-      drawing.drawImage(image, 0, 0, 960, 680);
-      if (modelReady && modelCanvas)
+      if (room3DActive && modelCanvas)
         drawing.drawImage(modelCanvas, 0, 0, 960, 680);
+      drawing.drawImage(image, 0, 0, 960, 680);
       if (mounted.current) setPhoto(canvas.toDataURL("image/png"));
     } catch {
       if (mounted.current)
@@ -834,10 +905,15 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
         download();
     }
   };
-  const message = sleepyWake
+  const greeting = t("Hi, {{name}}!", {
+    name: me?.profile.displayName ?? t("friend"),
+  });
+  const message = entryGreeting
+    ? greeting
+    : sleepyWake
     ? t("A cosy stretch, then back to my dreams!")
     : choice.action === "wave"
-      ? t("Hi, {{name}}!", { name: me?.profile.displayName ?? t("friend") })
+      ? greeting
       : choice.action === "eat"
         ? t("A little meal together!")
         : choice.action === "drink"
@@ -889,8 +965,9 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
       data-model-error={modelDiagnostic || undefined}
       data-buddy-id={buddyType}
     >
-      <div className="buddy-room-stage">
+      <div className="buddy-room-stage" data-room-3d={room3DActive}>
         <RoomScene
+          sceneRef={liveScene}
           appearance={appearance}
           items={world.shop}
           choice={choice}
@@ -908,27 +985,27 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
               <OrangeBuddy3D
                 appearance={appearance}
                 modelPath={modelPath}
-                action={visible ? choice.action : "idle"}
+                action={
+                  // Keep the one-shot entrance wave stable across tab hide /
+                  // show so it plays exactly once per room entry.
+                  visible ||
+                  (entranceWaved.current &&
+                    entryGreeting &&
+                    choice.action === "wave")
+                    ? choice.action
+                    : "idle"
+                }
                 spot={visible ? choice.spot : "centre"}
                 visitor={visitor}
                 onReady={onModelReady}
                 onCanvas={onModelCanvas}
+                onArrived={onModelArrived}
+                items={world.shop}
+                now={now}
+                food={!photo ? food : undefined}
               />
             </Suspense>
           </Buddy3DErrorBoundary>
-        )}
-        {modelReady && food && choice.action === "eat" && !photo && (
-          <div
-            className="buddy-room-food"
-            style={{
-              left: `${(SPOTS[choice.spot].x / 480) * 100}%`,
-              top: `${(SPOTS[choice.spot].y / 340) * 100}%`,
-            }}
-          >
-            <span className="buddy-food-plate">
-              <FoodIcon food={food} size={36} label={food.name} />
-            </span>
-          </div>
         )}
         <button
           type="button"
@@ -972,6 +1049,48 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
           <span>{t("{{name}} is visiting!", { name: visitor.buddyName })}</span>
         )}
       </div>
+      {debugAvailable && (
+        <div className="buddy-activity-debug" role="group" aria-label="3D activity testing">
+          <p>
+            {entryGreeting ? "Activity testing: waiting for entrance greeting." :
+              debugAction ? `Activity testing: ${debugAction} (auto paused)` :
+                "Activity testing: auto"}
+          </p>
+          {DEBUG_ACTIVITIES.map(({ action, label }) => (
+            <button
+              key={action}
+              type="button"
+              disabled={entryGreeting}
+              aria-pressed={debugAction === action}
+              onClick={() => {
+                if (debugAction === null) choiceBeforeDebug.current = choice;
+                setDebugAction(action);
+                setSleepyWake(false);
+                setChoice({
+                  action,
+                  spot: action === "sit" ? "sofa" : action === "sleep" ? "bed" :
+                    action === "water-plant" ? "plant" : action === "read" ? "bookshelf" :
+                      action === "window" ? "window" : "centre",
+                });
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={debugAction === null}
+            onClick={() => {
+              if (choiceBeforeDebug.current) setChoice(choiceBeforeDebug.current);
+              choiceBeforeDebug.current = null;
+              manualUntil.current = 0;
+              setDebugAction(null);
+            }}
+          >
+            Resume auto
+          </button>
+        </div>
+      )}
       {import.meta.env.DEV && (
         <p className="buddy-3d-debug" data-testid="buddy-3d-debug">
           {t("Buddy ID: {{id}}", { id: buddyType })} ·{" "}
