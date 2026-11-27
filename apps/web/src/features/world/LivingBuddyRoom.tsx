@@ -1050,11 +1050,13 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
         )}
       </div>
       {debugAvailable && (
-        <div className="buddy-activity-debug" role="group" aria-label="3D activity testing">
+        <div className="buddy-activity-debug" role="group" aria-label={t("3D activity testing")}>
           <p>
-            {entryGreeting ? "Activity testing: waiting for entrance greeting." :
-              debugAction ? `Activity testing: ${debugAction} (auto paused)` :
-                "Activity testing: auto"}
+            {entryGreeting ? t("Activity testing: waiting for entrance greeting.") :
+              debugAction ? t("Activity testing: {{action}} (auto paused)", {
+                action: t(DEBUG_ACTIVITIES.find(({ action }) => action === debugAction)?.label ?? debugAction),
+              }) :
+                t("Activity testing: auto")}
           </p>
           {DEBUG_ACTIVITIES.map(({ action, label }) => (
             <button
@@ -1074,7 +1076,7 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
                 });
               }}
             >
-              {label}
+              {t(label)}
             </button>
           ))}
           <button
@@ -1087,7 +1089,7 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
               setDebugAction(null);
             }}
           >
-            Resume auto
+            {t("Resume auto")}
           </button>
         </div>
       )}
