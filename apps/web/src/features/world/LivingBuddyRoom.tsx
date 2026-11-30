@@ -537,6 +537,16 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
   const [debugAction, setDebugAction] = useState<BuddyAction | null>(null);
   const choiceBeforeDebug = useRef<LifeChoice | null>(null);
   const [now, setNow] = useState(() => new Date());
+  let sceneTime = now;
+  if (import.meta.env.DEV) {
+    const period = new URLSearchParams(location.search).get("daypart");
+    const hour = period === "morning" ? 8 : period === "day" ? 13 :
+      period === "evening" ? 19 : period === "night" ? 23 : undefined;
+    if (hour !== undefined) {
+      sceneTime = new Date(now.getTime());
+      sceneTime.setHours(hour, 0, 0, 0);
+    }
+  }
   const [sleepyWake, setSleepyWake] = useState(false);
   const [visitor, setVisitor] = useState<BuddyAppearance | null>(null);
   const [visiting, setVisiting] = useState(false);
@@ -1001,7 +1011,7 @@ export default function LivingBuddyRoom({ world }: { world: WorldState }) {
                 onCanvas={onModelCanvas}
                 onArrived={onModelArrived}
                 items={world.shop}
-                now={now}
+                now={sceneTime}
                 food={!photo ? food : undefined}
               />
             </Suspense>

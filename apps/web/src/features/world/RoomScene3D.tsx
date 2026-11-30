@@ -1,4 +1,5 @@
 import { OrthographicCamera } from "@react-three/drei";
+import { BoxGeometry, Color, SphereGeometry } from "three";
 import type { WorldState } from "@poshan/shared";
 import { daylightAt } from "./buddy-life.ts";
 import { FURNITURE_BOUNDS, ROOM_VIEWBOX, roomPointToWorld3D } from "./buddy-room-layout.ts";
@@ -209,50 +210,152 @@ function Bookshelf({ color, night }: { color: string; night: boolean }) {
   );
 }
 
-function WindowAndDoor({ phase }: { phase: ReturnType<typeof daylightAt> }) {
-  const night = phase === "night";
-  const windowLeft = roomPointToWorld3D({ x: 181, y: 27 });
-  const windowRight = roomPointToWorld3D({ x: 326, y: 158 });
-  const windowWidth = windowRight[0] - windowLeft[0];
-  const windowHeight = windowRight[2] - windowLeft[2];
-  const windowX = (windowLeft[0] + windowRight[0]) / 2;
-  const windowY = wallHeight - 0.35 - windowHeight / 2;
-  const doorLeft = roomPointToWorld3D({ x: 11, y: 46 });
-  const doorRight = roomPointToWorld3D({ x: 78, y: 211 });
-  const doorWidth = doorRight[0] - doorLeft[0];
-  const doorHeight = doorRight[2] - doorLeft[2];
-  const doorX = (doorLeft[0] + doorRight[0]) / 2;
-  const wallZ = back[2] + 0.015;
+const shellPeriods = {
+  morning: {
+    wall: "#E4F1EB", accent: "#BFDCD9", floor: "#EADFCF", frame: "#F6F7F1",
+    sky: "#B9E3EE", wood: "#D8B99A", celestial: "#FFE2A3", celestialY: -0.22,
+    patch: "#FFF1CE", patchOpacity: 0.24,
+    ambient: ["#FFF5E9", 1.05], hemisphere: ["#E8F5FF", "#E5D8CC", 0.45],
+    directional: ["#FFF0D9", 1.45],
+  },
+  day: {
+    wall: "#E7F3EF", accent: "#C5E1E2", floor: "#F1E7D9", frame: "#FBFBF5",
+    sky: "#A9DDF2", wood: "#E1C5A8", celestial: "#FFF3B6", celestialY: 0.36,
+    patch: "#FFFAEA", patchOpacity: 0.18,
+    ambient: ["#FFFFFF", 1.15], hemisphere: ["#E9F7FF", "#E6DFD4", 0.50],
+    directional: ["#FFF9EF", 1.65],
+  },
+  evening: {
+    wall: "#DFE9EC", accent: "#B8C9DA", floor: "#DDCCBD", frame: "#EDEDF3",
+    sky: "#CCB9DE", wood: "#CCAA91", celestial: "#FFBB9E", celestialY: -0.42,
+    patch: "#FFD7CE", patchOpacity: 0.13,
+    ambient: ["#FFF0EB", 0.95], hemisphere: ["#DFE7FF", "#DFC9BC", 0.42],
+    directional: ["#FFDEC4", 1.20],
+  },
+  night: {
+    wall: "#9FAED0", accent: "#8799BE", floor: "#A49DB3", frame: "#C1CBE2",
+    sky: "#353F69", wood: "#A08C9C", celestial: "#FCF5C4", celestialY: 0.32,
+    patch: "#FFFFFF", patchOpacity: 0,
+    ambient: ["#E9EEFF", 0.80], hemisphere: ["#C7D6FF", "#B7A8C7", 0.40],
+    directional: ["#DCE6FF", 0.95],
+  },
+} satisfies Record<ReturnType<typeof daylightAt>, {
+  wall: string; accent: string; floor: string; frame: string; sky: string; wood: string;
+  celestial: string; celestialY: number; patch: string; patchOpacity: number;
+  ambient: [string, number]; hemisphere: [string, string, number]; directional: [string, number];
+}>;
+
+const shellBox = new BoxGeometry(1, 1, 1);
+const shellOrb = new SphereGeometry(1, 12, 6);
+const roomX = (x: number) => roomPointToWorld3D({ x, y: FLOOR_BACK })[0];
+const doorLeft = roomX(11);
+const doorRight = roomX(78);
+const doorWidth = doorRight - doorLeft;
+const doorHeight = 165 / 96;
+const doorX = (doorLeft + doorRight) / 2;
+const wallFaceZ = back[2];
+const windowWidth = roomX(326) - roomX(181);
+const windowHeight = 131 / 96;
+const windowX = (roomX(181) + roomX(326)) / 2;
+const windowY = wallHeight - 0.35 - windowHeight / 2;
+const starPositions: Point3D[] = [
+  [-0.53, 0.38, 0.046], [-0.22, 0.21, 0.046],
+  [0.22, -0.18, 0.046], [0.58, -0.40, 0.046],
+];
+
+function ShellBox({ color, position, size, opacity }: {
+  color: string; position: Point3D; size: Point3D; opacity?: number;
+}) {
   return (
-    <group>
-      <Block color="#FEFEF6" size={[windowWidth + 0.09, windowHeight + 0.09, 0.04]}
-        position={[windowX, windowY, wallZ]} unlit />
-      <Block color={night ? "#343E68" : phase === "evening" ? "#F1BCC7" : "#B5E5EF"}
-        size={[windowWidth, windowHeight, 0.025]} position={[windowX, windowY, wallZ + 0.03]} unlit />
-      <Block color="#FEFEF6" size={[0.04, windowHeight, 0.025]}
-        position={[windowX, windowY, wallZ + 0.055]} unlit />
-      <Block color="#FEFEF6" size={[windowWidth, 0.04, 0.025]}
-        position={[windowX, windowY, wallZ + 0.055]} unlit />
-      {[-1, 1].map((side) => (
-        <Block key={side} color={night ? "#9E8FAA" : "#EFA3B6"}
-          size={[0.1, windowHeight + 0.16, 0.07]}
-          position={[windowX + side * (windowWidth / 2 + 0.08), windowY, wallZ + 0.06]} unlit />
+    <mesh geometry={shellBox} position={position} scale={size}>
+      <meshBasicMaterial color={color} toneMapped={false}
+        transparent={opacity !== undefined} opacity={opacity ?? 1}
+        depthWrite={opacity === undefined} />
+    </mesh>
+  );
+}
+
+function blendShopColor(swatch: string, equipped: string | null | undefined, weight: number) {
+  if (!equipped || !/^#[0-9a-f]{6}$/i.test(equipped)) return swatch;
+  return new Color(swatch).lerp(new Color(equipped), weight);
+}
+
+function RoomShell({ phase, wallColor, floorColor }: {
+  phase: ReturnType<typeof daylightAt>; wallColor: string | Color; floorColor: string | Color;
+}) {
+  const palette = shellPeriods[phase];
+  const night = phase === "night";
+  const celestialRadius = night ? 0.11 : 0.15;
+  const trim = 0.045;
+  const baseboardRuns = [[-width / 2, doorLeft - trim], [doorRight + trim, width / 2]];
+  // The patch stops at room y=243, behind the walk zone (y=245 and forward).
+  const patchZ = roomPointToWorld3D({ x: 254, y: 231 })[2];
+
+  return (
+    <>
+      <mesh geometry={shellBox} position={[0, -0.03, floorCentreZ]} scale={[width, 0.06, depth]}>
+        <meshBasicMaterial color={floorColor} toneMapped={false} />
+      </mesh>
+      <mesh geometry={shellBox} position={[0, wallHeight / 2, wallFaceZ - 0.04]}
+        scale={[width, wallHeight, 0.08]}>
+        <meshBasicMaterial color={wallColor} toneMapped={false} />
+      </mesh>
+      <ShellBox color={palette.accent} position={[0.33, 0.62, wallFaceZ + 0.005]}
+        size={[3.56, 1.04, 0.01]} />
+      {baseboardRuns.map(([left, right]) => (
+        <ShellBox key={left} color={palette.wood} position={[(left + right) / 2, 0.05, wallFaceZ + 0.019]}
+          size={[right - left, 0.10, 0.028]} />
       ))}
-      <Block color={night ? "#9E8FAA" : "#EFA3B6"} size={[windowWidth + 0.35, 0.08, 0.07]}
-        position={[windowX, windowY + windowHeight / 2 + 0.12, wallZ + 0.06]} unlit />
-      <mesh position={[windowX + windowWidth * 0.3, windowY + windowHeight * 0.25, wallZ + 0.055]}>
-        <sphereGeometry args={[night ? 0.11 : 0.16, 12, 6]} />
-        <meshBasicMaterial color={night ? "#FCF5C4" : "#FFE18B"} toneMapped={false} />
-      </mesh>
-      <Block color="#FAFCF4" size={[doorWidth + 0.08, doorHeight + 0.04, 0.04]}
-        position={[doorX, doorHeight / 2 + 0.02, wallZ]} unlit />
-      <Block color={night ? "#5C647C" : "#94BCAF"} size={[doorWidth, doorHeight, 0.03]}
-        position={[doorX, doorHeight / 2 + 0.02, wallZ + 0.035]} unlit />
-      <mesh position={[doorX + doorWidth * 0.3, doorHeight * 0.45, wallZ + 0.075]}>
-        <sphereGeometry args={[0.035, 8, 6]} />
-        <meshStandardMaterial color="#E5B54E" roughness={0.6} toneMapped={false} />
-      </mesh>
-    </group>
+      <group position={[doorX, 0, wallFaceZ]}>
+        <ShellBox color={palette.accent} position={[0, doorHeight / 2 + 0.02, 0.049]}
+          size={[doorWidth, doorHeight, 0.03]} />
+        {[-1, 1].map((side) => (
+          <ShellBox key={side} color={palette.frame}
+            position={[side * (doorWidth + trim) / 2, (doorHeight + 0.02) / 2, 0.036]}
+            size={[trim, doorHeight + 0.02, 0.06]} />
+        ))}
+        <ShellBox color={palette.frame} position={[0, doorHeight + 0.02 + trim / 2, 0.036]}
+          size={[doorWidth + trim * 2, trim, 0.06]} />
+        <mesh geometry={shellOrb} position={[doorWidth * 0.3, doorHeight * 0.45, 0.09]} scale={0.035}>
+          <meshStandardMaterial color="#7C909C" roughness={0.6} toneMapped={false} />
+        </mesh>
+      </group>
+      <group position={[windowX, windowY, wallFaceZ]}>
+        <ShellBox color={palette.sky} position={[0, 0, 0.02]} size={[windowWidth, windowHeight, 0.02]} />
+        {[-1, 1].map((side) => (
+          <group key={side}>
+            <ShellBox color={palette.frame} position={[side * (windowWidth + trim) / 2, 0, 0.044]}
+              size={[trim, windowHeight, 0.065]} />
+            <ShellBox color={palette.frame} position={[0, side * (windowHeight + trim) / 2, 0.044]}
+              size={[windowWidth + trim * 2, trim, 0.065]} />
+          </group>
+        ))}
+        <ShellBox color={palette.frame} position={[0, 0, 0.045]} size={[0.032, windowHeight, 0.03]} />
+        {[-1, 1].map((side) => (
+          <ShellBox key={side} color={palette.frame} position={[side * (windowWidth + 0.032) / 4, 0, 0.045]}
+            size={[(windowWidth - 0.032) / 2, 0.032, 0.03]} />
+        ))}
+        <ShellBox color={palette.frame} position={[0, -windowHeight / 2 - 0.054, 0.075]}
+          size={[windowWidth + 0.16, 0.06, 0.15]} />
+        <mesh geometry={shellOrb} position={[phase === "morning" ? -0.39 : 0.38, palette.celestialY, 0.044]}
+          scale={[celestialRadius, celestialRadius, 0.01]}>
+          <meshBasicMaterial color={palette.celestial} toneMapped={false} />
+        </mesh>
+        {night && starPositions.map(([x, y, z]) => (
+          <mesh key={x} geometry={shellOrb} position={[x, y, z]} scale={0.017}>
+            <meshBasicMaterial color="#F8EFDB" toneMapped={false} />
+          </mesh>
+        ))}
+      </group>
+      {palette.patchOpacity > 0 && (
+        <>
+          <ShellBox color={palette.patch} position={[roomX(254), 0.002, patchZ]}
+            size={[1.17, 0.001, 0.25]} opacity={palette.patchOpacity * 0.55} />
+          <ShellBox color={palette.patch} position={[roomX(254), 0.004, patchZ]}
+            size={[0.95, 0.001, 0.19]} opacity={palette.patchOpacity} />
+        </>
+      )}
+    </>
   );
 }
 
@@ -264,9 +367,9 @@ export default function RoomScene3D({ items, now }: {
   const night = phase === "night";
   const equippedColor = (slot: string, fallback: string) =>
     items.find((item) => item.slot === slot && item.equipped)?.color ?? fallback;
-  const wallColor = night ? "#444A68" : equippedColor("wall", "#E6F3EE");
-  const floorColor = night ? "#67617C" : equippedColor("floor", "#EBCDD1");
-  const seamColor = night ? "#7F7690" : "#D8ADB7";
+  const palette = shellPeriods[phase];
+  const wallColor = blendShopColor(palette.wall, equippedColor("wall", ""), night ? 0.35 : 0.65);
+  const floorColor = blendShopColor(palette.floor, equippedColor("floor", ""), night ? 0.45 : 0.75);
   const rugColor = equippedColor("rug", "#EAD777");
   return (
     <>
@@ -283,29 +386,10 @@ export default function RoomScene3D({ items, now }: {
         position={[0, cameraTargetY + Math.sin(cameraTilt) * 12, floorCentreZ + Math.cos(cameraTilt) * 12]}
         rotation={[-cameraTilt, 0, 0]}
       />
-      <ambientLight color="#FFFFFF" intensity={night ? 0.8 : 1.3} />
-      <hemisphereLight args={["#FFFFFF", "#FFFFFF", 0.45]} />
-      <directionalLight position={[-3, 5, 6]} intensity={night ? 1 : 1.8} />
-      <mesh position={[0, -0.03, floorCentreZ]}>
-        <boxGeometry args={[width, 0.06, depth]} />
-        <meshBasicMaterial color={floorColor} toneMapped={false} />
-      </mesh>
-      <mesh position={[0, wallHeight / 2, back[2] - 0.04]}>
-        <boxGeometry args={[width, wallHeight, 0.08]} />
-        <meshBasicMaterial color={wallColor} toneMapped={false} />
-      </mesh>
-      {[FLOOR_BACK, 278].map((y) => (
-        <mesh key={`row-${y}`} position={[0, 0.002, roomPointToWorld3D({ x: 0, y })[2]]}>
-          <boxGeometry args={[width, 0.004, 0.03]} />
-          <meshBasicMaterial color={seamColor} toneMapped={false} />
-        </mesh>
-      ))}
-      {[85, 285].map((x) => (
-        <mesh key={`column-${x}`} position={[roomPointToWorld3D({ x, y: FLOOR_BACK })[0], 0.002, floorCentreZ]}>
-          <boxGeometry args={[0.03, 0.004, depth]} />
-          <meshBasicMaterial color={seamColor} toneMapped={false} />
-        </mesh>
-      ))}
+      <ambientLight color={palette.ambient[0]} intensity={palette.ambient[1]} />
+      <hemisphereLight args={palette.hemisphere} />
+      <directionalLight position={[-3, 5, 6]} color={palette.directional[0]} intensity={palette.directional[1]} />
+      <RoomShell phase={phase} wallColor={wallColor} floorColor={floorColor} />
       <mesh position={[rug[0], 0.008, rug[2]]} scale={[rugEdge[0] - rug[0], 1, rugEdge[2] - rug[2]]}>
         <cylinderGeometry args={[1, 1, 0.008, 40]} />
         <meshBasicMaterial color={rugColor} toneMapped={false} />
@@ -326,7 +410,6 @@ export default function RoomScene3D({ items, now }: {
       <Plant color={equippedColor("plant", "#5EA575")} />
       <BlobShadow footprint={bookshelf} />
       <Bookshelf color={equippedColor("bookshelf", "#B68D78")} night={night} />
-      <WindowAndDoor phase={phase} />
     </>
   );
 }
