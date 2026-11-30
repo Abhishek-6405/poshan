@@ -1,5 +1,6 @@
 import { OrthographicCamera } from "@react-three/drei";
-import { BoxGeometry, Color, SphereGeometry } from "three";
+import { useCallback } from "react";
+import { BoxGeometry, CapsuleGeometry, Color, CylinderGeometry, Matrix4, SphereGeometry, type InstancedMesh } from "three";
 import type { WorldState } from "@poshan/shared";
 import { daylightAt } from "./buddy-life.ts";
 import { FURNITURE_BOUNDS, ROOM_VIEWBOX, roomPointToWorld3D } from "./buddy-room-layout.ts";
@@ -10,10 +11,6 @@ const front = roomPointToWorld3D({ x: ROOM_VIEWBOX.width, y: ROOM_VIEWBOX.height
 const width = front[0] - back[0];
 const depth = front[2] - back[2];
 const floorCentreZ = (back[2] + front[2]) / 2;
-const rug = roomPointToWorld3D({ x: 237, y: 298 });
-const rugEdge = roomPointToWorld3D({ x: 342, y: 325 });
-const rugBorder = roomPointToWorld3D({ x: 323, y: 320 });
-const rugInside = roomPointToWorld3D({ x: 320, y: 317 });
 const cameraTilt = (28 * Math.PI) / 180;
 const cameraHalfWidth = width / 2;
 const cameraHalfHeight = cameraHalfWidth * ROOM_VIEWBOX.height / ROOM_VIEWBOX.width;
@@ -60,8 +57,7 @@ function Block({ position, size, color, unlit = false }: {
   position: Point3D; size: Point3D; color: string; unlit?: boolean;
 }) {
   return (
-    <mesh position={position}>
-      <boxGeometry args={size} />
+    <mesh geometry={shellBox} position={position} scale={size}>
       {unlit ? <meshBasicMaterial color={color} toneMapped={false} /> :
         <meshStandardMaterial color={color} roughness={1} toneMapped={false} />}
     </mesh>
@@ -74,7 +70,7 @@ function BlobShadow({ footprint }: { footprint: Footprint }) {
       {[1, 0.8].map((radius, index) => (
         <mesh key={radius} position={[0, index * 0.002, 0]}
           scale={[footprint.width * 0.55 * radius, 1, footprint.depth * 0.55 * radius]}>
-          <cylinderGeometry args={[1, 1, 0.002, 16]} />
+          <primitive object={blobGeometry} attach="geometry" />
           <meshBasicMaterial color="#302422" transparent opacity={0.035}
             depthWrite={false} toneMapped={false} />
         </mesh>
@@ -83,129 +79,225 @@ function BlobShadow({ footprint }: { footprint: Footprint }) {
   );
 }
 
-function Sofa({ color }: { color: string }) {
+type FurnitureSize = Pick<Footprint, "width" | "depth" | "height">;
+type FurnitureProps<Colors> = { anchor: Point3D; size: FurnitureSize; colors: Colors };
+
+const cylinder = new CylinderGeometry(1, 1, 1, 12);
+const shadeGeometry = new CylinderGeometry(0.55, 1, 1, 12);
+const potGeometry = new CylinderGeometry(1, 0.75, 1, 10);
+const leafGeometry = new SphereGeometry(1, 8, 4);
+const armCap = new CapsuleGeometry(1, 2, 4, 8);
+const blobGeometry = new CylinderGeometry(1, 1, 0.002, 16);
+const bookColors = ["#348E87", "#DA7187", "#E5B54E", "#7398C0"].map((color) => new Color(color));
+
+const sideTableAnchor = roomPointToWorld3D({ x: 185, y: 293 });
+const sideTableSize = { width: 0.31, depth: 0.31, height: 0.42 };
+const rugAnchor = roomPointToWorld3D({ x: 258, y: 280.5 });
+const rugSize = { width: 112 / 96, depth: 87 / 96, height: 0.016 };
+
+const furniturePeriods = {
+  morning: { sofa: "#83B9B2", bed: "#A6BCE0", metal: "#7C909C", plant: "#6FA689",
+    shade: "#F3E7CD", lampShell: "#ADC3C5", rug: "#C9C4E7" },
+  day: { sofa: "#8FC6BF", bed: "#B0C7E9", metal: "#8196A1", plant: "#78B293",
+    shade: "#F8EDD7", lampShell: "#B7CDCF", rug: "#D0CBEF" },
+  evening: { sofa: "#7FAEAC", bed: "#9DADD2", metal: "#758793", plant: "#689982",
+    shade: "#F9DFAE", lampShell: "#A6B8C4", rug: "#BEB5DD" },
+  night: { sofa: "#689096", bed: "#798AB4", metal: "#6D7897", plant: "#5D847E",
+    shade: "#EED3A5", lampShell: "#8A9DB8", rug: "#8E83B7" },
+};
+
+function furnitureAnchor(footprint: Footprint): Point3D {
+  return [footprint.x, 0, footprint.z];
+}
+
+// The protected surfaces are authored in world coordinates. Offset their
+// group so each surface can still mount at the component's named anchor.
+function surfaceOffset(anchor: Point3D, surface: Point3D, original: Point3D): Point3D {
+  return [
+    surface[0] - original[0] - anchor[0],
+    surface[1] - original[1] - anchor[1],
+    surface[2] - original[2] - anchor[2],
+  ];
+}
+
+function Sofa({ anchor, size, colors, seat }: FurnitureProps<{
+  body: string; arm: string; cap: string; feet: string;
+}> & { seat: Point3D }) {
   const seatDepth = sofa.depth - 0.12;
   return (
-    <group>
-      <BlobShadow footprint={sofa} />
+    <group position={anchor}>
       {[-1, 1].flatMap((x) => [-1, 1].map((z) => (
-        <Block key={`${x}:${z}`} color="#605563" size={[0.07, 0.16, 0.07]}
-          position={[sofa.x + x * (sofa.width / 2 - 0.13), 0.08, sofa.z + z * (sofa.depth / 2 - 0.08)]} />
+        <Block key={`${x}:${z}`} color={colors.feet} size={[0.055, 0.16, 0.055]}
+          position={[x * (size.width / 2 - 0.13), 0.08, z * (size.depth / 2 - 0.08)]} />
       )))}
-      <Block color={color} size={[sofa.width, 0.2, sofa.depth]} position={[sofa.x, 0.26, sofa.z]} />
-      <Block color={color} size={[sofa.width, 0.68, 0.12]}
-        position={[sofa.x, 0.6, sofa.z - sofa.depth / 2 + 0.06]} />
+      <Block color={colors.body} size={[size.width, 0.2, size.depth]} position={[0, 0.26, 0]} />
+      <Block color={colors.body} size={[size.width, 0.68, 0.12]}
+        position={[0, size.height - 0.34, -size.depth / 2 + 0.06]} />
+      <group position={surfaceOffset(anchor, seat, SOFA_SEAT_CENTRE)}>
       <Block color="#9AD0BA" size={[sofa.width - 0.26, 0.12, seatDepth]}
         position={[SOFA_SEAT_CENTRE[0], SOFA_SEAT_HEIGHT - 0.06, SOFA_SEAT_CENTRE[2]]} />
+      </group>
       {[-1, 1].map((side) => (
-        <Block key={side} color="#3D867E" size={[0.13, 0.42, sofa.depth]}
-          position={[sofa.x + side * (sofa.width / 2 - 0.065), 0.45, sofa.z]} />
+        <group key={side} position={[side * (size.width / 2 - 0.065), 0, 0]}>
+          <Block color={colors.arm} size={[0.13, 0.39, size.depth]} position={[0, 0.435, 0]} />
+          <mesh geometry={armCap} position={[0, 0.618, 0]} rotation={[Math.PI / 2, 0, 0]}
+            scale={[0.064, size.depth / 4, 0.042]}>
+            <meshStandardMaterial color={colors.cap} roughness={1} toneMapped={false} />
+          </mesh>
+        </group>
       ))}
-      <Block color="#F3D770" size={[0.28, 0.25, 0.1]}
-        position={[sofa.x - sofa.width * 0.23, 0.63, SOFA_SEAT_CENTRE[2] - seatDepth / 2 + 0.07]} />
     </group>
   );
 }
 
-function Bed({ color }: { color: string }) {
+function Bed({ anchor, size, colors, mattress }: FurnitureProps<{
+  frame: string; feet: string;
+}> & { mattress: Point3D }) {
   return (
-    <group>
-      <BlobShadow footprint={bed} />
+    <group position={anchor}>
       {[-1, 1].flatMap((x) => [-1, 1].map((z) => (
-        <Block key={`${x}:${z}`} color="#8A7082" size={[0.07, 0.18, 0.07]}
-          position={[bed.x + x * (bed.width / 2 - 0.08), 0.09, bed.z + z * (bed.depth / 2 - 0.08)]} />
+        <Block key={`${x}:${z}`} color={colors.feet} size={[0.055, 0.18, 0.055]}
+          position={[x * (size.width / 2 - 0.08), 0.09, z * (size.depth / 2 - 0.08)]} />
       )))}
-      <Block color={color} size={[bed.width, 0.14, bed.depth]} position={[bed.x, 0.25, bed.z]} />
+      <Block color={colors.frame} size={[size.width, 0.14, size.depth]} position={[0, 0.25, 0]} />
+      <group position={surfaceOffset(anchor, mattress, BED_MATTRESS_CENTRE)}>
       <Block color="#FBFAF1" size={[bed.width - 0.08, 0.14, bed.depth - 0.05]}
         position={[BED_MATTRESS_CENTRE[0], BED_MATTRESS_HEIGHT - 0.07, BED_MATTRESS_CENTRE[2]]} />
-      <Block color={color} size={[0.07, 0.68, bed.depth]}
-        position={[bed.x - bed.width / 2 + 0.035, 0.34, bed.z]} />
-      <Block color={color} size={[0.07, 0.43, bed.depth]}
-        position={[bed.x + bed.width / 2 - 0.035, 0.215, bed.z]} />
-      <Block color="#FBFAF1" size={[bed.width * 0.23, 0.07, bed.depth * 0.72]}
-        position={[bed.x - bed.width * 0.3, BED_MATTRESS_HEIGHT + 0.035, bed.z]} />
-      <Block color="#B0CBE1" size={[bed.width * 0.58, 0.008, bed.depth - 0.055]}
-        position={[bed.x + bed.width * 0.16, BED_MATTRESS_HEIGHT + 0.004, bed.z]} />
-      {[-0.22, 0.22].map((offset) => (
-        <Block key={offset} color="#83A8CC" size={[bed.width * 0.54, 0.003, 0.018]}
-          position={[bed.x + bed.width * 0.16, BED_MATTRESS_HEIGHT + 0.01, bed.z + bed.depth * offset]} />
-      ))}
+      </group>
+      <Block color={colors.frame} size={[0.07, size.height, size.depth]}
+        position={[-size.width / 2 + 0.035, size.height / 2, 0]} />
+      <Block color={colors.frame} size={[0.07, 0.43, size.depth]}
+        position={[size.width / 2 - 0.035, 0.215, 0]} />
     </group>
   );
 }
 
-function Lamp({ color, lit }: { color: string; lit: boolean }) {
-  const height = lamp.height;
+function Lamp({ anchor, size, colors, lit }: FurnitureProps<{
+  shell: string; metal: string; shade: string; diffuser: string;
+}> & { lit: boolean }) {
+  const height = size.height;
   return (
-    <group position={[lamp.x, 0, lamp.z]}>
-      <mesh position={[0, 0.03, 0]}>
-        <cylinderGeometry args={[0.15, 0.17, 0.06, 12]} />
-        <meshStandardMaterial color="#677480" roughness={1} toneMapped={false} />
+    <group position={anchor}>
+      <mesh geometry={cylinder} position={[0, 0.03, 0]} scale={[0.15, 0.06, 0.15]}>
+        <meshStandardMaterial color={colors.shell} roughness={1} toneMapped={false} />
       </mesh>
-      <mesh position={[0, height * 0.4, 0]}>
-        <cylinderGeometry args={[0.018, 0.018, height * 0.72, 8]} />
-        <meshStandardMaterial color="#677480" roughness={1} toneMapped={false} />
+      <mesh geometry={cylinder} position={[0, height * 0.4, 0]} scale={[0.018, height * 0.74, 0.018]}>
+        <meshStandardMaterial color={colors.metal} roughness={1} toneMapped={false} />
       </mesh>
-      <mesh position={[0, height * 0.84, 0]}>
-        <cylinderGeometry args={[0.11, 0.2, height * 0.32, 12]} />
-        <meshStandardMaterial color={color} emissive={lit ? "#FFE5A2" : "#000000"}
-          emissiveIntensity={0.25} roughness={1} toneMapped={false} />
+      <mesh geometry={shadeGeometry} position={[0, height * 0.84, 0]} scale={[0.20, height * 0.32, 0.20]}>
+        <meshStandardMaterial color={colors.shade} roughness={1} toneMapped={false} />
+      </mesh>
+      <mesh geometry={cylinder} position={[0, height * 0.68 - 0.004, 0]} scale={[0.17, 0.012, 0.17]}>
+        <meshStandardMaterial color={colors.diffuser} emissive={lit ? colors.diffuser : "#000000"}
+          emissiveIntensity={0.30} roughness={1} toneMapped={false} />
       </mesh>
     </group>
   );
 }
 
-function Plant({ color }: { color: string }) {
+function Plant({ anchor, size, colors }: FurnitureProps<{
+  pot: string; stem: string; foliage: string;
+}>) {
   return (
-    <group position={[plant.x, 0, plant.z]}>
-      <mesh position={[0, 0.115, 0]}>
-        <cylinderGeometry args={[0.16, 0.12, 0.23, 10]} />
-        <meshStandardMaterial color="#C57E80" roughness={1} toneMapped={false} />
+    <group position={anchor}>
+      <mesh geometry={potGeometry} position={[0, 0.11, 0]} scale={[0.16, 0.22, 0.16]}>
+        <meshStandardMaterial color={colors.pot} roughness={1} toneMapped={false} />
       </mesh>
-      <mesh position={[0, 0.44, 0]}>
-        <cylinderGeometry args={[0.012, 0.016, 0.48, 6]} />
-        <meshStandardMaterial color="#468C63" roughness={1} toneMapped={false} />
+      <mesh geometry={cylinder} position={[0, (size.height + 0.20) / 2, 0]}
+        scale={[0.014, size.height - 0.20, 0.014]}>
+        <meshStandardMaterial color={colors.stem} roughness={1} toneMapped={false} />
       </mesh>
       {[0, 1, 2].flatMap((level) => [-1, 1].map((side) => (
-        <mesh key={`${level}:${side}`} position={[side * 0.1, 0.35 + level * 0.12, 0]}
-          rotation={[0, side * 0.3, side * 0.35]} scale={[0.15, 0.055, 0.075]}>
-          <sphereGeometry args={[1, 8, 4]} />
-          <meshStandardMaterial color={color} roughness={1} toneMapped={false} />
+        <mesh key={`${level}:${side}`} geometry={leafGeometry}
+          position={[side * 0.10, size.height - 0.33 + level * 0.12, 0]}
+          rotation={[0, side * 0.3, side * 0.35]} scale={[0.13, 0.055, 0.075]}>
+          <meshStandardMaterial color={colors.foliage} roughness={1} toneMapped={false} />
         </mesh>
       )))}
     </group>
   );
 }
 
-function Bookshelf({ color, night }: { color: string; night: boolean }) {
-  const shelfHeight = bookshelf.height;
+function Bookshelf({ anchor, size, colors }: FurnitureProps<{ frame: string; back: string }>) {
+  const { width, depth, height } = size;
+  const placeBooks = useCallback((mesh: InstancedMesh | null) => {
+    if (!mesh) return;
+    const matrix = new Matrix4();
+    for (const row of [1, 2]) {
+      bookColors.forEach((color, index) => {
+        const instance = (row - 1) * bookColors.length + index;
+        const bookHeight = 0.24 + (index % 2) * 0.04;
+        matrix.makeScale(0.09, bookHeight, depth * 0.6);
+        matrix.setPosition(-width * 0.3 + index * 0.15,
+          0.06 + row * (height - 0.06) / 3 + bookHeight / 2, 0.02);
+        mesh.setMatrixAt(instance, matrix);
+        mesh.setColorAt(instance, color);
+      });
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [width, depth, height]);
+
   return (
-    <group position={[bookshelf.x, 0, bookshelf.z]}>
-      <Block color={night ? "#5C5367" : "#F1E9DC"}
-        size={[bookshelf.width, shelfHeight, 0.04]}
-        position={[0, shelfHeight / 2, -bookshelf.depth / 2 + 0.02]} />
+    <group position={anchor}>
+      <Block color={colors.back} size={[width, height, 0.04]}
+        position={[0, height / 2, -depth / 2 + 0.02]} />
       {[-1, 1].map((side) => (
-        <Block key={side} color={color} size={[0.06, shelfHeight, bookshelf.depth]}
-          position={[side * (bookshelf.width / 2 - 0.03), shelfHeight / 2, 0]} />
+        <Block key={side} color={colors.frame} size={[0.06, height, depth]}
+          position={[side * (width / 2 - 0.03), height / 2, 0]} />
       ))}
       {[0, 1, 2, 3].map((row) => (
-        <Block key={row} color={color} size={[bookshelf.width, 0.06, bookshelf.depth]}
-          position={[0, 0.03 + row * (shelfHeight - 0.06) / 3, 0]} />
+        <Block key={row} color={colors.frame} size={[width, 0.06, depth]}
+          position={[0, 0.03 + row * (height - 0.06) / 3, 0]} />
       ))}
-      {[1, 2].flatMap((row) => ["#348E87", "#DA7187", "#E5B54E", "#7398C0"].map((bookColor, index) => (
-        <Block key={`${row}:${index}`} color={bookColor}
-          size={[0.09, 0.24 + (index % 2) * 0.04, bookshelf.depth * 0.6]}
-          position={[-bookshelf.width * 0.3 + index * 0.15,
-            0.06 + row * (shelfHeight - 0.06) / 3 + 0.12 + (index % 2) * 0.02, 0.02]} />
-      )))}
-      <mesh position={[0, 0.27, bookshelf.depth / 2]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.11, 0.11, 0.025, 12]} />
+      <instancedMesh ref={placeBooks} args={[shellBox, undefined, 8]}>
+        <meshStandardMaterial roughness={1} toneMapped={false} />
+      </instancedMesh>
+      <mesh geometry={cylinder} position={[0, 0.27, depth / 2]} rotation={[Math.PI / 2, 0, 0]}
+        scale={[0.11, 0.025, 0.11]}>
         <meshBasicMaterial color="#F2BA57" toneMapped={false} />
       </mesh>
       <Block color="#FFFDF4" size={[0.013, 0.08, 0.008]}
-        position={[0, 0.3, bookshelf.depth / 2 + 0.018]} unlit />
+        position={[0, 0.3, depth / 2 + 0.018]} unlit />
       <Block color="#FFFDF4" size={[0.065, 0.013, 0.008]}
-        position={[0.026, 0.27, bookshelf.depth / 2 + 0.018]} unlit />
+        position={[0.026, 0.27, depth / 2 + 0.018]} unlit />
+    </group>
+  );
+}
+
+function SideTable({ anchor, size, colors }: FurnitureProps<{ top: string; legs: string; ring: string }>) {
+  const topThickness = 0.055;
+  const legHeight = size.height - topThickness;
+  return (
+    <group position={anchor}>
+      <mesh geometry={cylinder} position={[0, size.height - topThickness / 2, 0]}
+        scale={[size.width / 2, topThickness, size.depth / 2]}>
+        <meshStandardMaterial color={colors.top} roughness={1} toneMapped={false} />
+      </mesh>
+      {[0, 1, 2].map((leg) => (
+        <group key={leg} rotation={[0, leg * 2 * Math.PI / 3, 0]}>
+          <mesh geometry={cylinder} position={[0.102, legHeight / 2 + 0.003, 0]}
+            rotation={[0, 0, 0.14]} scale={[0.016, legHeight, 0.016]}>
+            <meshStandardMaterial color={colors.legs} roughness={1} toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+      <mesh geometry={cylinder} position={[0, legHeight - 0.012, 0]} scale={[0.091, 0.025, 0.091]}>
+        <meshStandardMaterial color={colors.ring} roughness={1} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function Rug({ anchor, size, colors }: FurnitureProps<{ body: string; border: string; inset: string }>) {
+  return (
+    <group position={anchor}>
+      <Block color={colors.body} position={[0, 0.006, 0]} size={[size.width, 0.012, size.depth]} unlit />
+      <Block color={colors.border} position={[0, 0.013, 0]}
+        size={[size.width - 0.056, 0.002, size.depth - 0.056]} unlit />
+      <Block color={colors.inset} position={[0, size.height - 0.001, 0]}
+        size={[size.width - 0.085, 0.002, size.depth - 0.085]} unlit />
     </group>
   );
 }
@@ -370,7 +462,18 @@ export default function RoomScene3D({ items, now }: {
   const palette = shellPeriods[phase];
   const wallColor = blendShopColor(palette.wall, equippedColor("wall", ""), night ? 0.35 : 0.65);
   const floorColor = blendShopColor(palette.floor, equippedColor("floor", ""), night ? 0.45 : 0.75);
-  const rugColor = equippedColor("rug", "#EAD777");
+  const furniture = furniturePeriods[phase];
+  const furnitureColor = (slot: string, fallback: string) => {
+    const equipped = equippedColor(slot, fallback);
+    return /^#[0-9a-f]{6}$/i.test(equipped) ? equipped : fallback;
+  };
+  const tint = (base: string, toward: string, weight: number) =>
+    `#${new Color(base).lerp(new Color(toward), weight).getHexString()}`;
+  const sofaColor = furnitureColor("sofa", furniture.sofa);
+  const bedColor = furnitureColor("bed", furniture.bed);
+  const rugColor = furnitureColor("rug", furniture.rug);
+  const foliage = furnitureColor("plant", furniture.plant);
+  const lampLit = night || phase === "evening";
   return (
     <>
       <color attach="background" args={[wallColor]} />
@@ -390,26 +493,27 @@ export default function RoomScene3D({ items, now }: {
       <hemisphereLight args={palette.hemisphere} />
       <directionalLight position={[-3, 5, 6]} color={palette.directional[0]} intensity={palette.directional[1]} />
       <RoomShell phase={phase} wallColor={wallColor} floorColor={floorColor} />
-      <mesh position={[rug[0], 0.008, rug[2]]} scale={[rugEdge[0] - rug[0], 1, rugEdge[2] - rug[2]]}>
-        <cylinderGeometry args={[1, 1, 0.008, 40]} />
-        <meshBasicMaterial color={rugColor} toneMapped={false} />
-      </mesh>
-      <mesh position={[rug[0], 0.013, rug[2]]} scale={[rugBorder[0] - rug[0], 1, rugBorder[2] - rug[2]]}>
-        <cylinderGeometry args={[1, 1, 0.002, 40]} />
-        <meshBasicMaterial color="#FFF5C9" toneMapped={false} />
-      </mesh>
-      <mesh position={[rug[0], 0.015, rug[2]]} scale={[rugInside[0] - rug[0], 1, rugInside[2] - rug[2]]}>
-        <cylinderGeometry args={[1, 1, 0.002, 40]} />
-        <meshBasicMaterial color={rugColor} toneMapped={false} />
-      </mesh>
-      <Sofa color={equippedColor("sofa", "#66A69C")} />
-      <Bed color={equippedColor("bed", "#7B9AC1")} />
+      <Rug anchor={rugAnchor} size={rugSize} colors={{ body: rugColor,
+        border: tint(rugColor, "#F8F4EE", 0.58), inset: tint(rugColor, "#F8F4EE", 0.16) }} />
+      <BlobShadow footprint={sofa} />
+      <Sofa anchor={furnitureAnchor(sofa)} size={{ ...sofa, height: 0.94 }} seat={SOFA_SEAT_CENTRE}
+        colors={{ body: sofaColor, arm: tint(sofaColor, "#314C55", 0.22),
+          cap: tint(sofaColor, "#F5F8F4", 0.16), feet: palette.wood }} />
+      <BlobShadow footprint={bed} />
+      <Bed anchor={furnitureAnchor(bed)} size={{ ...bed, height: 0.68 }} mattress={BED_MATTRESS_CENTRE}
+        colors={{ frame: bedColor, feet: tint(bedColor, "#35485D", 0.28) }} />
       <BlobShadow footprint={lamp} />
-      <Lamp color={equippedColor("lamp", "#F4D071")} lit={night || phase === "evening"} />
+      <Lamp anchor={furnitureAnchor(lamp)} size={lamp} lit={lampLit}
+        colors={{ shade: furnitureColor("lamp", furniture.shade), shell: furniture.lampShell,
+          metal: furniture.metal, diffuser: lampLit ? "#FFE5A2" : "#F8EBD2" }} />
       <BlobShadow footprint={plant} />
-      <Plant color={equippedColor("plant", "#5EA575")} />
+      <Plant anchor={furnitureAnchor(plant)} size={{ ...plant, height: 0.68 }}
+        colors={{ pot: palette.frame, foliage, stem: tint(foliage, "#355E55", 0.28) }} />
       <BlobShadow footprint={bookshelf} />
-      <Bookshelf color={equippedColor("bookshelf", "#B68D78")} night={night} />
+      <Bookshelf anchor={furnitureAnchor(bookshelf)} size={bookshelf}
+        colors={{ frame: furnitureColor("bookshelf", palette.wood), back: palette.accent }} />
+      <SideTable anchor={sideTableAnchor} size={sideTableSize}
+        colors={{ top: palette.wood, legs: palette.wood, ring: tint(palette.wood, "#806B69", 0.20) }} />
     </>
   );
 }
