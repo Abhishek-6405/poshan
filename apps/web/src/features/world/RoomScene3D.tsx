@@ -64,6 +64,114 @@ function Block({ position, size, color, unlit = false }: {
   );
 }
 
+// Keep these imports below Block: the layout test compiles the scene prelude as text.
+import { useGLTF } from "@react-three/drei";
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, type ReactNode } from "react";
+import { Box3, Group, MeshStandardMaterial, Vector3, type Material, type Mesh } from "three";
+import { roomModels, type RoomModel } from "./room-models.ts";
+
+for (const model of Object.values(roomModels)) {
+  if (model?.enabled) useGLTF.preload(model.path);
+}
+
+class RoomModelBoundary extends Component<{ fallback: ReactNode; children: ReactNode }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+function RoomModelAsset({ model, anchor, colors, lit }: {
+  model: RoomModel;
+  anchor: Point3D;
+  colors: Readonly<Record<string, string>>;
+  lit: boolean;
+}) {
+  const { scene } = useGLTF(model.path);
+  const asset = useMemo(() => {
+    const root = new Group();
+    const object = scene.clone(true);
+    root.add(object);
+    // Use a parent transform so the exported scene orientation stays intact.
+    root.position.set(...model.offset);
+    root.rotation.y = model.yaw;
+    root.scale.setScalar(model.scale);
+
+    const bounds = new Box3().setFromObject(root, true);
+    if (bounds.isEmpty()) return null;
+    const size = bounds.getSize(new Vector3());
+    const centre = bounds.getCenter(new Vector3());
+    const { width, height, depth } = model.target;
+    const within = (value: number, target: number) =>
+      Number.isFinite(value) && Math.abs(value - target) <= target * 0.12;
+    if (!within(size.x, width) || !within(size.y, height) || !within(size.z, depth) ||
+      Math.abs(bounds.min.y) > 0.025 || Math.abs(centre.x) > width * 0.08 ||
+      Math.abs(centre.z) > depth * 0.08) return null;
+
+    const materials = new Map<Material, Material>();
+    const cloneMaterial = (source: Material) => {
+      let owned = materials.get(source);
+      if (!owned) {
+        owned = source.clone();
+        materials.set(source, owned);
+      }
+      return owned;
+    };
+    object.traverse((node) => {
+      const mesh = node as Mesh;
+      if (!mesh.isMesh) return;
+      mesh.material = Array.isArray(mesh.material)
+        ? mesh.material.map(cloneMaterial) : cloneMaterial(mesh.material);
+    });
+    return { root, materials };
+  }, [scene, model]);
+
+  useLayoutEffect(() => {
+    if (!asset) return;
+    for (const [source, material] of asset.materials) {
+      if (!(material instanceof MeshStandardMaterial) || !(source instanceof MeshStandardMaterial)) continue;
+      const channel = model.materialSlots[source.name];
+      const color = channel && colors[channel];
+      if (color) material.color.set(color);
+      if (source.name === "lamp_diffuser") {
+        material.emissive.set("#FFE5A2");
+        material.emissiveIntensity = lit ? 0.55 : 0.12;
+      }
+    }
+  }, [asset, model, colors, lit]);
+
+  useEffect(() => () => {
+    // Geometries and textures are shared with useGLTF's cache.
+    asset?.materials.forEach((material) => material.dispose());
+  }, [asset]);
+
+  if (!asset) throw new Error(`Unexpected bounds for room model ${model.path}`);
+  return <group position={anchor}><primitive object={asset.root} dispose={null} /></group>;
+}
+
+function ModelFurniture({ modelKey, anchor, colors, lit = false, children }: {
+  modelKey: string;
+  anchor: Point3D;
+  colors: Readonly<Record<string, string>>;
+  lit?: boolean;
+  children: ReactNode;
+}) {
+  const model = roomModels[modelKey];
+  if (!model?.enabled) return children;
+  return (
+    <RoomModelBoundary key={model.path} fallback={children}>
+      <Suspense fallback={children}>
+        <RoomModelAsset model={model} anchor={anchor} colors={colors} lit={lit} />
+      </Suspense>
+    </RoomModelBoundary>
+  );
+}
+
 function BlobShadow({ footprint }: { footprint: Footprint }) {
   return (
     <group position={[footprint.x, 0.006, footprint.z]}>
@@ -474,6 +582,26 @@ export default function RoomScene3D({ items, now }: {
   const rugColor = furnitureColor("rug", furniture.rug);
   const foliage = furnitureColor("plant", furniture.plant);
   const lampLit = night || phase === "evening";
+  const sofaAnchor = furnitureAnchor(sofa);
+  const bedAnchor = furnitureAnchor(bed);
+  const lampAnchor = furnitureAnchor(lamp);
+  const plantAnchor = furnitureAnchor(plant);
+  const bookshelfAnchor = furnitureAnchor(bookshelf);
+  const rugColors = {
+    body: rugColor, border: tint(rugColor, "#F8F4EE", 0.58), inset: tint(rugColor, "#F8F4EE", 0.16),
+  };
+  const sofaColors = {
+    body: sofaColor, arm: tint(sofaColor, "#314C55", 0.22),
+    cap: tint(sofaColor, "#F5F8F4", 0.16), feet: palette.wood,
+  };
+  const bedColors = { frame: bedColor, feet: tint(bedColor, "#35485D", 0.28) };
+  const lampColors = {
+    shade: furnitureColor("lamp", furniture.shade), shell: furniture.lampShell,
+    metal: furniture.metal, diffuser: lampLit ? "#FFE5A2" : "#F8EBD2",
+  };
+  const plantColors = { pot: palette.frame, foliage, stem: tint(foliage, "#355E55", 0.28) };
+  const bookshelfColors = { frame: furnitureColor("bookshelf", palette.wood), back: palette.accent };
+  const tableColors = { top: palette.wood, legs: palette.wood, ring: tint(palette.wood, "#806B69", 0.20) };
   return (
     <>
       <color attach="background" args={[wallColor]} />
@@ -493,27 +621,32 @@ export default function RoomScene3D({ items, now }: {
       <hemisphereLight args={palette.hemisphere} />
       <directionalLight position={[-3, 5, 6]} color={palette.directional[0]} intensity={palette.directional[1]} />
       <RoomShell phase={phase} wallColor={wallColor} floorColor={floorColor} />
-      <Rug anchor={rugAnchor} size={rugSize} colors={{ body: rugColor,
-        border: tint(rugColor, "#F8F4EE", 0.58), inset: tint(rugColor, "#F8F4EE", 0.16) }} />
+      <ModelFurniture modelKey="rug" anchor={rugAnchor} colors={rugColors}>
+        <Rug anchor={rugAnchor} size={rugSize} colors={rugColors} />
+      </ModelFurniture>
       <BlobShadow footprint={sofa} />
-      <Sofa anchor={furnitureAnchor(sofa)} size={{ ...sofa, height: 0.94 }} seat={SOFA_SEAT_CENTRE}
-        colors={{ body: sofaColor, arm: tint(sofaColor, "#314C55", 0.22),
-          cap: tint(sofaColor, "#F5F8F4", 0.16), feet: palette.wood }} />
+      <ModelFurniture modelKey="sofa" anchor={sofaAnchor} colors={sofaColors}>
+        <Sofa anchor={sofaAnchor} size={{ ...sofa, height: 0.94 }} seat={SOFA_SEAT_CENTRE} colors={sofaColors} />
+      </ModelFurniture>
       <BlobShadow footprint={bed} />
-      <Bed anchor={furnitureAnchor(bed)} size={{ ...bed, height: 0.68 }} mattress={BED_MATTRESS_CENTRE}
-        colors={{ frame: bedColor, feet: tint(bedColor, "#35485D", 0.28) }} />
+      <ModelFurniture modelKey="bed" anchor={bedAnchor} colors={bedColors}>
+        <Bed anchor={bedAnchor} size={{ ...bed, height: 0.68 }} mattress={BED_MATTRESS_CENTRE} colors={bedColors} />
+      </ModelFurniture>
       <BlobShadow footprint={lamp} />
-      <Lamp anchor={furnitureAnchor(lamp)} size={lamp} lit={lampLit}
-        colors={{ shade: furnitureColor("lamp", furniture.shade), shell: furniture.lampShell,
-          metal: furniture.metal, diffuser: lampLit ? "#FFE5A2" : "#F8EBD2" }} />
+      <ModelFurniture modelKey="lamp" anchor={lampAnchor} colors={lampColors} lit={lampLit}>
+        <Lamp anchor={lampAnchor} size={lamp} lit={lampLit} colors={lampColors} />
+      </ModelFurniture>
       <BlobShadow footprint={plant} />
-      <Plant anchor={furnitureAnchor(plant)} size={{ ...plant, height: 0.68 }}
-        colors={{ pot: palette.frame, foliage, stem: tint(foliage, "#355E55", 0.28) }} />
+      <ModelFurniture modelKey="plant" anchor={plantAnchor} colors={plantColors}>
+        <Plant anchor={plantAnchor} size={{ ...plant, height: 0.68 }} colors={plantColors} />
+      </ModelFurniture>
       <BlobShadow footprint={bookshelf} />
-      <Bookshelf anchor={furnitureAnchor(bookshelf)} size={bookshelf}
-        colors={{ frame: furnitureColor("bookshelf", palette.wood), back: palette.accent }} />
-      <SideTable anchor={sideTableAnchor} size={sideTableSize}
-        colors={{ top: palette.wood, legs: palette.wood, ring: tint(palette.wood, "#806B69", 0.20) }} />
+      <ModelFurniture modelKey="bookshelf" anchor={bookshelfAnchor} colors={bookshelfColors}>
+        <Bookshelf anchor={bookshelfAnchor} size={bookshelf} colors={bookshelfColors} />
+      </ModelFurniture>
+      <ModelFurniture modelKey="sideTable" anchor={sideTableAnchor} colors={tableColors}>
+        <SideTable anchor={sideTableAnchor} size={sideTableSize} colors={tableColors} />
+      </ModelFurniture>
     </>
   );
 }
