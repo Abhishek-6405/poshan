@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isolateStudioBackground, lockStudioScroll, openStudioModal, studioFocusableElements, studioTabTarget } from "./buddy-studio-shell.ts";
+import { captureStudioFocus, focusStudioTarget, isolateStudioBackground, lockStudioScroll, openStudioModal, studioFocusableElements, studioMutationMessage, studioTabTarget } from "./buddy-studio-shell.ts";
 
 function style() {
   const entries = new Map();
@@ -73,9 +73,10 @@ test("Studio isolates only off-path siblings and restores each original inert at
 });
 
 test("focus helpers filter unavailable controls and wrap against the current list", () => {
+  const ownerDocument = { defaultView: { getComputedStyle: (element) => element } };
   function control({ tabIndex = 0, disabled = false, hidden = false, inert = false, visibility = "visible" } = {}) {
     return {
-      tabIndex, visibility,
+      ownerDocument, isConnected: true, tabIndex, visibility,
       matches: () => disabled,
       closest: () => inert,
       getClientRects: () => hidden ? [] : [{}],
@@ -84,7 +85,7 @@ test("focus helpers filter unavailable controls and wrap against the current lis
   const close = control();
   const panel = control();
   const modal = {
-    ownerDocument: { defaultView: { getComputedStyle: (element) => element } },
+    ownerDocument,
     querySelectorAll: () => [close, control({ disabled: true }), control({ hidden: true }),
       control({ inert: true }), control({ visibility: "hidden" }), control({ tabIndex: -1 }), panel],
   };
@@ -98,7 +99,7 @@ test("focus helpers filter unavailable controls and wrap against the current lis
   assert.equal(studioTabTarget([], null, true), undefined);
 });
 
-function transitionFixture() {
+function transitionFixture({ hiddenClose = false } = {}) {
   const root = { clientWidth: 390, style: style() };
   const doc = { documentElement: root };
   const focus = [];
@@ -114,22 +115,46 @@ function transitionFixture() {
       getAttribute: (key) => attributes.get(key) ?? null,
       setAttribute: (key, value) => attributes.set(key, value),
       removeAttribute: (key) => attributes.delete(key),
-      focus: (options) => focus.push({ name, options }),
+      matches: () => false,
+      closest(selector) {
+        for (let node = item; node; node = node.parentElement) {
+          if (selector === "main" ? node === page :
+            node.inert || node.getAttribute("inert") !== null || node.getAttribute("hidden") !== null ||
+            node.getAttribute("aria-hidden") === "true") return node;
+        }
+        return null;
+      },
+      getClientRects: () => [{}],
+      getBoundingClientRect: () => ({ top: 10, bottom: 40, left: 10, right: 40 }),
+      focus(options) {
+        if (doc.activeElement !== item) doc.activeElement?.dispatchEvent(new Event("blur"));
+        doc.activeElement = item;
+        focus.push({ name, options });
+      },
     });
     parentElement?.children.push(item);
     return item;
   }
   doc.body = node("body");
-  const opener = node("opener", doc.body);
-  const modal = node("dialog", doc.body);
+  const page = node("main", doc.body);
+  const opener = node("opener", page);
+  const settings = node("settings", page);
+  const room = node("room", page);
+  page.querySelector = (selector) => ({ ".me-change-look": opener, ".me-settings-link": settings, ".me-buddy-link": room })[selector];
+  const modal = node("dialog", page);
   const bar = node("bar", modal);
   const panel = node("panel", modal);
   const close = node("close", bar);
-  modal.querySelectorAll = () => [bar, panel];
+  close.visibility = hiddenClose ? "hidden" : "visible";
+  const tab = node("tab", panel);
+  const action = node("action", panel);
+  tab.tabIndex = 0;
+  modal.querySelectorAll = (selector) => selector.startsWith(".") ? [bar, panel] : [tab];
   modal.querySelector = () => panel;
   const view = {
-    document: doc, innerWidth: 390, scrollX: 0, scrollY: 82,
-    getComputedStyle: () => ({ scrollbarGutter: "auto", opacity: ".65", transform: "matrix(1, 0, 0, 1, 0, 3)" }),
+    document: doc, innerWidth: 390, innerHeight: 700, scrollX: 0, scrollY: 82,
+    getComputedStyle: (element) => ({ scrollbarGutter: "auto", visibility: element.visibility ?? "visible", opacity: ".65",
+      transform: "matrix(1, 0, 0, 1, 0, 3)" }),
     matchMedia: () => motion,
     scrollTo: (position) => restored.push(position),
     setTimeout(callback, delay) {
@@ -138,6 +163,7 @@ function transitionFixture() {
     },
     clearTimeout: (id) => timeouts.delete(id),
   };
+  doc.defaultView = view;
   function open() {
     const session = openStudioModal(view, modal, opener, close);
     return { ...session, close() { session.requestClose(() => { completed++; session.dispose(); }); } };
@@ -145,7 +171,8 @@ function transitionFixture() {
   function animate(event = "animationend", name = "buddy-studio-controls-out", target = panel) {
     target.dispatchEvent(Object.assign(new Event(event), { animationName: name }));
   }
-  return { open, animate, root, modal, bar, panel, opener, focus, restored, motion, timeouts, completed: () => completed };
+  return { open, animate, root, modal, bar, panel, opener, settings, room, page, tab, action,
+    focus, restored, motion, timeouts, completed: () => completed };
 }
 
 test("opens immediately and keeps the background isolated until one matching exit completes", () => {
@@ -228,4 +255,72 @@ test("unmount during exit restores once and suppresses stale completion after re
   second.dispose();
   assert.equal(fixture.restored.length, 2);
   assert.equal(fixture.focus.filter(({ name }) => name === "opener").length, 2);
+});
+
+test("initial focus skips a hidden Close and restoration skips a disconnected opener and inert fallback", () => {
+  const fixture = transitionFixture({ hiddenClose: true });
+  fixture.settings.inert = true;
+  const session = fixture.open();
+  assert.deepEqual(fixture.focus.map(({ name }) => name), ["tab"]);
+  fixture.opener.isConnected = false;
+  session.close();
+  fixture.animate();
+  assert.deepEqual(fixture.focus.map(({ name }) => name), ["tab", "dialog", "room"]);
+  assert.equal(fixture.restored.length, 1);
+});
+
+test("restoration skips an off-screen opener and uses the Me landmark when its controls are hidden", () => {
+  const fixture = transitionFixture();
+  const session = fixture.open();
+  fixture.opener.getBoundingClientRect = () => ({ top: -55, bottom: -10, left: 10, right: 40 });
+  fixture.settings.visibility = "hidden";
+  fixture.room.setAttribute("hidden", "");
+  session.dispose();
+  assert.deepEqual(fixture.focus.map(({ name }) => name), ["close", "main"]);
+  assert.equal(fixture.page.getAttribute("tabindex"), null);
+});
+
+test("confirmation focus can return to Buy after cancel or to Equip or Refresh after completion", () => {
+  const fixture = transitionFixture();
+  const session = fixture.open();
+  assert.equal(focusStudioTarget(fixture.tab), true);
+  for (const name of ["buy", "equip", "refresh"]) {
+    const restore = captureStudioFocus(fixture.tab);
+    fixture.action.focus = (options) => {
+      fixture.tab.dispatchEvent(new Event("blur"));
+      fixture.action.ownerDocument.activeElement = fixture.action;
+      fixture.focus.push({ name, options });
+    };
+    assert.equal(restore.moveTo(fixture.action), true);
+    assert.deepEqual(fixture.focus.at(-1), { name, options: { preventScroll: false } });
+    assert.equal(restore.moveTo(fixture.action), false);
+    focusStudioTarget(fixture.tab);
+  }
+  session.dispose();
+});
+
+test("async focus never steals focus after deliberate navigation, even after returning to the anchor", () => {
+  const fixture = transitionFixture();
+  const session = fixture.open();
+  focusStudioTarget(fixture.tab);
+  const restore = captureStudioFocus(fixture.tab);
+  focusStudioTarget(fixture.action);
+  assert.equal(restore.moveTo(fixture.tab), false);
+  assert.equal(fixture.action.ownerDocument.activeElement, fixture.action);
+  focusStudioTarget(fixture.tab);
+  const returned = captureStudioFocus(fixture.tab);
+  focusStudioTarget(fixture.action);
+  focusStudioTarget(fixture.tab);
+  assert.equal(returned.moveTo(fixture.action), false);
+  session.dispose();
+});
+
+test("identical mutation state keeps the same announcement and outcomes replace pending or uncertain messages", () => {
+  const labels = { pending: "Updating", uncertain: "Refresh needed", owned: "Owned", equipped: "Equipped", failed: "Could not save" };
+  assert.equal(studioMutationMessage("pending", undefined, labels), studioMutationMessage("pending", "owned", labels));
+  assert.equal(studioMutationMessage("uncertain", "owned", labels), "Refresh needed");
+  assert.equal(studioMutationMessage("idle", "owned", labels), "Owned");
+  assert.equal(studioMutationMessage("idle", "equipped", labels), "Equipped");
+  assert.equal(studioMutationMessage("idle", "failed", labels), "Could not save");
+  assert.equal(studioMutationMessage("idle", undefined, labels), "");
 });

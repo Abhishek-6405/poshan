@@ -11,7 +11,7 @@ import { BuddyStudio } from "./BuddyStudio.tsx";
 import type { StageClothes } from "./BuddyStageCanvas.tsx";
 import type { OutfitPurchase } from "./buddy-studio-purchase.ts";
 import { canPreviewOutfit, effectiveStageAppearance, emptyPreview, syncPreviewSession, type PreviewSession } from "./buddy-studio-state.ts";
-import { openStudioModal, studioFocusableElements, studioTabTarget } from "./buddy-studio-shell.ts";
+import { focusStudioTarget, openStudioModal, studioFocusableElements, studioTabTarget } from "./buddy-studio-shell.ts";
 import { selectBuddyDraft } from "./buddy-studio-selection.ts";
 
 const BuddyStageCanvas = lazy(() => import("./BuddyStageCanvas.tsx"));
@@ -127,7 +127,7 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
           const target = items.length ? studioTabTarget(items, focused, event.shiftKey) : modal;
           if (target) {
             event.preventDefault();
-            target.focus({ preventScroll: true });
+            focusStudioTarget(target, target === modal);
           }
         }
       } : undefined}>

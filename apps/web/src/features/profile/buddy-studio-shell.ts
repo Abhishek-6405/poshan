@@ -52,10 +52,65 @@ export function isolateStudioBackground(modal: HTMLElement): () => void {
 const STUDIO_EXIT_ANIMATION = "buddy-studio-controls-out";
 const STUDIO_EXIT_TIMEOUT_MS = 260;
 
+function isStudioFocusTarget(element: HTMLElement): boolean {
+  const view = element.ownerDocument.defaultView;
+  if (!element.isConnected || !view || element.matches(":disabled") ||
+      element.closest('[inert], [hidden], [aria-hidden="true"]') || !element.getClientRects().length) return false;
+  const { visibility, opacity } = view.getComputedStyle(element);
+  return visibility === "visible" && opacity !== "0";
+}
+
+export function focusStudioTarget(element: HTMLElement | null | undefined, preventScroll = true): boolean {
+  if (!element || !isStudioFocusTarget(element)) return false;
+  element.focus({ preventScroll });
+  return element.ownerDocument.activeElement === element;
+}
+
+export function captureStudioFocus(anchor: HTMLElement) {
+  let retained = anchor.ownerDocument.activeElement === anchor;
+  const cancel = () => {
+    retained = false;
+    anchor.removeEventListener("blur", cancel);
+  };
+  if (retained) anchor.addEventListener("blur", cancel);
+  return {
+    cancel,
+    moveTo(target: HTMLElement | null) {
+      const canMove = retained && anchor.ownerDocument.activeElement === anchor;
+      cancel();
+      return canMove && focusStudioTarget(target, false);
+    },
+  };
+}
+
+export function studioMutationMessage<Key extends string>(
+  status: "idle" | "pending" | "uncertain", feedback: Key | undefined,
+  messages: Record<Key | "pending" | "uncertain", string>,
+): string {
+  const key = status === "idle" ? feedback : status;
+  return key ? messages[key] : "";
+}
+
+function restoreMeFocus(view: Window, opener: HTMLElement, page: HTMLElement | null) {
+  for (const element of [opener, ...[".me-change-look", ".me-settings-link", ".me-buddy-link"]
+    .map((selector) => page?.querySelector<HTMLElement>(selector))]) {
+    if (!element || !isStudioFocusTarget(element)) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.bottom > 0 && rect.top < view.innerHeight && rect.right > 0 && rect.left < view.innerWidth &&
+        focusStudioTarget(element)) return;
+  }
+  if (!page || !isStudioFocusTarget(page)) return;
+  const previous = page.getAttribute("tabindex");
+  if (previous === null) page.setAttribute("tabindex", "-1");
+  focusStudioTarget(page);
+  if (previous === null) page.removeAttribute("tabindex");
+}
+
 export function openStudioModal(view: Window, modal: HTMLElement, opener: HTMLElement, closeButton: HTMLElement | null) {
   const unlock = lockStudioScroll(view);
   const restoreBackground = isolateStudioBackground(modal);
   const motion = view.matchMedia("(prefers-reduced-motion: reduce)");
+  const page = modal.closest<HTMLElement>("main");
   const chrome = Array.from(modal.querySelectorAll<HTMLElement>(".buddy-studio-bar, .buddy-studio-panel"))
     .map((element) => ({ element, inert: element.inert }));
   // Both regions exit together. The panel is the sole event source for completion.
@@ -65,7 +120,7 @@ export function openStudioModal(view: Window, modal: HTMLElement, opener: HTMLEl
   let timer: number | undefined;
   let disposed = false;
 
-  (closeButton ?? modal).focus({ preventScroll: true });
+  if (!focusStudioTarget(closeButton)) focusStudioTarget(studioFocusableElements(modal)[0] ?? modal);
 
   function stopWatching() {
     panel?.removeEventListener("animationend", onAnimation);
@@ -134,18 +189,14 @@ export function openStudioModal(view: Window, modal: HTMLElement, opener: HTMLEl
       }
       restoreBackground();
       unlock();
-      if (opener.isConnected) opener.focus({ preventScroll: true });
+      restoreMeFocus(view, opener, page);
     },
   };
 }
 
 export function studioFocusableElements(modal: HTMLElement): HTMLElement[] {
-  const view = modal.ownerDocument.defaultView;
-  if (!view) return [];
   return Array.from(modal.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex], [contenteditable]"))
-    .filter((element) => element.tabIndex >= 0 && !element.matches(":disabled") &&
-      !element.closest("[inert], [hidden]") && element.getClientRects().length > 0 &&
-      view.getComputedStyle(element).visibility === "visible");
+    .filter((element) => element.tabIndex >= 0 && isStudioFocusTarget(element));
 }
 
 export function studioTabTarget<T>(items: readonly T[], current: T | null, backwards: boolean): T | undefined {
