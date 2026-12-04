@@ -1,4 +1,7 @@
 {
+  "{{value1}} · Stage {{value2}}": "{{value1}} · चरण {{value2}}",
+  "Level {{value1}}": "स्तर {{value1}}",
+  "{{value1}}-day streak": "लगातार {{value1}} दिन",
   "We couldn't log you in right now. Please try again.": "अभी आप लॉग इन नहीं कर पाए। कृपया फिर से कोशिश करें।",
   "Download": "डाउनलोड करें",
   "Share": "साझा करें",

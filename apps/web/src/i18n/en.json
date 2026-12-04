@@ -1,4 +1,7 @@
 {
+  "{{value1}} · Stage {{value2}}": "{{value1}} · Stage {{value2}}",
+  "Level {{value1}}": "Level {{value1}}",
+  "{{value1}}-day streak": "{{value1}}-day streak",
   "We couldn't log you in right now. Please try again.": "We couldn't log you in right now. Please try again.",
   "Download": "Download",
   "Share": "Share",

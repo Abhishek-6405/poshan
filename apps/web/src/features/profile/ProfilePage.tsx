@@ -20,7 +20,6 @@ import {
   KATORI_GRAMS,
   KatoriSizeSchema,
 } from "@poshan/shared";
-import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { BuddyPicker } from "../../components/BuddyPicker.tsx";
 import { Button, Card as Panel, Chip } from "../../components/ui.tsx";
 import { api, loadMe, useAuthStore } from "../../lib/api.ts";
@@ -35,10 +34,13 @@ import {
 } from "../../lib/labels.ts";
 import { TargetGrid } from "../onboarding/OnboardingPage.tsx";
 import { setThemePreference, useThemePreference } from "../../lib/theme.ts";
+import { useWorld } from "../../lib/world.ts";
+import { MeHeader } from "./MeHeader.tsx";
 
 export function ProfilePage() {
   useLocale();
   const theme = useThemePreference();
+  const { world } = useWorld();
   const me = useAuthStore((s) => s.me);
   const navigate = useNavigate();
   const [dash, setDash] = useState<DashboardToday | null>(null);
@@ -141,50 +143,33 @@ export function ProfilePage() {
     );
   return (
     <main className="app-page">
-      <section className="rounded-[28px] bg-mango-wash p-5 text-center">
-        <Link
-          to="/buddy"
-          aria-label={t("Visit {{value1}}'s home", {
-            value1: companion?.buddyName ?? "your buddy",
-          })}
-          title={t("Visit {{value1}}'s home", {
-            value1: companion?.buddyName ?? "your buddy",
-          })}
-          className="relative mx-auto flex size-28 cursor-pointer items-center justify-center rounded-full bg-surface"
-        >
-          <BuddyAvatar
-            type={companion?.buddyType}
-            name={companion?.buddyName}
-            size={84}
-          />
-          <span className="absolute -right-1 bottom-1 rounded-full bg-inverse px-2 text-sm font-bold text-inverse-accent">
-            {t("Lv ")}
-            {companion?.stage ?? 1}
-          </span>
-        </Link>
-        <h1 className="mt-2 text-[26px] font-extrabold">
-          {me.user.displayName}
-        </h1>
-        <p className="text-muted">
-          {t("Buddy: ")}
-          {companion?.buddyName} {t(" · Stage ")}
-          {companion?.stage ?? 1}
-        </p>
-        <div className="mt-3 grid grid-cols-3 gap-2">
+      <MeHeader
+        name={me.user.displayName}
+        buddyName={me.companion?.buddyName ?? companion?.buddyName ?? t("Mango ji")}
+        buddyType={me.companion?.buddyType ?? companion?.buddyType ?? "MANGO"}
+        stage={companion?.stage ?? 1}
+        streak={dash?.streak.current ?? 0}
+        coins={world?.balance ?? null}
+        clothes={{
+          outfit: world?.shop.find((item) => item.equipped && item.slot === "outfit")?.color,
+          hat: world?.shop.find((item) => item.equipped && item.slot === "hat")?.color,
+          accessory: world?.shop.find((item) => item.equipped && item.slot === "accessory")?.color,
+        }}
+      />
+      <Card title={t("Progress")}>
+        <dl className="grid grid-cols-3 gap-2 text-center">
           {[
             { label: t("days logged"), value: stats.daysLogged },
             { label: t("day streak"), value: dash?.streak.current ?? 0 },
-            { label: "badges", value: stats.badges },
+            { label: t("badges"), value: stats.badges },
           ].map((stat) => (
-            <div key={t(stat.label)} className="rounded-2xl bg-surface p-2">
-              <strong className="block font-heading text-xl">
-                {stat.value}
-              </strong>
-              <span className="text-sm text-muted">{t(stat.label)}</span>
+            <div key={stat.label} className="min-w-0 rounded-2xl bg-mango-wash p-2">
+              <dt className="break-words text-sm text-ink">{stat.label}</dt>
+              <dd className="font-heading text-xl font-bold">{stat.value}</dd>
             </div>
           ))}
-        </div>
-      </section>
+        </dl>
+      </Card>
       <GoalCard me={me} />
       <Card title={t("About me")}>
         <dl>
@@ -244,7 +229,7 @@ export function ProfilePage() {
           <Trash2 size={18} />
         </button>
       </Card>
-      <Card title={t("Settings")}>
+      <Card title={t("Settings")} id="me-settings">
         <div className="settings-row flex-wrap py-2">
           <span id="theme-label">{t("Theme")}</span>
           <div role="radiogroup" aria-labelledby="theme-label" className="theme-options flex gap-1 rounded-full border border-control-border p-1">
@@ -592,10 +577,10 @@ function ProfileForm({ me }: { me: MeResponse }) {
   );
 }
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+function Card({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
   useLocale();
   return (
-    <Panel className="flex flex-col gap-3">
+    <Panel className="flex flex-col gap-3" id={id} tabIndex={id ? -1 : undefined}>
       <h2 className="text-lg font-semibold text-label-stone-900">{title}</h2>
       {children}
     </Panel>
