@@ -36,7 +36,6 @@ import { TargetGrid } from "../onboarding/OnboardingPage.tsx";
 import { setThemePreference, useThemePreference } from "../../lib/theme.ts";
 import { useWorld } from "../../lib/world.ts";
 import { MeHeader } from "./MeHeader.tsx";
-import { BuddyStudio } from "./BuddyStudio.tsx";
 
 export function ProfilePage() {
   useLocale();
@@ -154,6 +153,8 @@ export function ProfilePage() {
         buddyType={buddyType}
         stage={stage}
         onChangeLook={setStudioOpener}
+        studioOpener={studioOpener}
+        onCloseStudio={() => setStudioOpener(null)}
         streak={dash?.streak.current ?? 0}
         coins={world?.balance ?? null}
         clothes={{
@@ -162,8 +163,6 @@ export function ProfilePage() {
           accessory: world?.shop.find((item) => item.equipped && item.slot === "accessory")?.color,
         }}
       />
-      {studioOpener && <BuddyStudio buddyType={buddyType} buddyName={buddyName} stage={stage}
-        coins={world?.balance ?? null} opener={studioOpener} onClose={() => setStudioOpener(null)} />}
       <Card title={t("Progress")}>
         <dl className="grid grid-cols-3 gap-2 text-center">
           {[

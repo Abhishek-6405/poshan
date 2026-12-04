@@ -1,84 +1,14 @@
-import {
-  Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Settings, Shirt } from "lucide-react";
 import type { BuddyType } from "@poshan/shared";
-import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { t } from "../../i18n/index.ts";
-import { probeBuddyWebGL2 } from "../world/buddy-3d-support.ts";
-import { canRenderStaticBuddy, getBuddyModel } from "./buddy-models.ts";
+import { BuddyStageHost } from "./BuddyStageHost.tsx";
 import type { StageClothes } from "./BuddyStageCanvas.tsx";
 import { collapsedCameraForProgress, headerMetrics, HERO_COLLAPSE_DISTANCE, scrollProgress } from "./me-hero.ts";
 import "./me-studio.css";
 
-const BuddyStageCanvas = lazy(() => import("./BuddyStageCanvas.tsx"));
-
-class LazyStageBoundary extends Component<{ children: ReactNode; onError: () => void }> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch() { this.props.onError(); }
-  render() { return this.state.failed ? null : this.props.children; }
-}
-
-function HeaderBuddy({ type, clothes, collapsed }: { type: BuddyType; clothes: StageClothes; collapsed: boolean }) {
-  const model = getBuddyModel(type);
-  const slot = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(false);
-  const [supported, setSupported] = useState(false);
-  const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const onReady = useCallback(() => setReady(true), []);
-  const onError = useCallback(() => setFailed(true), []);
-
-  useEffect(() => {
-    if (!model || !slot.current) return;
-    let visible = false;
-    let checked = false;
-    const sync = () => {
-      const render = visible && !document.hidden;
-      if (render && !checked) {
-        checked = true;
-        const { available, softwareRenderer } = probeBuddyWebGL2();
-        setSupported(canRenderStaticBuddy(available, softwareRenderer));
-      }
-      setActive(render);
-    };
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      sync();
-    });
-    observer.observe(slot.current);
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener("visibilitychange", sync);
-    };
-  }, [model]);
-
-  return (
-    <div className="me-buddy-slot" ref={slot} aria-hidden="true" data-collapsed={collapsed}>
-      {(!ready || failed) && <span className="me-buddy-illustration"><BuddyAvatar type={type} size={112} /></span>}
-      {model && supported && !failed && (
-        <div className="me-buddy-canvas" data-ready={ready}>
-          <LazyStageBoundary onError={onError}>
-            <Suspense fallback={null}>
-              <BuddyStageCanvas model={model}
-                frame={collapsed
-                  ? (clothes.hat !== undefined ? model.framing.collapsedWithHat : undefined) ?? model.framing.collapsed
-                  : model.framing.header}
-                clothes={clothes}
-                active={active} onReady={onReady} onError={onError} />
-            </Suspense>
-          </LazyStageBoundary>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clothes, onChangeLook }: {
+export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clothes, onChangeLook, studioOpener, onCloseStudio }: {
   name: string;
   buddyName: string;
   buddyType: BuddyType;
@@ -87,10 +17,19 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
   coins: number | null;
   clothes: StageClothes;
   onChangeLook: (opener: HTMLButtonElement) => void;
+  studioOpener: HTMLButtonElement | null;
+  onCloseStudio: () => void;
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const studioOpen = useRef(false);
+  const scheduleScroll = useRef<(() => void) | null>(null);
+
+  useLayoutEffect(() => {
+    studioOpen.current = studioOpener !== null;
+    if (!studioOpen.current) scheduleScroll.current?.();
+  }, [studioOpener]);
 
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -99,6 +38,7 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
     let cameraCollapsed = false;
     const update = () => {
       request = 0;
+      if (studioOpen.current) return;
       const raw = scrollProgress(window.scrollY, HERO_COLLAPSE_DISTANCE);
       const progress = motion.matches ? Number(raw >= 0.5) : raw;
       if (progress === lastProgress) return;
@@ -124,7 +64,7 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
       }
     };
     const schedule = () => {
-      if (!request && !document.hidden) request = window.requestAnimationFrame(update);
+      if (!request && !document.hidden && !studioOpen.current) request = window.requestAnimationFrame(update);
     };
     const visibilityChanged = () => {
       if (!document.hidden) schedule();
@@ -133,11 +73,13 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
         request = 0;
       }
     };
+    scheduleScroll.current = schedule;
     update();
     window.addEventListener("scroll", schedule, { passive: true });
     motion.addEventListener("change", schedule);
     document.addEventListener("visibilitychange", visibilityChanged);
     return () => {
+      scheduleScroll.current = null;
       window.removeEventListener("scroll", schedule);
       motion.removeEventListener("change", schedule);
       document.removeEventListener("visibilitychange", visibilityChanged);
@@ -147,15 +89,15 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
 
   return (
     <>
-      <div className="me-top-bar" ref={bar}>
+      <div className="me-top-bar" data-studio-open={studioOpener !== null} ref={bar}>
         <span className="me-top-title" aria-hidden="true">{name}</span>
         <a className="me-settings-link" href="#me-settings" aria-label={t("Settings")}>
           <Settings size={20} aria-hidden="true" />
         </a>
         <Link className="me-buddy-link" to="/buddy" data-collapsed={collapsed}
-          aria-label={t("Visit {{value1}}'s home", { value1: buddyName })}>
-          <HeaderBuddy key={buddyType} type={buddyType} clothes={clothes} collapsed={collapsed} />
-        </Link>
+          aria-label={t("Visit {{value1}}'s home", { value1: buddyName })} />
+        <BuddyStageHost key={buddyType} type={buddyType} name={buddyName} stage={stage} coins={coins}
+          clothes={clothes} collapsed={collapsed} opener={studioOpener} onClose={onCloseStudio} />
       </div>
       <section className="me-hero" ref={hero}>
         <div className="me-hero-copy">

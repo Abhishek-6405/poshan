@@ -30,3 +30,38 @@ export function lockStudioScroll(view: Window): () => void {
     view.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
   };
 }
+
+export function isolateStudioBackground(modal: HTMLElement): () => void {
+  const previous = new Map<Element, string | null>();
+  for (let branch: Element = modal; branch.parentElement && branch !== modal.ownerDocument.body; branch = branch.parentElement) {
+    for (const sibling of Array.from(branch.parentElement.children)) {
+      if (sibling === branch) continue;
+      previous.set(sibling, sibling.getAttribute("inert"));
+      sibling.setAttribute("inert", "");
+    }
+  }
+  return () => {
+    for (const [element, value] of previous) {
+      if (value === null) element.removeAttribute("inert");
+      else element.setAttribute("inert", value);
+    }
+    previous.clear();
+  };
+}
+
+export function studioFocusableElements(modal: HTMLElement): HTMLElement[] {
+  const view = modal.ownerDocument.defaultView;
+  if (!view) return [];
+  return Array.from(modal.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex], [contenteditable]"))
+    .filter((element) => element.tabIndex >= 0 && !element.matches(":disabled") &&
+      !element.closest("[inert], [hidden]") && element.getClientRects().length > 0 &&
+      view.getComputedStyle(element).visibility === "visible");
+}
+
+export function studioTabTarget<T>(items: readonly T[], current: T | null, backwards: boolean): T | undefined {
+  if (!items.length) return undefined;
+  const index = current === null ? -1 : items.indexOf(current);
+  if (backwards && index <= 0) return items.at(-1);
+  if (!backwards && (index < 0 || index === items.length - 1)) return items[0];
+  return undefined;
+}

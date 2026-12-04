@@ -8,7 +8,7 @@ type ModelRegistry = Readonly<Partial<Record<BuddyType, BuddyModel>>>;
 
 export type BuddyModel = {
   url: string;
-  framing: { header: BuddyFrame; collapsed: BuddyFrame; collapsedWithHat?: BuddyFrame; studio: BuddyFrame };
+  framing: { header: BuddyFrame; collapsed: BuddyFrame; collapsedWithHat?: BuddyFrame; studio: BuddyFrame; studioWithHat?: BuddyFrame };
   scale: number;
   groundOffset: Vec3;
   yaw: number;
@@ -26,7 +26,8 @@ export const buddyModels: ModelRegistry = {
       header: { viewHeight: 0.82, target: [0.035, 1.23, 0], minViewWidth: 0.50 },
       collapsed: { viewHeight: 0.99, target: [0.05, 1.23, 0] },
       collapsedWithHat: { viewHeight: 1.29, target: [0.035, 1.31, 0] },
-      studio: { viewHeight: 1.68, target: [0, 0.73, 0] },
+      studio: { viewHeight: 1.68, target: [0, 0.73, 0], minViewWidth: 0.75 },
+      studioWithHat: { viewHeight: 1.78, target: [0, 0.80, 0], minViewWidth: 0.75 },
     },
     scale: 1,
     groundOffset: [0, 0.0008, 0],
@@ -47,4 +48,13 @@ export function getBuddyModel(type: string, registry: ModelRegistry = buddyModel
 
 export function canRenderStaticBuddy(webgl2: boolean, softwareRenderer: boolean): boolean {
   return shouldUseBuddy3D({ webgl2, softwareRenderer, reducedMotion: false });
+}
+
+export type BuddyPresentation = "expanded" | "collapsed" | "studio";
+
+export function buddyFrame(model: BuddyModel, mode: BuddyPresentation, hasHat: boolean): BuddyFrame {
+  const { framing } = model;
+  if (mode === "studio") return (hasHat ? framing.studioWithHat : undefined) ?? framing.studio;
+  if (mode === "collapsed") return (hasHat ? framing.collapsedWithHat : undefined) ?? framing.collapsed;
+  return framing.header;
 }
