@@ -1,15 +1,24 @@
-import type { WorldState } from "@poshan/shared";
+import { BuddySettingsSchema, type BuddySettings, type Companion, type WorldState } from "@poshan/shared";
 import { studioItems } from "./buddy-studio-catalog.ts";
+import { sameBuddy } from "./buddy-studio-selection.ts";
 
 export type OutfitQuote = { itemId: string; price: number };
 export type PurchaseStatus = "idle" | "pending" | "uncertain";
 export type PurchaseFeedback = "owned" | "insufficient" | "unavailable" | "changed" | "failed" | "uncertain" |
-  "equipped" | "unequipped" | "equipment-unconfirmed";
+  "equipped" | "unequipped" | "equipment-unconfirmed" | "buddy-saved" | "buddy-unconfirmed";
 type Mutation = ({ kind: "buy" } & OutfitQuote) | { kind: "equip"; itemId: string; equipped: boolean };
+type BuddyMutation = { kind: "buddy"; settings: BuddySettings };
+type BuddyApi = {
+  current: () => BuddySettings | null;
+  save: (settings: BuddySettings) => Promise<Companion>;
+  read: () => Promise<Companion | null>;
+  adopt: (companion: Companion | null) => void;
+};
 export type OutfitPurchase = {
   status: PurchaseStatus;
   submit: (quote: OutfitQuote) => Promise<PurchaseFeedback | undefined>;
   equip: (itemId: string, equipped: boolean) => Promise<PurchaseFeedback | undefined>;
+  saveBuddy: (settings: BuddySettings) => Promise<PurchaseFeedback | undefined>;
   refresh: () => Promise<PurchaseFeedback | undefined>;
 };
 
@@ -21,7 +30,7 @@ export function outfitQuote(world: WorldState | null, itemId: string) {
 }
 
 export function createOutfitPurchase({
-  snapshot, adopt, buy, equip, read, status, onConfirmed,
+  snapshot, adopt, buy, equip, read, status, onConfirmed, buddy,
 }: {
   snapshot: () => WorldState | null;
   adopt: (world: WorldState) => void;
@@ -29,10 +38,11 @@ export function createOutfitPurchase({
   equip: (itemId: string, equipped: boolean) => Promise<WorldState>;
   read: () => Promise<WorldState>;
   status: (status: PurchaseStatus) => void;
-  onConfirmed?: (result: "owned" | "equipped" | "unequipped") => void;
+  onConfirmed?: (result: "owned" | "equipped" | "unequipped" | "buddy-saved") => void;
+  buddy?: BuddyApi;
 }): Omit<OutfitPurchase, "status"> {
   let pending = false;
-  let unresolved: Mutation | undefined;
+  let unresolved: Mutation | BuddyMutation | undefined;
 
   function result(world: WorldState, mutation: Mutation): PurchaseFeedback {
     if (mutation.kind === "equip") {
@@ -52,8 +62,21 @@ export function createOutfitPurchase({
     return current.remaining < 0 ? "insufficient" : "failed";
   }
 
-  async function reconcile(mutation: Mutation): Promise<PurchaseFeedback> {
+  function buddyResult(companion: Companion | null, mutation: BuddyMutation): PurchaseFeedback {
+    buddy?.adopt(companion);
+    if (!sameBuddy(companion, mutation.settings)) return "buddy-unconfirmed";
+    onConfirmed?.("buddy-saved");
+    return "buddy-saved";
+  }
+
+  async function reconcile(mutation: Mutation | BuddyMutation): Promise<PurchaseFeedback> {
     try {
+      if (mutation.kind === "buddy" && buddy) {
+        const companion = await buddy.read();
+        unresolved = undefined;
+        return buddyResult(companion, mutation);
+      }
+      if (mutation.kind === "buddy") return "buddy-unconfirmed";
       const world = await read();
       adopt(world);
       unresolved = undefined;
@@ -104,6 +127,20 @@ export function createOutfitPurchase({
   return {
     submit: (quote) => mutate({ kind: "buy", ...quote }),
     equip: (itemId, equipped) => mutate({ kind: "equip", itemId, equipped }),
+    async saveBuddy(settings) {
+      if (pending || unresolved || !buddy) return;
+      const parsed = BuddySettingsSchema.safeParse(settings);
+      if (!parsed.success || sameBuddy(buddy.current(), parsed.data)) return;
+      const mutation: BuddyMutation = { kind: "buddy", settings: parsed.data };
+      begin();
+      try {
+        return buddyResult(await buddy.save(mutation.settings), mutation);
+      } catch {
+        return await reconcile(mutation);
+      } finally {
+        end();
+      }
+    },
     async refresh() {
       if (pending || !unresolved) return;
       const mutation = unresolved;

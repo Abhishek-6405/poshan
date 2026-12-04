@@ -1,14 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { BUDDIES, type BuddyType, type WorldState } from "@poshan/shared";
+import { BUDDIES, type BuddySettings, type WorldState } from "@poshan/shared";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { t } from "../../i18n/index.ts";
 import { ItemArt } from "../world/WorldArt.tsx";
 import { categories, defaultCategory, selectStudioItem, studioBuddies, studioItemLabel, studioItems, type Category, type Selection } from "./buddy-studio-catalog.ts";
 import type { PreviewControls } from "./buddy-studio-state.ts";
 import { outfitQuote, type OutfitPurchase, type OutfitQuote, type PurchaseFeedback } from "./buddy-studio-purchase.ts";
+import { buddyDraftPayload, type BuddyDraftControls } from "./buddy-studio-selection.ts";
 
-export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId, preview, purchase }: {
-  world: WorldState | null; unavailable: boolean; buddyType: BuddyType; headingId: string;
+export function BuddyStudioCatalog({ world, unavailable, buddy, headingId, preview, purchase }: {
+  world: WorldState | null; unavailable: boolean; buddy: BuddyDraftControls; headingId: string;
   preview: PreviewControls;
   purchase: OutfitPurchase;
 }) {
@@ -20,6 +21,7 @@ export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId, p
   const [feedback, setFeedback] = useState<PurchaseFeedback>();
   const feedbackVersion = useRef(0);
   const equipmentVersion = useRef<number | undefined>(undefined);
+  const buddySubmitted = useRef<BuddySettings | null>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const labels = { outfit: t("Outfit"), buddy: t("Buddy") };
   const choose = (value: string) => setSelection((previous) => selectStudioItem(previous, category, value));
@@ -28,6 +30,7 @@ export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId, p
   const focusActiveTab = () => tabs.current[categories.indexOf(category)]?.focus({ preventScroll: true });
   const quote = selection.outfit ? outfitQuote(world, selection.outfit) : undefined;
   const selected = catalogue?.items.find((item) => item.id === selection.outfit);
+  const buddyForm = buddyDraftPayload(buddy.draft, buddy.confirmed);
   const showingConfirmation = confirmation !== null && quote?.item.id === confirmation.itemId &&
     quote.item.price === confirmation.price && !quote.item.owned;
   const canBuy = Boolean(quote && !quote.item.owned && quote.remaining >= 0 && !showingConfirmation);
@@ -47,6 +50,10 @@ export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId, p
     const version = feedbackVersion.current;
     const result = await operation();
     if (!result || version !== feedbackVersion.current) return;
+    if (result === "buddy-saved" && buddySubmitted.current) {
+      buddy.onSaved(buddySubmitted.current);
+      buddySubmitted.current = null;
+    }
     if ((result === "equipped" || result === "unequipped") && equipmentVersion.current === version) {
       equipmentVersion.current = undefined;
       preview.onReset();
@@ -60,11 +67,25 @@ export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId, p
     unavailable: t("This outfit is unavailable right now."),
     changed: t("The price changed. Review the new price before trying again."),
     failed: t("This outfit is still unowned. You can try again."),
-    uncertain: t("Outfit change status is uncertain. Refresh to check before trying again."),
+    uncertain: t("Studio change status is uncertain. Refresh to check before trying again."),
     equipped: t("Outfit equipped."),
     unequipped: t("Outfit unequipped."),
     "equipment-unconfirmed": t("The outfit change was not confirmed. Your current equipment is shown."),
+    "buddy-saved": t("Buddy saved."),
+    "buddy-unconfirmed": t("Could not save buddy"),
   };
+
+  function changeCategory(next: Category) {
+    setConfirmation(null);
+    setCategory(next);
+    buddy.onTab(next === "buddy");
+  }
+
+  function editBuddy(change: () => void) {
+    feedbackVersion.current += 1;
+    setFeedback(undefined);
+    change();
+  }
 
   return (
     <>
@@ -73,7 +94,7 @@ export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId, p
           <button key={tab} type="button" role="tab" ref={(node) => { tabs.current[index] = node; }}
             id={`${id}-tab-${tab}`} aria-controls={`${id}-panel-${tab}`}
             aria-selected={category === tab} tabIndex={category === tab ? 0 : -1}
-            onClick={() => { setConfirmation(null); setCategory(tab); }}
+            onClick={() => changeCategory(tab)}
             onKeyDown={(event) => {
               const last = categories.length - 1;
               const next = event.key === "Home" ? 0 : event.key === "End" ? last :
@@ -81,8 +102,7 @@ export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId, p
                 event.key === "ArrowLeft" ? (index + last) % categories.length : null;
               if (next === null) return;
               event.preventDefault();
-              setConfirmation(null);
-              setCategory(categories[next]);
+              changeCategory(categories[next]);
               tabs.current[next]?.focus();
             }}>
             {labels[tab]}
@@ -92,14 +112,14 @@ export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId, p
       {categories.map((tab) => (
         <div key={tab} id={`${id}-panel-${tab}`} role="tabpanel" aria-labelledby={`${id}-tab-${tab}`}
           className="buddy-studio-panel-content" hidden={category !== tab}>
-          {category === tab && (hasPreview || (tab === "outfit" &&
-            (selected?.owned || canBuy || purchase.status === "uncertain" || (preview.available && preview.clothes.outfit !== undefined)))) && (
+          {category === tab && (purchase.status === "uncertain" || hasPreview || (tab === "outfit" &&
+            (selected?.owned || canBuy || (preview.available && preview.clothes.outfit !== undefined)))) && (
             <div className="buddy-preview-actions">
-              {tab === "outfit" && (purchase.status === "uncertain" ? (
+              {purchase.status === "uncertain" ? (
                 <button type="button" onClick={() => { focusActiveTab(); void finishMutation(purchase.refresh); }}>
-                  {t("Refresh outfit status")}
+                  {t("Refresh Studio status")}
                 </button>
-              ) : selected?.owned ? (
+              ) : tab === "outfit" && (selected?.owned ? (
                 <button className="buddy-outfit-primary" type="button" disabled={purchase.status !== "idle"} onClick={() => {
                   focusActiveTab();
                   setFeedback(undefined);
@@ -129,26 +149,50 @@ export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId, p
                 preview.applied.outfit !== undefined ? t("Previewing") : null}
             </p>
           )}
-          {category === tab && tab === "outfit" && (
+          {category === tab && (
             <>
               <p className="buddy-catalog-note" role="status">
-                {purchase.status === "pending" ? t("Updating your outfit…") :
+                {purchase.status === "pending" ? t("Updating Studio…") :
                   purchase.status === "uncertain" ? feedbackLabels.uncertain :
                     feedback ? feedbackLabels[feedback] : null}
               </p>
             </>
           )}
           {category === tab && (tab === "buddy" ? (
-            <div className="buddy-catalog-grid">
-              {studioBuddies(buddyType).map(({ type, current }) => (
+            <>
+              <form className="buddy-studio-name" onSubmit={(event) => {
+                event.preventDefault();
+                const payload = buddyForm.payload;
+                if (!payload || !buddyForm.changes || purchase.status !== "idle") return;
+                setFeedback(undefined);
+                buddySubmitted.current = buddy.draft;
+                focusActiveTab();
+                void finishMutation(() => purchase.saveBuddy(payload));
+              }}>
+                <label htmlFor={`${id}-buddy-name`}>{t("Give your buddy a name")}</label>
+                <input id={`${id}-buddy-name`} value={buddy.draft.buddyName} maxLength={40}
+                  aria-invalid={!buddyForm.valid} aria-describedby={`${id}-buddy-draft`}
+                  onChange={(event) => editBuddy(() => buddy.onName(event.target.value))} />
+                <button className="buddy-outfit-primary" type="submit" disabled={!buddyForm.changes || purchase.status !== "idle"}>
+                  {t("Save buddy")}
+                </button>
+                <p id={`${id}-buddy-draft`} className="buddy-catalog-note" role="status">
+                  {!buddyForm.valid ? t("Enter a buddy name between 1 and 40 characters.") :
+                    buddyForm.changes ? t("Unsaved buddy changes") : null}
+                </p>
+              </form>
+              <div className="buddy-catalog-grid">
+              {studioBuddies(buddy.confirmed.buddyType).map(({ type, current }) => (
                 <button className="buddy-catalog-card" type="button" key={type}
-                  aria-pressed={selection.buddy === type} onClick={() => choose(type)}>
+                  aria-pressed={buddy.draft.buddyType === type} onClick={() => editBuddy(() => buddy.onSelect(type))}>
                   <span className="buddy-catalog-art" aria-hidden="true"><BuddyAvatar type={type} size={44} /></span>
                   <strong>{t(BUDDIES[type].label)}</strong>
                   {current && <small>{t("Current buddy")}</small>}
+                  {!current && buddy.draft.buddyType === type && <small>{t("Selected buddy")}</small>}
                 </button>
               ))}
-            </div>
+              </div>
+            </>
           ) : catalogue?.status === "ready" ? (
             <>
               {tab === "outfit" && preview.available && <p className="buddy-catalog-note">{t("Outfit previews change the colour of your buddy’s existing top.")}</p>}

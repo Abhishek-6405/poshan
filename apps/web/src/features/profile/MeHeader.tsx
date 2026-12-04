@@ -101,7 +101,7 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
         </a>
         <Link className="me-buddy-link" to="/buddy" data-collapsed={collapsed}
           aria-label={t("Visit {{value1}}'s home", { value1: buddyName })} />
-        <BuddyStageHost key={buddyType} type={buddyType} name={buddyName} stage={stage} coins={coins}
+        <BuddyStageHost type={buddyType} name={buddyName} stage={stage} coins={coins}
           world={world} catalogueUnavailable={catalogueUnavailable} purchase={purchase}
           clothes={clothes} collapsed={collapsed} opener={studioOpener} onClose={onCloseStudio} />
       </div>

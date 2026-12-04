@@ -39,6 +39,7 @@ import { useToastStore } from "../../lib/toast.ts";
 import { MeHeader } from "./MeHeader.tsx";
 import { createOutfitPurchase, type PurchaseStatus } from "./buddy-studio-purchase.ts";
 import { confirmedStageClothes } from "./buddy-studio-state.ts";
+import { buddyDraftPayload } from "./buddy-studio-selection.ts";
 
 export function ProfilePage() {
   useLocale();
@@ -46,22 +47,59 @@ export function ProfilePage() {
   const { world, error: worldError, setWorld, getSnapshot } = useWorld();
   const purchaseMounted = useRef(false);
   const studioOpen = useRef(false);
+  const dashboardRequest = useRef(0);
+  const [dash, setDash] = useState<DashboardToday | null>(null);
+  async function refreshBuddyDashboard() {
+    const request = ++dashboardRequest.current;
+    const next = await api.getDashboard();
+    if (purchaseMounted.current && dashboardRequest.current === request) setDash(next);
+  }
   const [purchaseStatus, setPurchaseStatus] = useState<PurchaseStatus>("idle");
-  const [purchase] = useState(() => createOutfitPurchase({
-    snapshot: getSnapshot,
-    adopt: setWorld,
-    buy: (id) => api.buyWorldItem(id),
-    equip: (id, equipped) => api.equipWorldItem(id, equipped),
-    read: () => api.getWorld(),
-    status: (status) => { if (purchaseMounted.current) setPurchaseStatus(status); },
-    onConfirmed: (result) => {
-      if (purchaseMounted.current && !studioOpen.current) {
-        const message = result === "owned" ? t("Outfit is now owned.") :
-          result === "equipped" ? t("Outfit equipped.") : t("Outfit unequipped.");
-        useToastStore.getState().show({ message });
-      }
-    },
-  }));
+  const [purchase] = useState(() => {
+    const owner = useAuthStore.getState().user?.id;
+    const currentAccount = () => {
+      const auth = useAuthStore.getState();
+      if (!owner || auth.user?.id !== owner) throw new Error("Profile session changed");
+      return auth;
+    };
+    return createOutfitPurchase({
+      snapshot: getSnapshot,
+      adopt: setWorld,
+      buy: (id) => api.buyWorldItem(id),
+      equip: (id, equipped) => api.equipWorldItem(id, equipped),
+      read: () => api.getWorld(),
+      buddy: {
+        current: () => {
+          const auth = useAuthStore.getState();
+          return auth.user?.id === owner ? auth.me?.companion ?? null : null;
+        },
+        save: async (settings) => {
+          currentAccount();
+          return (await api.updateBuddy(settings)).companion;
+        },
+        read: async () => {
+          currentAccount();
+          const me = await loadMe();
+          if (me.user.id !== owner) throw new Error("Profile session changed");
+          return me.companion;
+        },
+        adopt: (companion) => {
+          const auth = currentAccount();
+          if (auth.me) auth.setMe({ ...auth.me, companion });
+        },
+      },
+      status: (status) => { if (purchaseMounted.current) setPurchaseStatus(status); },
+      onConfirmed: (result) => {
+        if (result === "buddy-saved" && purchaseMounted.current) void refreshBuddyDashboard().catch(() => {});
+        if (purchaseMounted.current && !studioOpen.current) {
+          const message = result === "owned" ? t("Outfit is now owned.") :
+            result === "equipped" ? t("Outfit equipped.") :
+              result === "unequipped" ? t("Outfit unequipped.") : t("Buddy saved.");
+          useToastStore.getState().show({ message });
+        }
+      },
+    });
+  });
   useEffect(() => {
     purchaseMounted.current = true;
     return () => { purchaseMounted.current = false; };
@@ -69,7 +107,6 @@ export function ProfilePage() {
   const [studioOpener, setStudioOpener] = useState<HTMLButtonElement | null>(null);
   const me = useAuthStore((s) => s.me);
   const navigate = useNavigate();
-  const [dash, setDash] = useState<DashboardToday | null>(null);
   const [stats, setStats] = useState({ daysLogged: 0, badges: 0 });
   const [picking, setPicking] = useState(false);
   const [buddy, setBuddy] = useState<BuddySettings>({
@@ -77,29 +114,19 @@ export function ProfilePage() {
     buddyName: me?.companion?.buddyName ?? t("Mango ji"),
   });
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
-    api
-      .getDashboard()
-      .then(setDash)
-      .catch(() => {});
+    void refreshBuddyDashboard().catch(() => {});
     api
       .getProfileStats()
       .then(setStats)
       .catch(() => {});
   }, []);
-  async function saveBuddy() {
-    setBusy(true);
-    try {
-      await api.updateBuddy(buddy);
-      await loadMe();
-      setPicking(false);
-      setDash(await api.getDashboard());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("Could not save buddy"));
-    } finally {
-      setBusy(false);
-    }
+  async function saveBuddy(refresh = false) {
+    setError("");
+    const result = await (refresh ? purchase.refresh() : purchase.saveBuddy(buddy));
+    if (!purchaseMounted.current) return;
+    if (result === "buddy-saved") setPicking(false);
+    if (result === "buddy-unconfirmed") setError(t("Could not save buddy"));
   }
   async function download() {
     try {
@@ -150,6 +177,7 @@ export function ProfilePage() {
   const buddyName = me.companion?.buddyName ?? companion?.buddyName ?? t("Mango ji");
   const buddyType = me.companion?.buddyType ?? companion?.buddyType ?? "MANGO";
   const stage = companion?.stage ?? 1;
+  const settingsDraft = buddyDraftPayload(buddy, { buddyType, buddyName });
   if (picking)
     return (
       <main className="app-page">
@@ -161,12 +189,14 @@ export function ProfilePage() {
         </button>
         <BuddyPicker value={buddy} onChange={setBuddy} />
         <Button
-          disabled={busy || !buddy.buddyName.trim()}
+          disabled={purchaseStatus !== "idle" || !settingsDraft.changes}
           onClick={() => void saveBuddy()}
         >
           {t("Meet ")}
           {buddy.buddyName}
         </Button>
+        {purchaseStatus === "pending" && <p role="status">{t("Saving buddy…")}</p>}
+        {purchaseStatus === "uncertain" && <Button onClick={() => void saveBuddy(true)}>{t("Refresh Studio status")}</Button>}
         {error && <p role="alert">{errorMessage(error)}</p>}
       </main>
     );

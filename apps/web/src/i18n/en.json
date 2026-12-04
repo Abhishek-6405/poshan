@@ -1,4 +1,13 @@
 {
+  "Saving buddy…": "Saving buddy…",
+  "Refresh Studio status": "Refresh Studio status",
+  "Buddy saved.": "Buddy saved.",
+  "Studio change status is uncertain. Refresh to check before trying again.": "Studio change status is uncertain. Refresh to check before trying again.",
+  "Updating Studio…": "Updating Studio…",
+  "Save buddy": "Save buddy",
+  "Enter a buddy name between 1 and 40 characters.": "Enter a buddy name between 1 and 40 characters.",
+  "Unsaved buddy changes": "Unsaved buddy changes",
+  "Selected buddy": "Selected buddy",
   "Equip": "Equip",
   "Unequip": "Unequip",
   "Outfit equipped.": "Outfit equipped.",

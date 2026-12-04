@@ -118,6 +118,7 @@
 }
 
 .me-buddy-canvas[data-ready="false"] { opacity: 0; }
+.me-buddy-canvas[data-preview-hidden="true"] { visibility: hidden; }
 
 .me-buddy-illustration {
   display: grid;
@@ -394,6 +395,26 @@
 .buddy-catalog-card .buddy-preview-label { color: var(--color-ink); font-weight: 700; }
 .buddy-outfit-primary { background: var(--color-mango-wash); }
 .buddy-outfit-primary:disabled { opacity: .65; }
+
+.buddy-studio-name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 3px;
+  font-size: .8125rem;
+}
+.buddy-studio-name label,
+.buddy-studio-name p { grid-column: 1 / -1; }
+.buddy-studio-name input,
+.buddy-studio-name button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 12px;
+}
+.buddy-studio-name input { background: var(--color-control); font-size: 1rem; }
 .buddy-catalog-note:empty { margin: 0; }
 
 .buddy-purchase-confirmation {

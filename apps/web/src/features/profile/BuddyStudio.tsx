@@ -1,19 +1,20 @@
 import { useId, type Ref } from "react";
 import { X } from "lucide-react";
-import type { BuddyType, WorldState } from "@poshan/shared";
+import type { WorldState } from "@poshan/shared";
 import { t } from "../../i18n/index.ts";
 import { BuddyStudioCatalog } from "./BuddyStudioCatalog.tsx";
 import type { PreviewControls } from "./buddy-studio-state.ts";
 import type { OutfitPurchase } from "./buddy-studio-purchase.ts";
+import type { BuddyDraftControls } from "./buddy-studio-selection.ts";
 
 
-export function BuddyStudio({ titleId, closeRef, coins, onClose, world, unavailable, buddyType, preview, purchase }: {
+export function BuddyStudio({ titleId, closeRef, coins, onClose, world, unavailable, buddy, preview, purchase }: {
   titleId: string;
   closeRef: Ref<HTMLButtonElement>;
   coins: number | null;
   world: WorldState | null;
   unavailable: boolean;
-  buddyType: BuddyType;
+  buddy: BuddyDraftControls;
   preview: PreviewControls;
   purchase: OutfitPurchase;
   onClose: () => void;
@@ -33,7 +34,7 @@ export function BuddyStudio({ titleId, closeRef, coins, onClose, world, unavaila
       </header>
       <section className="buddy-studio-panel" aria-labelledby={panelId}>
         <h3 id={panelId}>{t("Try a new look")}</h3>
-        <BuddyStudioCatalog world={world} unavailable={unavailable} buddyType={buddyType} headingId={panelId} preview={preview} purchase={purchase} />
+        <BuddyStudioCatalog world={world} unavailable={unavailable} buddy={buddy} headingId={panelId} preview={preview} purchase={purchase} />
       </section>
     </>
   );

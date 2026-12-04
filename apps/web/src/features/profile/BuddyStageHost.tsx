@@ -2,7 +2,7 @@ import {
   Component, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
   type CSSProperties, type ReactNode,
 } from "react";
-import type { BuddyType, WorldState } from "@poshan/shared";
+import type { BuddySettings, BuddyType, WorldState } from "@poshan/shared";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { t } from "../../i18n/index.ts";
 import { probeBuddyWebGL2 } from "../world/buddy-3d-support.ts";
@@ -12,6 +12,7 @@ import type { StageClothes } from "./BuddyStageCanvas.tsx";
 import type { OutfitPurchase } from "./buddy-studio-purchase.ts";
 import { canPreviewOutfit, effectiveStageAppearance, emptyPreview, syncPreviewSession, type PreviewSession } from "./buddy-studio-state.ts";
 import { isolateStudioBackground, lockStudioScroll, studioFocusableElements, studioTabTarget } from "./buddy-studio-shell.ts";
+import { selectBuddyDraft } from "./buddy-studio-selection.ts";
 
 const BuddyStageCanvas = lazy(() => import("./BuddyStageCanvas.tsx"));
 
@@ -41,23 +42,34 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
   const [session, setSession] = useState<PreviewSession>({ opener, type, overrides: emptyPreview });
   const currentSession = syncPreviewSession(session, opener, type);
   if (currentSession !== session) setSession(currentSession);
+  const [buddyDraft, setBuddyDraft] = useState<{ opener: typeof opener; value: BuddySettings | null }>({ opener, value: null });
+  const [buddyTab, setBuddyTab] = useState(false);
+  const confirmedBuddy = { buddyType: type, buddyName: name };
+  const draft = (buddyDraft.opener === opener ? buddyDraft.value : null) ?? confirmedBuddy;
+  if (buddyDraft.opener !== opener) {
+    setBuddyDraft({ opener, value: null });
+    setBuddyTab(false);
+  }
+  const draftStage = studio && buddyTab;
+  const illustratedPreview = draftStage && draft.buddyType !== type;
   const host = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const titleId = useId();
-  const checked = useRef(false);
   const [visible, setVisible] = useState(false);
   const [tabVisible, setTabVisible] = useState(() => !document.hidden);
-  const [supported, setSupported] = useState(false);
-  const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const previewReady = studio && supported && ready && !failed;
+  const [renderer, setRenderer] = useState({ type, supported: null as boolean | null, ready: false, failed: false });
+  if (renderer.type !== type) setRenderer({ type, supported: null, ready: false, failed: false });
+  const { supported, ready, failed } = renderer;
+  const previewReady = studio && supported === true && ready && !failed;
   const preview = effectiveStageAppearance(studio, clothes, world, currentSession.overrides, model, previewReady);
   const frame = model && buddyFrame(model, mode, preview.clothes.hat !== undefined);
   const elevation = studio ? model?.studioElevation ?? 0 : 0;
-  const onReady = useCallback(() => setReady(true), []);
-  const onError = useCallback(() => setFailed(true), []);
-  const active = tabVisible && (studio || visible);
+  const onReady = useCallback(() => setRenderer((current) =>
+    current.type === type && !current.ready ? { ...current, ready: true } : current), [type]);
+  const onError = useCallback(() => setRenderer((current) =>
+    current.type === type && !current.failed ? { ...current, failed: true } : current), [type]);
+  const active = !illustratedPreview && tabVisible && (studio || visible);
 
   useEffect(() => {
     if (!model || !slot.current) return;
@@ -73,11 +85,11 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
   }, [model]);
 
   useEffect(() => {
-    if (!model || !active || checked.current) return;
-    checked.current = true;
+    if (!model || !active || supported !== null) return;
     const { available, softwareRenderer } = probeBuddyWebGL2();
-    setSupported(canRenderStaticBuddy(available, softwareRenderer));
-  }, [model, active]);
+    setRenderer((current) => current.type === type
+      ? { ...current, supported: canRenderStaticBuddy(available, softwareRenderer) } : current);
+  }, [model, type, active, supported]);
 
   useLayoutEffect(() => {
     const element = host.current;
@@ -123,12 +135,12 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
         <div className={studio ? "me-stage-portrait buddy-studio-stage" : "me-stage-portrait"}>
           <div className="me-buddy-slot" ref={slot} aria-hidden={!studio || undefined}
             data-collapsed={!studio && collapsed}>
-            {(!ready || failed) && <span className="me-buddy-illustration">
-              <BuddyAvatar type={type} name={name} size={studio ? 180 : 112} />
+            {(illustratedPreview || !ready || failed) && <span className="me-buddy-illustration">
+              <BuddyAvatar type={draftStage ? draft.buddyType : type} name={draftStage ? draft.buddyName : name} size={studio ? 180 : 112} />
             </span>}
-            {studio && ready && !failed && <span className="buddy-studio-contact" style={shadowStyle} aria-hidden="true" />}
+            {studio && !illustratedPreview && ready && !failed && <span className="buddy-studio-contact" style={shadowStyle} aria-hidden="true" />}
             {model && frame && supported && !failed && (
-              <div className="me-buddy-canvas" data-ready={ready} aria-hidden="true">
+              <div key={type} className="me-buddy-canvas" data-ready={ready} data-preview-hidden={illustratedPreview} aria-hidden="true">
                 <LazyStageBoundary onError={onError}>
                   <Suspense fallback={null}>
                     <BuddyStageCanvas model={model} frame={frame} elevation={elevation} clothes={preview.clothes}
@@ -138,10 +150,17 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
               </div>
             )}
           </div>
-          {studio && <p>{t("{{value1}} · Stage {{value2}}", { value1: name, value2: stage })}</p>}
+          {studio && <p>{t("{{value1}} · Stage {{value2}}", { value1: draftStage ? draft.buddyName.trim() || name : name, value2: stage })}</p>}
         </div>
         {studio && <BuddyStudio titleId={titleId} closeRef={close} coins={coins} onClose={onClose}
-          world={world} unavailable={catalogueUnavailable} buddyType={type} purchase={purchase}
+          world={world} unavailable={catalogueUnavailable} purchase={purchase}
+          buddy={{
+            confirmed: confirmedBuddy, draft, onTab: setBuddyTab,
+            onSelect: (selected) => setBuddyDraft({ opener, value: selectBuddyDraft(draft, confirmedBuddy, selected) }),
+            onName: (buddyName) => setBuddyDraft({ opener, value: { ...draft, buddyName } }),
+            onSaved: (submitted) => setBuddyDraft((current) =>
+              current.opener === opener && current.value === submitted ? { opener, value: null } : current),
+          }}
           preview={{
             ...preview,
             available: canPreviewOutfit(model, previewReady),

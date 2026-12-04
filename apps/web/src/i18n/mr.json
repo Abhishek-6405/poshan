@@ -1,4 +1,13 @@
 {
+  "Saving buddy…": "बडी जतन होत आहे…",
+  "Refresh Studio status": "स्टुडिओची स्थिती पुन्हा तपासा",
+  "Buddy saved.": "बडी जतन झाला.",
+  "Studio change status is uncertain. Refresh to check before trying again.": "स्टुडिओतील बदलाची स्थिती स्पष्ट नाही. पुन्हा प्रयत्न करण्यापूर्वी स्थिती तपासा.",
+  "Updating Studio…": "स्टुडिओ अद्ययावत होत आहे…",
+  "Save buddy": "बडी जतन करा",
+  "Enter a buddy name between 1 and 40 characters.": "बडीचे नाव १ ते ४० अक्षरांत लिहा.",
+  "Unsaved buddy changes": "बडीतील बदल अजून जतन केलेले नाहीत",
+  "Selected buddy": "निवडलेला बडी",
   "Equip": "परिधान करा",
   "Unequip": "काढा",
   "Outfit equipped.": "पोशाख परिधान केला.",
