@@ -2,7 +2,7 @@ import {
   Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
-import { Settings } from "lucide-react";
+import { Settings, Shirt } from "lucide-react";
 import type { BuddyType } from "@poshan/shared";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { t } from "../../i18n/index.ts";
@@ -78,7 +78,7 @@ function HeaderBuddy({ type, clothes, collapsed }: { type: BuddyType; clothes: S
   );
 }
 
-export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clothes }: {
+export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clothes, onChangeLook }: {
   name: string;
   buddyName: string;
   buddyType: BuddyType;
@@ -86,6 +86,7 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
   streak: number;
   coins: number | null;
   clothes: StageClothes;
+  onChangeLook: (opener: HTMLButtonElement) => void;
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
@@ -116,7 +117,11 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
         const showSettings = String(progress >= 0.7);
         if (bar.current.dataset.showSettings !== showSettings) bar.current.dataset.showSettings = showSettings;
       }
-      hero.current?.style.setProperty("--me-name-opacity", String(metrics.nameOpacity));
+      if (hero.current) {
+        hero.current.style.setProperty("--me-name-opacity", String(metrics.nameOpacity));
+        const showChangeLook = String(metrics.nameOpacity === 1);
+        if (hero.current.dataset.showChangeLook !== showChangeLook) hero.current.dataset.showChangeLook = showChangeLook;
+      }
     };
     const schedule = () => {
       if (!request && !document.hidden) request = window.requestAnimationFrame(update);
@@ -161,6 +166,11 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
             <span>{t("{{value1}}-day streak", { value1: streak })}</span>
             <span>{t("{{value1}} coins", { value1: coins ?? "—" })}</span>
           </div>
+          <button className="me-change-look" type="button" aria-haspopup="dialog"
+            onClick={(event) => onChangeLook(event.currentTarget)}>
+            <Shirt size={17} aria-hidden="true" />
+            {t("Change look")}
+          </button>
         </div>
       </section>
     </>

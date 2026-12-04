@@ -36,11 +36,13 @@ import { TargetGrid } from "../onboarding/OnboardingPage.tsx";
 import { setThemePreference, useThemePreference } from "../../lib/theme.ts";
 import { useWorld } from "../../lib/world.ts";
 import { MeHeader } from "./MeHeader.tsx";
+import { BuddyStudio } from "./BuddyStudio.tsx";
 
 export function ProfilePage() {
   useLocale();
   const theme = useThemePreference();
   const { world } = useWorld();
+  const [studioOpener, setStudioOpener] = useState<HTMLButtonElement | null>(null);
   const me = useAuthStore((s) => s.me);
   const navigate = useNavigate();
   const [dash, setDash] = useState<DashboardToday | null>(null);
@@ -121,6 +123,9 @@ export function ProfilePage() {
   }
   if (!me) return null;
   const companion = dash?.companion ?? me.companion;
+  const buddyName = me.companion?.buddyName ?? companion?.buddyName ?? t("Mango ji");
+  const buddyType = me.companion?.buddyType ?? companion?.buddyType ?? "MANGO";
+  const stage = companion?.stage ?? 1;
   if (picking)
     return (
       <main className="app-page">
@@ -145,9 +150,10 @@ export function ProfilePage() {
     <main className="app-page">
       <MeHeader
         name={me.user.displayName}
-        buddyName={me.companion?.buddyName ?? companion?.buddyName ?? t("Mango ji")}
-        buddyType={me.companion?.buddyType ?? companion?.buddyType ?? "MANGO"}
-        stage={companion?.stage ?? 1}
+        buddyName={buddyName}
+        buddyType={buddyType}
+        stage={stage}
+        onChangeLook={setStudioOpener}
         streak={dash?.streak.current ?? 0}
         coins={world?.balance ?? null}
         clothes={{
@@ -156,6 +162,8 @@ export function ProfilePage() {
           accessory: world?.shop.find((item) => item.equipped && item.slot === "accessory")?.color,
         }}
       />
+      {studioOpener && <BuddyStudio buddyType={buddyType} buddyName={buddyName} stage={stage}
+        coins={world?.balance ?? null} opener={studioOpener} onClose={() => setStudioOpener(null)} />}
       <Card title={t("Progress")}>
         <dl className="grid grid-cols-3 gap-2 text-center">
           {[
