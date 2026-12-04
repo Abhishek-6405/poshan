@@ -16,6 +16,7 @@ export type StageClothes = { outfit?: string; hat?: string; accessory?: string }
 type StageProps = {
   model: BuddyModel;
   frame: BuddyFrame;
+  elevation: number;
   clothes: StageClothes;
   active: boolean;
   onReady: () => void;
@@ -30,7 +31,7 @@ class StageBoundary extends Component<{ children: ReactNode; onError: () => void
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-function CameraFrame({ frame, active }: { frame: BuddyFrame; active: boolean }) {
+function CameraFrame({ frame, elevation, active }: { frame: BuddyFrame; elevation: number; active: boolean }) {
   const camera = useThree((state) => state.camera);
   const width = useThree((state) => state.size.width);
   const height = useThree((state) => state.size.height);
@@ -39,11 +40,11 @@ function CameraFrame({ frame, active }: { frame: BuddyFrame; active: boolean }) 
     const ortho = camera as OrthographicCamera;
     if (!active || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return;
     ortho.zoom = height / responsiveViewHeight(frame, width, height);
-    ortho.position.set(frame.target[0], frame.target[1], frame.target[2] + 6);
+    ortho.position.set(frame.target[0], frame.target[1] + 6 * Math.sin(elevation), frame.target[2] + 6 * Math.cos(elevation));
     ortho.lookAt(...frame.target);
     ortho.updateProjectionMatrix();
     invalidate();
-  }, [camera, height, width, frame, active, invalidate]);
+  }, [camera, height, width, frame, elevation, active, invalidate]);
   return null;
 }
 
@@ -175,7 +176,7 @@ export default function BuddyStageCanvas(props: StageProps) {
         gl={{ alpha: true, antialias: true, powerPreference: "low-power", preserveDrawingBuffer: false }}
       >
         <CanvasHealth onError={props.onError} />
-        <CameraFrame frame={props.frame} active={props.active} />
+        <CameraFrame frame={props.frame} elevation={props.elevation} active={props.active} />
         <ambientLight intensity={1.45} />
         <hemisphereLight intensity={0.55} />
         <directionalLight position={[-3, 5, 6]} intensity={1.7} />

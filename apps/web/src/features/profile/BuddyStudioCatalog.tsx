@@ -3,18 +3,22 @@ import { BUDDIES, type BuddyType, type WorldState } from "@poshan/shared";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { t } from "../../i18n/index.ts";
 import { ItemArt } from "../world/WorldArt.tsx";
-import { categories, selectStudioItem, studioBuddies, studioItems, type Category, type Selection } from "./buddy-studio-catalog.ts";
+import { categories, defaultCategory, selectStudioItem, studioBuddies, studioItemLabel, studioItems, type Category, type Selection } from "./buddy-studio-catalog.ts";
+import type { PreviewControls } from "./buddy-studio-state.ts";
 
-export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId }: {
+export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId, preview }: {
   world: WorldState | null; unavailable: boolean; buddyType: BuddyType; headingId: string;
+  preview: PreviewControls;
 }) {
   const id = useId();
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const [category, setCategory] = useState<Category>("outfit");
+  const [category, setCategory] = useState<Category>(defaultCategory);
   const [selection, setSelection] = useState<Selection>({});
-  const labels = { outfit: t("Outfit"), hat: t("Hat"), accessory: t("Accessory"), buddy: t("Buddy") };
+  const labels = { outfit: t("Outfit"), buddy: t("Buddy") };
   const choose = (value: string) => setSelection((previous) => selectStudioItem(previous, category, value));
-  const catalogue = category === "buddy" ? null : studioItems(world, unavailable, category);
+  const catalogue = category === "buddy" ? null : studioItems(world, unavailable);
+  const hasPreview = preview.applied.outfit !== undefined;
+  const focusActiveTab = () => tabs.current[categories.indexOf(category)]?.focus({ preventScroll: true });
 
   return (
     <>
@@ -41,6 +45,25 @@ export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId }:
       {categories.map((tab) => (
         <div key={tab} id={`${id}-panel-${tab}`} role="tabpanel" aria-labelledby={`${id}-tab-${tab}`}
           className="buddy-studio-panel-content" hidden={category !== tab}>
+          {category === tab && (hasPreview || (tab !== "buddy" && preview.available && preview.clothes.outfit !== undefined)) && (
+            <div className="buddy-preview-actions">
+              {tab !== "buddy" && preview.available && preview.clothes.outfit !== undefined && (
+                <button type="button" onClick={() => { focusActiveTab(); preview.onSelect(null); }}>
+                  {t("Try without this item")}
+                </button>
+              )}
+              {hasPreview && <button type="button" onClick={() => { focusActiveTab(); preview.onReset(); }}>
+                {t("Reset preview")}
+              </button>}
+            </div>
+          )}
+          {category === tab && tab !== "buddy" && (
+            <p className="buddy-catalog-note" role="status">
+              {!preview.available ? t("Outfit previews are unavailable for this buddy or device.") :
+                preview.applied.outfit === null ? t("Temporarily removed") :
+                preview.applied.outfit !== undefined ? t("Previewing") : null}
+            </p>
+          )}
           {category === tab && (tab === "buddy" ? (
             <div className="buddy-catalog-grid">
               {studioBuddies(buddyType).map(({ type, current }) => (
@@ -54,15 +77,17 @@ export function BuddyStudioCatalog({ world, unavailable, buddyType, headingId }:
             </div>
           ) : catalogue?.status === "ready" ? (
             <>
-              {tab === "outfit" && <p className="buddy-catalog-note">{t("Colour preview shows the item colour on your buddy’s existing top. Try-on is coming later.")}</p>}
+              {tab === "outfit" && preview.available && <p className="buddy-catalog-note">{t("Outfit previews change the colour of your buddy’s existing top.")}</p>}
               <div className="buddy-catalog-grid">
                 {catalogue.items.map((item) => (
                   <button className="buddy-catalog-card" type="button" key={item.id}
-                    aria-pressed={selection[tab] === item.id} onClick={() => choose(item.id)}>
+                    aria-pressed={preview.available ? preview.applied.outfit === item.id : selection[tab] === item.id}
+                    onClick={() => preview.available ? preview.onSelect(item.id) : choose(item.id)}>
                     <span className="buddy-catalog-art" aria-hidden="true"><ItemArt item={item} /></span>
-                    <strong>{t(item.name)}</strong>
+                    <strong>{t(studioItemLabel(item))}</strong>
                     <small>{item.owned ? t("Owned") : t("{{value1}} coins", { value1: item.price })}</small>
                     {item.equipped && <small>{t("Equipped")}</small>}
+                    {preview.applied.outfit === item.id && <small className="buddy-preview-label">{t("Previewing")}</small>}
                   </button>
                 ))}
               </div>

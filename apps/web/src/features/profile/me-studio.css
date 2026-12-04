@@ -328,7 +328,8 @@
 .buddy-studio-panel-content { overflow-y: auto; overscroll-behavior: contain; }
 
 .buddy-catalog-tabs {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   overflow-x: auto;
   margin-block: 4px 6px;
@@ -336,7 +337,6 @@
 }
 
 .buddy-catalog-tabs button {
-  flex: 1 0 auto;
   min-height: 44px;
   padding-inline: 8px;
   border-radius: 14px;
@@ -381,3 +381,15 @@
 .buddy-catalog-art { display: grid; width: 48px; height: 48px; place-items: center; }
 .buddy-catalog-art svg { width: 100%; max-height: 100%; }
 .buddy-catalog-card small { color: var(--color-muted); }
+
+.buddy-preview-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 3px; }
+.buddy-preview-actions button {
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 12px;
+  font-size: .8125rem;
+  font-weight: 700;
+}
+.buddy-catalog-card .buddy-preview-label { color: var(--color-ink); font-weight: 700; }
+.buddy-catalog-note:empty { margin: 0; }

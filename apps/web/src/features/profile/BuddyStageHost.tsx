@@ -9,6 +9,7 @@ import { probeBuddyWebGL2 } from "../world/buddy-3d-support.ts";
 import { buddyFrame, canRenderStaticBuddy, getBuddyModel } from "./buddy-models.ts";
 import { BuddyStudio } from "./BuddyStudio.tsx";
 import type { StageClothes } from "./BuddyStageCanvas.tsx";
+import { canPreviewOutfit, effectiveStageAppearance, emptyPreview, syncPreviewSession, type PreviewSession } from "./buddy-studio-state.ts";
 import { isolateStudioBackground, lockStudioScroll, studioFocusableElements, studioTabTarget } from "./buddy-studio-shell.ts";
 
 const BuddyStageCanvas = lazy(() => import("./BuddyStageCanvas.tsx"));
@@ -35,8 +36,9 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
   const studio = opener !== null;
   const model = getBuddyModel(type);
   const mode = studio ? "studio" : collapsed ? "collapsed" : "expanded";
-  const frame = model && buddyFrame(model, mode,
-    clothes.hat !== undefined);
+  const [session, setSession] = useState<PreviewSession>({ opener, type, overrides: emptyPreview });
+  const currentSession = syncPreviewSession(session, opener, type);
+  if (currentSession !== session) setSession(currentSession);
   const host = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -47,6 +49,10 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
   const [supported, setSupported] = useState(false);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const previewReady = studio && supported && ready && !failed;
+  const preview = effectiveStageAppearance(studio, clothes, world, currentSession.overrides, model, previewReady);
+  const frame = model && buddyFrame(model, mode, preview.clothes.hat !== undefined);
+  const elevation = studio ? model?.studioElevation ?? 0 : 0;
   const onReady = useCallback(() => setReady(true), []);
   const onError = useCallback(() => setFailed(true), []);
   const active = tabVisible && (studio || visible);
@@ -87,8 +93,8 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
   // The Canvas fits vertically or by minimum width, whichever needs more room.
   const ground = frame && model ? frame.target[1] - model.groundOffset[1] : 0;
   const shadowStyle = frame ? {
-    "--studio-shadow-y": `${100 * ground / frame.viewHeight}%`,
-    "--studio-shadow-width-y": `${100 * ground / (frame.minViewWidth ?? 0.75)}cqw`,
+    "--studio-shadow-y": `${100 * ground * Math.cos(elevation) / frame.viewHeight}%`,
+    "--studio-shadow-width-y": `${100 * ground * Math.cos(elevation) / (frame.minViewWidth ?? 0.75)}cqw`,
   } as CSSProperties : undefined;
 
   return (
@@ -123,7 +129,7 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
               <div className="me-buddy-canvas" data-ready={ready} aria-hidden="true">
                 <LazyStageBoundary onError={onError}>
                   <Suspense fallback={null}>
-                    <BuddyStageCanvas model={model} frame={frame} clothes={clothes}
+                    <BuddyStageCanvas model={model} frame={frame} elevation={elevation} clothes={preview.clothes}
                       active={active} onReady={onReady} onError={onError} />
                   </Suspense>
                 </LazyStageBoundary>
@@ -133,7 +139,13 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
           {studio && <p>{t("{{value1}} · Stage {{value2}}", { value1: name, value2: stage })}</p>}
         </div>
         {studio && <BuddyStudio titleId={titleId} closeRef={close} coins={coins} onClose={onClose}
-          world={world} unavailable={catalogueUnavailable} buddyType={type} />}
+          world={world} unavailable={catalogueUnavailable} buddyType={type}
+          preview={{
+            ...preview,
+            available: canPreviewOutfit(model, previewReady),
+            onSelect: (id) => setSession((current) => ({ ...current, overrides: { outfit: id } })),
+            onReset: () => setSession((current) => ({ ...current, overrides: emptyPreview })),
+          }} />}
       </div>
     </div>
   );

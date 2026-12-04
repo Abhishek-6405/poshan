@@ -3,15 +3,17 @@ import { X } from "lucide-react";
 import type { BuddyType, WorldState } from "@poshan/shared";
 import { t } from "../../i18n/index.ts";
 import { BuddyStudioCatalog } from "./BuddyStudioCatalog.tsx";
+import type { PreviewControls } from "./buddy-studio-state.ts";
 
 
-export function BuddyStudio({ titleId, closeRef, coins, onClose, world, unavailable, buddyType }: {
+export function BuddyStudio({ titleId, closeRef, coins, onClose, world, unavailable, buddyType, preview }: {
   titleId: string;
   closeRef: Ref<HTMLButtonElement>;
   coins: number | null;
   world: WorldState | null;
   unavailable: boolean;
   buddyType: BuddyType;
+  preview: PreviewControls;
   onClose: () => void;
 }) {
   const panelId = useId();
@@ -29,7 +31,7 @@ export function BuddyStudio({ titleId, closeRef, coins, onClose, world, unavaila
       </header>
       <section className="buddy-studio-panel" aria-labelledby={panelId}>
         <h3 id={panelId}>{t("Try a new look")}</h3>
-        <BuddyStudioCatalog world={world} unavailable={unavailable} buddyType={buddyType} headingId={panelId} />
+        <BuddyStudioCatalog world={world} unavailable={unavailable} buddyType={buddyType} headingId={panelId} preview={preview} />
       </section>
     </>
   );

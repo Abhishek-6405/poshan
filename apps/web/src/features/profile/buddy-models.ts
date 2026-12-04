@@ -12,6 +12,7 @@ export type BuddyModel = {
   scale: number;
   groundOffset: Vec3;
   yaw: number;
+  studioElevation?: number;
   pose: { kind: "baked" } | { kind: "sample"; clip: string; time: number };
   anchors: Partial<Record<"headTop" | "face" | "back" | "leftHand" | "rightHand", Anchor>>;
   recolour: Partial<Record<"outfitTop" | "outfitBottom" | "shoes" | "skin", readonly string[]>>;
@@ -32,6 +33,7 @@ export const buddyModels: ModelRegistry = {
     scale: 1,
     groundOffset: [0, 0.0008, 0],
     yaw: 0,
+    studioElevation: 0.16,
     pose: { kind: "sample", clip: "idle", time: 0 },
     anchors: {
       headTop: { node: "mixamorigHead", position: [0.02, 1.39, -0.045] },
