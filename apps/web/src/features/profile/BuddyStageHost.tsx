@@ -9,6 +9,7 @@ import { probeBuddyWebGL2 } from "../world/buddy-3d-support.ts";
 import { buddyFrame, canRenderStaticBuddy, getBuddyModel } from "./buddy-models.ts";
 import { BuddyStudio } from "./BuddyStudio.tsx";
 import type { StageClothes } from "./BuddyStageCanvas.tsx";
+import type { OutfitPurchase } from "./buddy-studio-purchase.ts";
 import { canPreviewOutfit, effectiveStageAppearance, emptyPreview, syncPreviewSession, type PreviewSession } from "./buddy-studio-state.ts";
 import { isolateStudioBackground, lockStudioScroll, studioFocusableElements, studioTabTarget } from "./buddy-studio-shell.ts";
 
@@ -21,12 +22,13 @@ class LazyStageBoundary extends Component<{ children: ReactNode; onError: () => 
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, opener, onClose, world, catalogueUnavailable }: {
+export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, opener, onClose, world, catalogueUnavailable, purchase }: {
   type: BuddyType;
   name: string;
   stage: number;
   coins: number | null;
   world: WorldState | null;
+  purchase: OutfitPurchase;
   catalogueUnavailable: boolean;
   clothes: StageClothes;
   collapsed: boolean;
@@ -139,7 +141,7 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
           {studio && <p>{t("{{value1}} · Stage {{value2}}", { value1: name, value2: stage })}</p>}
         </div>
         {studio && <BuddyStudio titleId={titleId} closeRef={close} coins={coins} onClose={onClose}
-          world={world} unavailable={catalogueUnavailable} buddyType={type}
+          world={world} unavailable={catalogueUnavailable} buddyType={type} purchase={purchase}
           preview={{
             ...preview,
             available: canPreviewOutfit(model, previewReady),

@@ -5,11 +5,12 @@ import type { BuddyType, WorldState } from "@poshan/shared";
 import { t } from "../../i18n/index.ts";
 import { BuddyStageHost } from "./BuddyStageHost.tsx";
 import type { StageClothes } from "./BuddyStageCanvas.tsx";
+import type { OutfitPurchase } from "./buddy-studio-purchase.ts";
 import { collapsedCameraForProgress, headerMetrics, HERO_COLLAPSE_DISTANCE, scrollProgress } from "./me-hero.ts";
 import "./me-studio.css";
 
 export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clothes, onChangeLook, studioOpener, onCloseStudio,
-  world, catalogueUnavailable }: {
+  world, catalogueUnavailable, purchase }: {
   name: string;
   buddyName: string;
   buddyType: BuddyType;
@@ -17,6 +18,7 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
   streak: number;
   coins: number | null;
   world: WorldState | null;
+  purchase: OutfitPurchase;
   catalogueUnavailable: boolean;
   clothes: StageClothes;
   onChangeLook: (opener: HTMLButtonElement) => void;
@@ -100,7 +102,7 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
         <Link className="me-buddy-link" to="/buddy" data-collapsed={collapsed}
           aria-label={t("Visit {{value1}}'s home", { value1: buddyName })} />
         <BuddyStageHost key={buddyType} type={buddyType} name={buddyName} stage={stage} coins={coins}
-          world={world} catalogueUnavailable={catalogueUnavailable}
+          world={world} catalogueUnavailable={catalogueUnavailable} purchase={purchase}
           clothes={clothes} collapsed={collapsed} opener={studioOpener} onClose={onCloseStudio} />
       </div>
       <section className="me-hero" ref={hero}>

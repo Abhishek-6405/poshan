@@ -4,9 +4,10 @@ import type { BuddyType, WorldState } from "@poshan/shared";
 import { t } from "../../i18n/index.ts";
 import { BuddyStudioCatalog } from "./BuddyStudioCatalog.tsx";
 import type { PreviewControls } from "./buddy-studio-state.ts";
+import type { OutfitPurchase } from "./buddy-studio-purchase.ts";
 
 
-export function BuddyStudio({ titleId, closeRef, coins, onClose, world, unavailable, buddyType, preview }: {
+export function BuddyStudio({ titleId, closeRef, coins, onClose, world, unavailable, buddyType, preview, purchase }: {
   titleId: string;
   closeRef: Ref<HTMLButtonElement>;
   coins: number | null;
@@ -14,6 +15,7 @@ export function BuddyStudio({ titleId, closeRef, coins, onClose, world, unavaila
   unavailable: boolean;
   buddyType: BuddyType;
   preview: PreviewControls;
+  purchase: OutfitPurchase;
   onClose: () => void;
 }) {
   const panelId = useId();
@@ -31,7 +33,7 @@ export function BuddyStudio({ titleId, closeRef, coins, onClose, world, unavaila
       </header>
       <section className="buddy-studio-panel" aria-labelledby={panelId}>
         <h3 id={panelId}>{t("Try a new look")}</h3>
-        <BuddyStudioCatalog world={world} unavailable={unavailable} buddyType={buddyType} headingId={panelId} preview={preview} />
+        <BuddyStudioCatalog world={world} unavailable={unavailable} buddyType={buddyType} headingId={panelId} preview={preview} purchase={purchase} />
       </section>
     </>
   );

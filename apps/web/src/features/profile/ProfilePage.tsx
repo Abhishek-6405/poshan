@@ -1,7 +1,7 @@
 import { errorMessage } from "../../i18n/index.ts";
 import { t, useLocale } from "../../i18n/index.ts";
 import { setLanguage } from "../../i18n/index.ts";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ChevronRight, Download, LogOut, Trash2 } from "lucide-react";
 import {
@@ -35,12 +35,32 @@ import {
 import { TargetGrid } from "../onboarding/OnboardingPage.tsx";
 import { setThemePreference, useThemePreference } from "../../lib/theme.ts";
 import { useWorld } from "../../lib/world.ts";
+import { useToastStore } from "../../lib/toast.ts";
 import { MeHeader } from "./MeHeader.tsx";
+import { createOutfitPurchase, type PurchaseStatus } from "./buddy-studio-purchase.ts";
 
 export function ProfilePage() {
   useLocale();
   const theme = useThemePreference();
-  const { world, error: worldError } = useWorld();
+  const { world, error: worldError, setWorld, getSnapshot } = useWorld();
+  const purchaseMounted = useRef(false);
+  const studioOpen = useRef(false);
+  const [purchaseStatus, setPurchaseStatus] = useState<PurchaseStatus>("idle");
+  const [purchase] = useState(() => createOutfitPurchase({
+    snapshot: getSnapshot,
+    adopt: setWorld,
+    buy: (id) => api.buyWorldItem(id),
+    read: () => api.getWorld(),
+    status: (status) => { if (purchaseMounted.current) setPurchaseStatus(status); },
+    onOwned: () => {
+      if (purchaseMounted.current && !studioOpen.current)
+        useToastStore.getState().show({ message: t("Outfit is now owned.") });
+    },
+  }));
+  useEffect(() => {
+    purchaseMounted.current = true;
+    return () => { purchaseMounted.current = false; };
+  }, []);
   const [studioOpener, setStudioOpener] = useState<HTMLButtonElement | null>(null);
   const me = useAuthStore((s) => s.me);
   const navigate = useNavigate();
@@ -152,12 +172,13 @@ export function ProfilePage() {
         buddyName={buddyName}
         buddyType={buddyType}
         stage={stage}
-        onChangeLook={setStudioOpener}
+        onChangeLook={(opener) => { studioOpen.current = true; setStudioOpener(opener); }}
         studioOpener={studioOpener}
-        onCloseStudio={() => setStudioOpener(null)}
+        onCloseStudio={() => { studioOpen.current = false; setStudioOpener(null); }}
         streak={dash?.streak.current ?? 0}
         coins={world?.balance ?? null}
         world={world}
+        purchase={{ ...purchase, status: purchaseStatus }}
         catalogueUnavailable={Boolean(worldError)}
         clothes={{
           outfit: world?.shop.find((item) => item.equipped && item.slot === "outfit")?.color,

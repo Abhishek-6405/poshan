@@ -393,3 +393,12 @@
 }
 .buddy-catalog-card .buddy-preview-label { color: var(--color-ink); font-weight: 700; }
 .buddy-catalog-note:empty { margin: 0; }
+
+.buddy-purchase-confirmation {
+  margin-block: 6px;
+  padding: 8px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 12px;
+  background: var(--color-mango-wash);
+  font-size: .875rem;
+}

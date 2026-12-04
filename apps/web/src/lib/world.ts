@@ -1,45 +1,44 @@
 import { t } from "../i18n/index.ts";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorldState } from "@poshan/shared";
 import { api } from "./api.ts";
 import { useToastStore } from "./toast.ts";
 
 export function useWorld() {
-  const [world, setWorld] = useState<WorldState | null>(null);
+  const [world, setSnapshot] = useState<WorldState | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const refresh = async () => {
+  const snapshot = useRef<WorldState | null>(null);
+  const generation = useRef(0);
+  const mounted = useRef(false);
+  const getSnapshot = useCallback(() => snapshot.current, []);
+  const setWorld = useCallback((data: WorldState | null) => {
+    if (!mounted.current) return;
+    generation.current += 1;
+    snapshot.current = data;
+    setSnapshot(data);
+    setError("");
+  }, []);
+  const refresh = useCallback(async () => {
+    const request = ++generation.current;
     try {
-      setWorld(await api.getWorld());
-      setError("");
+      const data = await api.getWorld();
+      if (mounted.current && request === generation.current) setWorld(data);
     } catch (err) {
+      if (!mounted.current || request !== generation.current) return;
       setError(
         err instanceof Error ? err.message : t("Could not load buddy world"),
       );
     }
-  };
+  }, [setWorld]);
   useEffect(() => {
-    let active = true;
-    api
-      .getWorld()
-      .then((data) => {
-        if (active) {
-          setWorld(data);
-          setError("");
-        }
-      })
-      .catch((err: unknown) => {
-        if (active)
-          setError(
-            err instanceof Error
-              ? err.message
-              : t("Could not load buddy world"),
-          );
-      });
+    mounted.current = true;
+    void refresh();
     return () => {
-      active = false;
+      mounted.current = false;
+      generation.current += 1;
     };
-  }, []);
+  }, [refresh]);
   async function run(action: () => Promise<WorldState>, message: string) {
     setBusy(true);
     setError("");
@@ -56,5 +55,5 @@ export function useWorld() {
       setBusy(false);
     }
   }
-  return { world, error, busy, run, refresh, setWorld };
+  return { world, error, busy, run, refresh, setWorld, getSnapshot };
 }
