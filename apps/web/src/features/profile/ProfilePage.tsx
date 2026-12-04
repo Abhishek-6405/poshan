@@ -38,6 +38,7 @@ import { useWorld } from "../../lib/world.ts";
 import { useToastStore } from "../../lib/toast.ts";
 import { MeHeader } from "./MeHeader.tsx";
 import { createOutfitPurchase, type PurchaseStatus } from "./buddy-studio-purchase.ts";
+import { confirmedStageClothes } from "./buddy-studio-state.ts";
 
 export function ProfilePage() {
   useLocale();
@@ -50,11 +51,15 @@ export function ProfilePage() {
     snapshot: getSnapshot,
     adopt: setWorld,
     buy: (id) => api.buyWorldItem(id),
+    equip: (id, equipped) => api.equipWorldItem(id, equipped),
     read: () => api.getWorld(),
     status: (status) => { if (purchaseMounted.current) setPurchaseStatus(status); },
-    onOwned: () => {
-      if (purchaseMounted.current && !studioOpen.current)
-        useToastStore.getState().show({ message: t("Outfit is now owned.") });
+    onConfirmed: (result) => {
+      if (purchaseMounted.current && !studioOpen.current) {
+        const message = result === "owned" ? t("Outfit is now owned.") :
+          result === "equipped" ? t("Outfit equipped.") : t("Outfit unequipped.");
+        useToastStore.getState().show({ message });
+      }
     },
   }));
   useEffect(() => {
@@ -180,11 +185,7 @@ export function ProfilePage() {
         world={world}
         purchase={{ ...purchase, status: purchaseStatus }}
         catalogueUnavailable={Boolean(worldError)}
-        clothes={{
-          outfit: world?.shop.find((item) => item.equipped && item.slot === "outfit")?.color,
-          hat: world?.shop.find((item) => item.equipped && item.slot === "hat")?.color,
-          accessory: world?.shop.find((item) => item.equipped && item.slot === "accessory")?.color,
-        }}
+        clothes={confirmedStageClothes(world)}
       />
       <Card title={t("Progress")}>
         <dl className="grid grid-cols-3 gap-2 text-center">

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buddyFrame, getBuddyModel } from "./buddy-models.ts";
-import { canPreviewOutfit, effectiveStageAppearance, emptyPreview, syncPreviewSession } from "./buddy-studio-state.ts";
+import { canPreviewOutfit, confirmedStageClothes, effectiveStageAppearance, emptyPreview, syncPreviewSession } from "./buddy-studio-state.ts";
 
 const item = (id, code, slot, color, equipped = false) => Object.freeze({
   id: `4a809a79-a159-42d4-aacd-2b94254f${id}`, code, slot, color, owned: equipped, equipped,
@@ -16,6 +16,17 @@ const world = Object.freeze({ balance: 45, shop: Object.freeze([green, saffron, 
 const confirmed = Object.freeze({ outfit: saffron.color });
 const model = getBuddyModel("SANTRA");
 const resolve = (overrides, appearance = confirmed) => effectiveStageAppearance(true, appearance, world, overrides, model, true);
+
+test("the latest equipped outfit drives Me and Studio after closing, resetting or reloading", () => {
+  const equippedWorld = { ...world, shop: [{ ...green, owned: true, equipped: true }, { ...saffron, equipped: false }, cap] };
+  const updated = confirmedStageClothes(equippedWorld);
+  assert.equal(effectiveStageAppearance(false, updated, equippedWorld, { outfit: saffron.id }, model, true).clothes.outfit, green.color);
+  assert.equal(effectiveStageAppearance(true, updated, equippedWorld, emptyPreview, model, true).clothes.outfit, green.color);
+  const unequippedWorld = { ...equippedWorld, shop: [{ ...green, owned: true, equipped: false }, cap] };
+  assert.equal(confirmedStageClothes(unequippedWorld).outfit, undefined);
+  assert.equal(unequippedWorld.shop[0].owned, true);
+  assert.equal(confirmedStageClothes(unequippedWorld).hat, cap.color);
+});
 
 test("initial and reset preview use the confirmed outfit, including an already equipped selection", () => {
   assert.deepEqual(resolve(emptyPreview), { clothes: confirmed, applied: {} });

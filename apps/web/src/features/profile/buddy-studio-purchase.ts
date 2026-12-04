@@ -3,10 +3,13 @@ import { studioItems } from "./buddy-studio-catalog.ts";
 
 export type OutfitQuote = { itemId: string; price: number };
 export type PurchaseStatus = "idle" | "pending" | "uncertain";
-export type PurchaseFeedback = "owned" | "insufficient" | "unavailable" | "changed" | "failed" | "uncertain";
+export type PurchaseFeedback = "owned" | "insufficient" | "unavailable" | "changed" | "failed" | "uncertain" |
+  "equipped" | "unequipped" | "equipment-unconfirmed";
+type Mutation = ({ kind: "buy" } & OutfitQuote) | { kind: "equip"; itemId: string; equipped: boolean };
 export type OutfitPurchase = {
   status: PurchaseStatus;
   submit: (quote: OutfitQuote) => Promise<PurchaseFeedback | undefined>;
+  equip: (itemId: string, equipped: boolean) => Promise<PurchaseFeedback | undefined>;
   refresh: () => Promise<PurchaseFeedback | undefined>;
 };
 
@@ -18,36 +21,45 @@ export function outfitQuote(world: WorldState | null, itemId: string) {
 }
 
 export function createOutfitPurchase({
-  snapshot, adopt, buy, read, status, onOwned,
+  snapshot, adopt, buy, equip, read, status, onConfirmed,
 }: {
   snapshot: () => WorldState | null;
   adopt: (world: WorldState) => void;
   buy: (itemId: string) => Promise<WorldState>;
+  equip: (itemId: string, equipped: boolean) => Promise<WorldState>;
   read: () => Promise<WorldState>;
   status: (status: PurchaseStatus) => void;
-  onOwned?: () => void;
+  onConfirmed?: (result: "owned" | "equipped" | "unequipped") => void;
 }): Omit<OutfitPurchase, "status"> {
   let pending = false;
-  let unresolved: string | undefined;
+  let unresolved: Mutation | undefined;
 
-  function result(world: WorldState, itemId: string): PurchaseFeedback {
-    const current = outfitQuote(world, itemId);
+  function result(world: WorldState, mutation: Mutation): PurchaseFeedback {
+    if (mutation.kind === "equip") {
+      const item = studioItems(world, false).items.find(({ id }) => id === mutation.itemId);
+      if (!item?.owned) return "unavailable";
+      if (item.equipped !== mutation.equipped) return "equipment-unconfirmed";
+      const feedback = mutation.equipped ? "equipped" : "unequipped";
+      onConfirmed?.(feedback);
+      return feedback;
+    }
+    const current = outfitQuote(world, mutation.itemId);
     if (current?.item.owned) {
-      onOwned?.();
+      onConfirmed?.("owned");
       return "owned";
     }
     if (!current) return "unavailable";
     return current.remaining < 0 ? "insufficient" : "failed";
   }
 
-  async function reconcile(itemId: string): Promise<PurchaseFeedback> {
+  async function reconcile(mutation: Mutation): Promise<PurchaseFeedback> {
     try {
       const world = await read();
       adopt(world);
       unresolved = undefined;
-      return result(world, itemId);
+      return result(world, mutation);
     } catch {
-      unresolved = itemId;
+      unresolved = mutation;
       return "uncertain";
     }
   }
@@ -62,31 +74,42 @@ export function createOutfitPurchase({
     status(unresolved ? "uncertain" : "idle");
   }
 
-  return {
-    async submit({ itemId, price }) {
-      if (pending || unresolved) return;
-      const current = outfitQuote(snapshot(), itemId);
+  async function mutate(mutation: Mutation): Promise<PurchaseFeedback | undefined> {
+    if (pending || unresolved) return;
+    const { itemId } = mutation;
+    const world = snapshot();
+    if (mutation.kind === "buy") {
+      const current = outfitQuote(world, itemId);
       if (!current) return "unavailable";
       if (current.item.owned) return "owned";
-      if (current.item.price !== price) return "changed";
+      if (current.item.price !== mutation.price) return "changed";
       if (current.remaining < 0) return "insufficient";
-      begin();
-      try {
-        const world = await buy(itemId);
-        adopt(world);
-        return result(world, itemId);
-      } catch {
-        return await reconcile(itemId);
-      } finally {
-        end();
-      }
-    },
+    } else {
+      const item = studioItems(world, false).items.find(({ id }) => id === itemId);
+      if (!item?.owned) return "unavailable";
+      if (item.equipped === mutation.equipped) return;
+    }
+    begin();
+    try {
+      const next = await (mutation.kind === "buy" ? buy(itemId) : equip(itemId, mutation.equipped));
+      adopt(next);
+      return result(next, mutation);
+    } catch {
+      return await reconcile(mutation);
+    } finally {
+      end();
+    }
+  }
+
+  return {
+    submit: (quote) => mutate({ kind: "buy", ...quote }),
+    equip: (itemId, equipped) => mutate({ kind: "equip", itemId, equipped }),
     async refresh() {
       if (pending || !unresolved) return;
-      const itemId = unresolved;
+      const mutation = unresolved;
       begin();
       try {
-        return await reconcile(itemId);
+        return await reconcile(mutation);
       } finally {
         end();
       }

@@ -392,6 +392,8 @@
   font-weight: 700;
 }
 .buddy-catalog-card .buddy-preview-label { color: var(--color-ink); font-weight: 700; }
+.buddy-outfit-primary { background: var(--color-mango-wash); }
+.buddy-outfit-primary:disabled { opacity: .65; }
 .buddy-catalog-note:empty { margin: 0; }
 
 .buddy-purchase-confirmation {

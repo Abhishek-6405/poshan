@@ -1,4 +1,12 @@
 {
+  "Equip": "पहनाएँ",
+  "Unequip": "उतारें",
+  "Outfit equipped.": "पोशाक पहना दी गई।",
+  "Outfit unequipped.": "पोशाक उतार दी गई।",
+  "The outfit change was not confirmed. Your current equipment is shown.": "पोशाक में बदलाव की पुष्टि नहीं हुई। अभी पहनी हुई पोशाक दिखाई जा रही है।",
+  "Outfit change status is uncertain. Refresh to check before trying again.": "पोशाक में बदलाव की स्थिति स्पष्ट नहीं है। फिर से कोशिश करने से पहले स्थिति जाँचें।",
+  "Refresh outfit status": "पोशाक की स्थिति फिर से जाँचें",
+  "Updating your outfit…": "पोशाक अपडेट हो रही है…",
   "Outfit is now owned.": "पोशाक अब आपके पास है।",
   "You need a few more coins. You can still preview this outfit.": "कुछ और सिक्के चाहिए। आप अभी भी यह पोशाक आज़मा सकते हैं।",
   "This outfit is unavailable right now.": "यह पोशाक अभी उपलब्ध नहीं है।",

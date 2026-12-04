@@ -11,15 +11,17 @@ const room = Object.freeze({ id: "80df1683-05ad-4487-9e2c-085f1b25cb53", slot: "
   code: "oak", owned: true, equipped: true });
 const initial = Object.freeze({ balance: 155, shop: Object.freeze([item, hidden, room]) });
 const purchased = { balance: 28, shop: [{ ...item, owned: true }, hidden, room] };
+const equipped = { ...purchased, shop: [{ ...purchased.shop[0], equipped: true }, hidden, room] };
 const quote = { itemId: item.id, price: item.price };
 
-function setup({ snapshot = initial, buy = async () => purchased, read = async () => initial } = {}) {
+function setup({ snapshot = initial, buy = async () => purchased, equip = async () => equipped, read = async () => initial } = {}) {
   let world = snapshot;
   const calls = [];
   const status = [];
   const purchase = createOutfitPurchase({
     snapshot: () => world, adopt: (next) => { world = next; },
     buy: (id) => { calls.push(id); return buy(id); },
+    equip: (id, enabled) => { calls.push([id, enabled]); return equip(id, enabled); },
     read: () => { calls.push("GET"); return read(); },
     status: (value) => status.push(value),
   });
@@ -104,7 +106,69 @@ test("a failed reconciliation locks purchase until a successful explicit refresh
   assert.deepEqual(state.calls, [item.id, "GET", "GET", "GET"]);
 });
 
-test("the actual world hook ignores GET results that predate purchase adoption or arrive after cleanup", async () => {
+test("equipment rejects unowned and hidden items and adopts the server result for both directions", async () => {
+  const state = setup({ snapshot: purchased, equip: async (_, enabled) => enabled ? equipped : purchased });
+  assert.equal(await state.purchase.equip(hidden.id, false), "unavailable");
+  assert.equal(await setup().purchase.equip(item.id, true), "unavailable");
+  assert.equal(await state.purchase.equip(item.id, true), "equipped");
+  assert.equal(state.world(), equipped);
+  assert.equal(state.world().balance, purchased.balance);
+  assert.equal(await state.purchase.equip(item.id, false), "unequipped");
+  assert.equal(state.world(), purchased);
+  assert.equal(state.world().shop[0].owned, true);
+  assert.deepEqual(state.calls, [[item.id, true], [item.id, false]]);
+  assert.equal(state.world().shop[1], hidden);
+  assert.equal(state.world().shop[2], room);
+});
+
+test("switching outfits adopts the server replacement and blocks overlapping equipment and purchases", async () => {
+  const blue = { ...item, id: "5ea96cde-cc8c-4958-a183-d919ce707d97", code: "cricket-jersey", owned: true };
+  const amber = { ...item, id: "5ea96cde-cc8c-4958-a183-d919ce707d98", code: "saffron-kurta" };
+  const before = { balance: 400, shop: [...equipped.shop, blue, amber] };
+  const after = { balance: before.balance, shop: [...purchased.shop, { ...blue, equipped: true }, amber] };
+  const response = Promise.withResolvers();
+  const state = setup({ snapshot: before, equip: () => response.promise });
+  const pending = state.purchase.equip(blue.id, true);
+  assert.equal(await state.purchase.equip(blue.id, true), undefined);
+  assert.equal(await state.purchase.submit({ itemId: amber.id, price: amber.price }), undefined);
+  assert.equal(state.world(), before);
+  response.resolve(after);
+  assert.equal(await pending, "equipped");
+  assert.deepEqual(state.calls, [[blue.id, true]]);
+  assert.equal(state.world(), after);
+  assert.equal(state.world().shop[0].equipped, false);
+});
+
+test("a purchase must finish before an owned outfit can be equipped", async () => {
+  const response = Promise.withResolvers();
+  const state = setup({ buy: () => response.promise });
+  const pending = state.purchase.submit(quote);
+  assert.equal(await state.purchase.equip(item.id, true), undefined);
+  response.resolve(purchased);
+  assert.equal(await pending, "owned");
+  assert.equal(await state.purchase.equip(item.id, true), "equipped");
+  assert.deepEqual(state.calls, [item.id, [item.id, true]]);
+});
+
+test("equipment reconciliation reports the observed state and locks mutations when the read fails", async () => {
+  let fresh;
+  const state = setup({
+    snapshot: purchased,
+    equip: async () => { throw new TypeError("lost response"); },
+    read: async () => { if (!fresh) throw new TypeError("offline"); return fresh; },
+  });
+  assert.equal(await state.purchase.equip(item.id, true), "uncertain");
+  assert.equal(await state.purchase.submit(quote), undefined);
+  assert.equal(await state.purchase.equip(item.id, true), undefined);
+  fresh = equipped;
+  assert.equal(await state.purchase.refresh(), "equipped");
+  assert.equal(state.world(), equipped);
+  assert.equal(await state.purchase.equip(item.id, false), "equipment-unconfirmed");
+  assert.equal(state.world(), equipped);
+  assert.deepEqual(state.calls, [[item.id, true], "GET", "GET", [item.id, false], "GET"]);
+});
+
+test("the actual world hook ignores GET results that predate mutation adoption or arrive after cleanup", async () => {
   const moduleUrl = new URL("../../lib/world.ts", import.meta.url).href;
   const stateKey = Symbol.for("poshan.world.purchase.test");
   const first = Promise.withResolvers();
@@ -136,15 +200,15 @@ test("the actual world hook ignores GET results that predate purchase adoption o
   try {
     const { useWorld } = await import(moduleUrl);
     const world = useWorld();
-    world.setWorld(purchased);
+    world.setWorld(equipped);
     first.resolve(initial);
     await first.promise;
-    assert.equal(world.getSnapshot(), purchased);
+    assert.equal(world.getSnapshot(), equipped);
     const refresh = world.refresh();
     fixture.cleanup();
     second.resolve(initial);
     await refresh;
-    assert.equal(world.getSnapshot(), purchased);
+    assert.equal(world.getSnapshot(), equipped);
   } finally {
     hooks.deregister();
     delete globalThis[stateKey];

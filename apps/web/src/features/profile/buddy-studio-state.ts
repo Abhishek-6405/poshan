@@ -33,6 +33,14 @@ export function canPreviewOutfit(model: BuddyModel | undefined, ready: boolean):
   return ready && Boolean(model?.recolour.outfitTop?.length);
 }
 
+export function confirmedStageClothes(world: WorldState | null): StageClothes {
+  return {
+    outfit: world?.shop.find((item) => item.equipped && item.slot === "outfit")?.color,
+    hat: world?.shop.find((item) => item.equipped && item.slot === "hat")?.color,
+    accessory: world?.shop.find((item) => item.equipped && item.slot === "accessory")?.color,
+  };
+}
+
 export function effectiveStageAppearance(
   studio: boolean, confirmed: StageClothes, world: WorldState | null, overrides: StudioPreview,
   model: BuddyModel | undefined, ready: boolean,
