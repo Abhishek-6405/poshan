@@ -11,7 +11,7 @@ import { BuddyStudio } from "./BuddyStudio.tsx";
 import type { StageClothes } from "./BuddyStageCanvas.tsx";
 import type { OutfitPurchase } from "./buddy-studio-purchase.ts";
 import { canPreviewOutfit, effectiveStageAppearance, emptyPreview, syncPreviewSession, type PreviewSession } from "./buddy-studio-state.ts";
-import { isolateStudioBackground, lockStudioScroll, studioFocusableElements, studioTabTarget } from "./buddy-studio-shell.ts";
+import { openStudioModal, studioFocusableElements, studioTabTarget } from "./buddy-studio-shell.ts";
 import { selectBuddyDraft } from "./buddy-studio-selection.ts";
 
 const BuddyStageCanvas = lazy(() => import("./BuddyStageCanvas.tsx"));
@@ -55,6 +55,7 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
   const host = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  const modalSession = useRef<ReturnType<typeof openStudioModal> | null>(null);
   const titleId = useId();
   const [visible, setVisible] = useState(false);
   const [tabVisible, setTabVisible] = useState(() => !document.hidden);
@@ -94,15 +95,14 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
   useLayoutEffect(() => {
     const element = host.current;
     if (!opener || !element) return;
-    const unlock = lockStudioScroll(window);
-    const restoreBackground = isolateStudioBackground(element);
-    (close.current ?? element).focus({ preventScroll: true });
+    const current = openStudioModal(window, element, opener, close.current);
+    modalSession.current = current;
     return () => {
-      restoreBackground();
-      unlock();
-      if (opener.isConnected) opener.focus({ preventScroll: true });
+      modalSession.current = null;
+      current.dispose();
     };
   }, [opener]);
+  const requestClose = () => modalSession.current?.requestClose(onClose);
 
   // The Canvas fits vertically or by minimum width, whichever needs more room.
   const ground = frame && model ? frame.target[1] - model.groundOffset[1] : 0;
@@ -119,7 +119,7 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
-          onClose();
+          requestClose();
         } else if (event.key === "Tab") {
           const modal = event.currentTarget;
           const items = studioFocusableElements(modal);
@@ -152,7 +152,7 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
           </div>
           {studio && <p>{t("{{value1}} · Stage {{value2}}", { value1: draftStage ? draft.buddyName.trim() || name : name, value2: stage })}</p>}
         </div>
-        {studio && <BuddyStudio titleId={titleId} closeRef={close} coins={coins} onClose={onClose}
+        {studio && <BuddyStudio titleId={titleId} closeRef={close} coins={coins} onClose={requestClose}
           world={world} unavailable={catalogueUnavailable} purchase={purchase}
           buddy={{
             confirmed: confirmedBuddy, draft, onTab: setBuddyTab,

@@ -49,6 +49,96 @@ export function isolateStudioBackground(modal: HTMLElement): () => void {
   };
 }
 
+const STUDIO_EXIT_ANIMATION = "buddy-studio-controls-out";
+const STUDIO_EXIT_TIMEOUT_MS = 260;
+
+export function openStudioModal(view: Window, modal: HTMLElement, opener: HTMLElement, closeButton: HTMLElement | null) {
+  const unlock = lockStudioScroll(view);
+  const restoreBackground = isolateStudioBackground(modal);
+  const motion = view.matchMedia("(prefers-reduced-motion: reduce)");
+  const chrome = Array.from(modal.querySelectorAll<HTMLElement>(".buddy-studio-bar, .buddy-studio-panel"))
+    .map((element) => ({ element, inert: element.inert }));
+  // Both regions exit together. The panel is the sole event source for completion.
+  const panel = modal.querySelector<HTMLElement>(".buddy-studio-panel");
+  let phase: "open" | "closing" | "finished" = "open";
+  let complete: (() => void) | undefined;
+  let timer: number | undefined;
+  let disposed = false;
+
+  (closeButton ?? modal).focus({ preventScroll: true });
+
+  function stopWatching() {
+    panel?.removeEventListener("animationend", onAnimation);
+    panel?.removeEventListener("animationcancel", onAnimation);
+    motion.removeEventListener("change", onMotionChange);
+    if (timer !== undefined) view.clearTimeout(timer);
+    timer = undefined;
+  }
+
+  function finish() {
+    if (phase !== "closing" || disposed) return;
+    phase = "finished";
+    stopWatching();
+    const callback = complete;
+    complete = undefined;
+    callback?.();
+  }
+
+  function onAnimation(event: AnimationEvent) {
+    if (event.target === panel && event.animationName === STUDIO_EXIT_ANIMATION) finish();
+  }
+
+  function onMotionChange() {
+    if (motion.matches) finish();
+  }
+
+  return {
+    requestClose(onClose: () => void) {
+      if (phase !== "open" || disposed) return;
+      phase = "closing";
+      complete = onClose;
+      const animate = !motion.matches && !view.document.hidden && panel !== null;
+      if (animate) {
+        // Resume from the current visual state when Close interrupts the entry animation.
+        const frames = chrome.map(({ element }) => {
+          const { opacity, transform } = view.getComputedStyle(element);
+          return { element, opacity, transform };
+        });
+        for (const { element, opacity, transform } of frames) {
+          element.style.setProperty("--studio-exit-opacity", opacity);
+          element.style.setProperty("--studio-exit-transform", transform);
+        }
+      }
+      for (const { element } of chrome) element.inert = true;
+      if (!animate) {
+        finish();
+        return;
+      }
+      modal.focus({ preventScroll: true });
+      panel.addEventListener("animationend", onAnimation);
+      panel.addEventListener("animationcancel", onAnimation);
+      motion.addEventListener("change", onMotionChange);
+      timer = view.setTimeout(finish, STUDIO_EXIT_TIMEOUT_MS);
+      modal.dataset.studioClosing = "true";
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      complete = undefined;
+      stopWatching();
+      delete modal.dataset.studioClosing;
+      for (const { element, inert } of chrome) {
+        element.inert = inert;
+        element.style.removeProperty("--studio-exit-opacity");
+        element.style.removeProperty("--studio-exit-transform");
+      }
+      restoreBackground();
+      unlock();
+      if (opener.isConnected) opener.focus({ preventScroll: true });
+    },
+  };
+}
+
 export function studioFocusableElements(modal: HTMLElement): HTMLElement[] {
   const view = modal.ownerDocument.defaultView;
   if (!view) return [];
