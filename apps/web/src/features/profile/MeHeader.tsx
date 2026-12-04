@@ -1,20 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Settings, Shirt } from "lucide-react";
-import type { BuddyType } from "@poshan/shared";
+import type { BuddyType, WorldState } from "@poshan/shared";
 import { t } from "../../i18n/index.ts";
 import { BuddyStageHost } from "./BuddyStageHost.tsx";
 import type { StageClothes } from "./BuddyStageCanvas.tsx";
 import { collapsedCameraForProgress, headerMetrics, HERO_COLLAPSE_DISTANCE, scrollProgress } from "./me-hero.ts";
 import "./me-studio.css";
 
-export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clothes, onChangeLook, studioOpener, onCloseStudio }: {
+export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clothes, onChangeLook, studioOpener, onCloseStudio,
+  world, catalogueUnavailable }: {
   name: string;
   buddyName: string;
   buddyType: BuddyType;
   stage: number;
   streak: number;
   coins: number | null;
+  world: WorldState | null;
+  catalogueUnavailable: boolean;
   clothes: StageClothes;
   onChangeLook: (opener: HTMLButtonElement) => void;
   studioOpener: HTMLButtonElement | null;
@@ -97,6 +100,7 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
         <Link className="me-buddy-link" to="/buddy" data-collapsed={collapsed}
           aria-label={t("Visit {{value1}}'s home", { value1: buddyName })} />
         <BuddyStageHost key={buddyType} type={buddyType} name={buddyName} stage={stage} coins={coins}
+          world={world} catalogueUnavailable={catalogueUnavailable}
           clothes={clothes} collapsed={collapsed} opener={studioOpener} onClose={onCloseStudio} />
       </div>
       <section className="me-hero" ref={hero}>

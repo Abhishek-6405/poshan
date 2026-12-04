@@ -224,7 +224,7 @@
 .buddy-studio-layout {
   box-sizing: border-box;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) minmax(64px, 27%);
+  grid-template-rows: auto minmax(0, 1fr) minmax(112px, 43%);
   gap: 8px;
   width: min(100%, 430px);
   height: 100%;
@@ -316,7 +316,7 @@
 .buddy-studio-panel {
   grid-row: 3;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   min-height: 0;
   padding: 12px;
   border: 1px solid var(--color-divider);
@@ -326,3 +326,58 @@
 
 .buddy-studio-panel h3 { font-size: 1.125rem; font-weight: 800; }
 .buddy-studio-panel-content { overflow-y: auto; overscroll-behavior: contain; }
+
+.buddy-catalog-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin-block: 4px 6px;
+  padding: 3px;
+}
+
+.buddy-catalog-tabs button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding-inline: 8px;
+  border-radius: 14px;
+  font-size: .8125rem;
+  font-weight: 700;
+}
+
+.buddy-catalog-tabs [aria-selected="true"] { background: var(--color-mango-wash); }
+.buddy-catalog-note { margin-block: 4px 8px; font-size: .8125rem; color: var(--color-muted); }
+
+.buddy-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 3px;
+}
+
+@media (min-width: 375px) {
+  .buddy-catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.buddy-catalog-card {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  text-align: center;
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
+
+.buddy-catalog-card[aria-pressed="true"] {
+  border-color: var(--color-focus);
+  background: var(--color-mint-wash);
+}
+
+.buddy-catalog-art { display: grid; width: 48px; height: 48px; place-items: center; }
+.buddy-catalog-art svg { width: 100%; max-height: 100%; }
+.buddy-catalog-card small { color: var(--color-muted); }

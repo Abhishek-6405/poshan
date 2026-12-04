@@ -40,7 +40,7 @@ import { MeHeader } from "./MeHeader.tsx";
 export function ProfilePage() {
   useLocale();
   const theme = useThemePreference();
-  const { world } = useWorld();
+  const { world, error: worldError } = useWorld();
   const [studioOpener, setStudioOpener] = useState<HTMLButtonElement | null>(null);
   const me = useAuthStore((s) => s.me);
   const navigate = useNavigate();
@@ -157,6 +157,8 @@ export function ProfilePage() {
         onCloseStudio={() => setStudioOpener(null)}
         streak={dash?.streak.current ?? 0}
         coins={world?.balance ?? null}
+        world={world}
+        catalogueUnavailable={Boolean(worldError)}
         clothes={{
           outfit: world?.shop.find((item) => item.equipped && item.slot === "outfit")?.color,
           hat: world?.shop.find((item) => item.equipped && item.slot === "hat")?.color,

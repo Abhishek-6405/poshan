@@ -2,7 +2,7 @@ import {
   Component, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
   type CSSProperties, type ReactNode,
 } from "react";
-import type { BuddyType } from "@poshan/shared";
+import type { BuddyType, WorldState } from "@poshan/shared";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { t } from "../../i18n/index.ts";
 import { probeBuddyWebGL2 } from "../world/buddy-3d-support.ts";
@@ -20,11 +20,13 @@ class LazyStageBoundary extends Component<{ children: ReactNode; onError: () => 
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, opener, onClose }: {
+export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, opener, onClose, world, catalogueUnavailable }: {
   type: BuddyType;
   name: string;
   stage: number;
   coins: number | null;
+  world: WorldState | null;
+  catalogueUnavailable: boolean;
   clothes: StageClothes;
   collapsed: boolean;
   opener: HTMLButtonElement | null;
@@ -130,7 +132,8 @@ export function BuddyStageHost({ type, name, stage, coins, clothes, collapsed, o
           </div>
           {studio && <p>{t("{{value1}} · Stage {{value2}}", { value1: name, value2: stage })}</p>}
         </div>
-        {studio && <BuddyStudio titleId={titleId} closeRef={close} coins={coins} onClose={onClose} />}
+        {studio && <BuddyStudio titleId={titleId} closeRef={close} coins={coins} onClose={onClose}
+          world={world} unavailable={catalogueUnavailable} buddyType={type} />}
       </div>
     </div>
   );
