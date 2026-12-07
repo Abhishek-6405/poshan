@@ -52,7 +52,6 @@ export function HomePage() {
     };
   }, []);
   const buddy = dash?.companion ?? me?.companion;
-  const buddyName = buddy?.buddyName ?? t("your buddy");
   const mood = dash?.companion.mood ?? "happy";
   const localToday = localDateOf(
     new Date(now),
@@ -75,6 +74,9 @@ export function HomePage() {
             {t("Namaste, ")}
             {me?.user.displayName?.split(" ")[0] ?? t("friend")}
           </h1>
+          {buddy && <p className="break-words text-sm text-muted">
+            {t("{{value1}} · Stage {{value2}}", { value1: buddy.buddyName, value2: buddy.stage })}
+          </p>}
         </div>
         <div className="flex items-center gap-2">
           <Link
@@ -92,7 +94,7 @@ export function HomePage() {
             aria-label={t("Profile")}
             className="flex size-11 items-center justify-center rounded-full bg-inverse font-heading font-bold text-cream"
           >
-            {me?.user.displayName?.[0] ?? "P"}
+            {buddy ? <BuddyAvatar type={buddy.buddyType} name={buddy.buddyName} mood={mood} size={36} /> : me?.user.displayName?.[0] ?? "P"}
           </Link>
         </div>
       </header>
@@ -119,65 +121,6 @@ export function HomePage() {
           {t(dash.care.message)}
         </Card>
       )}
-      <Link
-        to="/buddy"
-        aria-label={t("Visit {{value1}}'s home", { value1: buddyName })}
-        className="card flex items-center gap-3 !p-3 text-left transition hover:-translate-y-px"
-      >
-        <BuddyAvatar
-          type={buddy?.buddyType}
-          name={buddy?.buddyName}
-          mood={mood}
-          size={44}
-        />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-bold">
-            {t("Visit {{value1}}'s home", { value1: buddyName })}
-          </p>
-          <p className="text-sm text-muted">
-            {buddy?.buddyName} {t(" · Stage ")}
-            {buddy?.stage ?? 1}
-          </p>
-        </div>
-        <ArrowRight
-          size={18}
-          aria-hidden="true"
-          className="shrink-0 text-mango-deep"
-        />
-      </Link>
-      {homeWorld?.adventure &&
-        !homeWorld.adventure.collected &&
-        (() => {
-          const ready =
-            homeWorld.adventure.ready ||
-            now >= Date.parse(homeWorld.adventure.returnsAt);
-          const minutes = Math.max(
-            0,
-            Math.ceil(
-              (Date.parse(homeWorld.adventure.returnsAt) - now) / 60_000,
-            ),
-          );
-          const status = ready
-            ? t("A postcard is waiting!")
-            : t(
-                "{{value1}} is exploring {{value2}} · back in {{value3}}h {{value4}}m",
-                {
-                  value1: buddyName,
-                  value2: homeWorld.adventure.place,
-                  value3: Math.floor(minutes / 60),
-                  value4: minutes % 60,
-                },
-              );
-          return (
-            <Link
-              to="/buddy"
-              aria-label={t(status)}
-              className="rounded-[18px] bg-mint-wash px-4 py-3 text-sm font-semibold text-protein"
-            >
-              {t(status)}
-            </Link>
-          );
-        })()}
       <NutritionPager
         dash={dash}
         loadError={error}

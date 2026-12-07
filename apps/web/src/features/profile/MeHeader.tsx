@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
-import { Link } from "react-router-dom";
 import { Settings, Shirt } from "lucide-react";
 import type { BuddyType, WorldState } from "@poshan/shared";
 import { t } from "../../i18n/index.ts";
@@ -100,8 +99,6 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
         <a className="me-settings-link" href="#me-settings" aria-label={t("Settings")}>
           <Settings size={20} aria-hidden="true" />
         </a>
-        <Link className="me-buddy-link" to="/buddy" data-collapsed={collapsed}
-          aria-label={t("Visit {{value1}}'s home", { value1: buddyName })} />
         <BuddyStageHost type={buddyType} name={buddyName} stage={stage} coins={coins}
           world={world} catalogueUnavailable={catalogueUnavailable} purchase={purchase}
           clothes={clothes} collapsed={collapsed} opener={studioOpener} onClose={onCloseStudio} />

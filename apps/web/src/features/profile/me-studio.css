@@ -52,7 +52,6 @@
   pointer-events: auto;
 }
 
-.me-buddy-link,
 .me-stage-host:not(.buddy-studio) {
   position: absolute;
   top: 0;
@@ -61,17 +60,13 @@
   width: min(144px, 43%);
   height: 210px;
   border-radius: 20px;
-  pointer-events: auto;
+  pointer-events: none;
   transform: translateY(var(--me-avatar-offset)) scale(var(--me-avatar-scale));
   transform-origin: top right;
 }
 
-.me-stage-host:not(.buddy-studio) {
-  pointer-events: none;
-}
-
 .me-stage-host:not(.buddy-studio) .me-buddy-canvas > div {
-  /* R3F sets pointer-events: auto inline. The separate room link owns the hit area. */
+  /* R3F sets pointer-events: auto inline. The Me portrait is presentational. */
   pointer-events: none !important;
 }
 
@@ -84,12 +79,6 @@
 
 .me-top-bar[data-studio-open="true"] { z-index: 80; }
 
-.me-buddy-link[data-collapsed="true"] {
-  /* Keep a 45px by 48px link at the final scale, with a smaller visible portrait. */
-  clip-path: inset(calc(50% - 64px) calc(50% - 60px) round 24px);
-}
-
-.me-buddy-link:focus-visible,
 .me-settings-link:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
@@ -111,10 +100,6 @@
 .me-buddy-slot[data-collapsed="true"] {
   /* The 102px square is 38.25 CSS pixels at the final collapse scale. */
   clip-path: inset(calc(50% - 51px) calc(50% - 51px) round 24px);
-}
-
-.me-buddy-link[data-collapsed="true"]:focus-visible {
-  background: var(--color-focus);
 }
 
 .me-buddy-canvas[data-ready="false"] { opacity: 0; }

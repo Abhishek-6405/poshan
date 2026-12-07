@@ -92,7 +92,7 @@ export function studioMutationMessage<Key extends string>(
 }
 
 function restoreMeFocus(view: Window, opener: HTMLElement, page: HTMLElement | null) {
-  for (const element of [opener, ...[".me-change-look", ".me-settings-link", ".me-buddy-link"]
+  for (const element of [opener, ...[".me-change-look", ".me-settings-link"]
     .map((selector) => page?.querySelector<HTMLElement>(selector))]) {
     if (!element || !isStudioFocusTarget(element)) continue;
     const rect = element.getBoundingClientRect();

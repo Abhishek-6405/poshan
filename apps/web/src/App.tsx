@@ -1,12 +1,13 @@
 import { errorMessage } from "./i18n/index.ts";
 import { t, useLocale } from "./i18n/index.ts";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster } from "./components/Toaster.tsx";
 import { LevelUpCelebration } from "./components/LevelUpCelebration.tsx";
 import { BottomNav } from "./components/BottomNav.tsx";
 import { FastingReminder } from "./components/FastingReminder.tsx";
 import { api, loadMe, refreshSessionOnce, useAuthStore } from "./lib/api.ts";
+import { legacyBuddyRedirect } from "./features/profile/legacy-buddy-navigation.ts";
 import "./App.css";
 
 const MorePage = lazy(() => import("./features/more/MorePage.tsx").then((module) => ({ default: module.MorePage })));
@@ -71,11 +72,10 @@ const TodayPage = lazy(() =>
     default: module.TodayPage,
   })),
 );
-const BuddyHomePage = lazy(() =>
-  import("./features/world/WorldPages.tsx").then((module) => ({
-    default: module.BuddyHomePage,
-  })),
-);
+function LegacyBuddyRedirect() {
+  const { hash } = useLocation();
+  return <Navigate {...legacyBuddyRedirect(hash)} />;
+}
 const KhelHubPage = lazy(() =>
   import("./features/world/WorldPages.tsx").then((module) => ({
     default: module.KhelHubPage,
@@ -357,7 +357,7 @@ export default function App() {
             element={guarded(<GamesPage key="puzzle" kind="PUZZLE" />)}
           />
           <Route path="/khel/cards" element={guarded(<SwapCardsPage />)} />
-          <Route path="/buddy" element={guarded(<BuddyHomePage />)} />
+          <Route path="/buddy" element={guarded(<LegacyBuddyRedirect />)} />
           <Route path="/parivaar" element={guarded(<ParivaarPage />)} />
           <Route path="/meal-plan" element={guarded(<MealPlanPage />)} />
           <Route path="/insights" element={guarded(<InsightsPage />)} />

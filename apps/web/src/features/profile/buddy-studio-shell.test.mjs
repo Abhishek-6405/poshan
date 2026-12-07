@@ -139,8 +139,7 @@ function transitionFixture({ hiddenClose = false } = {}) {
   const page = node("main", doc.body);
   const opener = node("opener", page);
   const settings = node("settings", page);
-  const room = node("room", page);
-  page.querySelector = (selector) => ({ ".me-change-look": opener, ".me-settings-link": settings, ".me-buddy-link": room })[selector];
+  page.querySelector = (selector) => ({ ".me-change-look": opener, ".me-settings-link": settings })[selector];
   const modal = node("dialog", page);
   const bar = node("bar", modal);
   const panel = node("panel", modal);
@@ -171,7 +170,7 @@ function transitionFixture({ hiddenClose = false } = {}) {
   function animate(event = "animationend", name = "buddy-studio-controls-out", target = panel) {
     target.dispatchEvent(Object.assign(new Event(event), { animationName: name }));
   }
-  return { open, animate, root, modal, bar, panel, opener, settings, room, page, tab, action,
+  return { open, animate, root, modal, bar, panel, opener, settings, page, tab, action,
     focus, restored, motion, timeouts, completed: () => completed };
 }
 
@@ -257,15 +256,14 @@ test("unmount during exit restores once and suppresses stale completion after re
   assert.equal(fixture.focus.filter(({ name }) => name === "opener").length, 2);
 });
 
-test("initial focus skips a hidden Close and restoration skips a disconnected opener and inert fallback", () => {
+test("initial focus skips a hidden Close and restoration skips a disconnected opener and uses the Settings fallback", () => {
   const fixture = transitionFixture({ hiddenClose: true });
-  fixture.settings.inert = true;
   const session = fixture.open();
   assert.deepEqual(fixture.focus.map(({ name }) => name), ["tab"]);
   fixture.opener.isConnected = false;
   session.close();
   fixture.animate();
-  assert.deepEqual(fixture.focus.map(({ name }) => name), ["tab", "dialog", "room"]);
+  assert.deepEqual(fixture.focus.map(({ name }) => name), ["tab", "dialog", "settings"]);
   assert.equal(fixture.restored.length, 1);
 });
 
@@ -274,7 +272,6 @@ test("restoration skips an off-screen opener and uses the Me landmark when its c
   const session = fixture.open();
   fixture.opener.getBoundingClientRect = () => ({ top: -55, bottom: -10, left: 10, right: 40 });
   fixture.settings.visibility = "hidden";
-  fixture.room.setAttribute("hidden", "");
   session.dispose();
   assert.deepEqual(fixture.focus.map(({ name }) => name), ["close", "main"]);
   assert.equal(fixture.page.getAttribute("tabindex"), null);
