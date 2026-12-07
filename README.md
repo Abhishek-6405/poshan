@@ -74,25 +74,26 @@ the no-game-XP rule are unchanged. The result's time bonus remains zero because
 the existing scoring rules do not award a time bonus. Decorative streak coins
 never change the real coin balance.
 
-## Living Buddy Room
+## Me and Buddy Studio
 
-Open `/buddy` for an articulated fruit buddy, room activities, device-time lighting,
-streak plant growth and positive meal/water/steps reactions. Reduced motion keeps
-the buddy stationary with fades. Outfits and furniture use the existing server
-coin ledger and ownership checks; room interactions never award XP or coins.
-Apply the additive `20261027130000_buddy_living_room_catalog` migration for the
-new catalog items. No reset or reseed is needed for an existing database.
+Open Me at `/profile` to see your buddy and progression. Select **Change look**
+or open `/profile?studio=1` while signed in to enter Buddy Studio. The **Outfit**
+tab lets you preview colours, buy an outfit with coins after confirming, and
+equip or unequip owned outfits. The **Buddy** tab lets you choose and name any
+of the eight fruit buddies. Close Studio to discard unsaved changes.
 
-Festival windows for 2026/2027 and monsoon months live in
-`apps/web/src/features/world/buddy-life.ts`; update the explicit lunar-festival
-date windows each year for your region rather than repeating Gregorian dates.
-Parivaar visitors expose only buddy name, type and equipped cosmetics. Photo mode
-renders a separate cosmetic scene with a fixed decorative plant, never logs,
-streaks, XP or health values. Share uses the device share sheet where supported,
-with PNG download as fallback.
+Me and Studio share one character stage for the same confirmed buddy. Santra
+uses the registered 3D model, with an illustration while it loads or when 3D
+is unavailable. Buddies without registered models use their illustrations.
 
-Run `pnpm e2e -- e2e/buddy-room.spec.ts` for desktop/mobile room workflows,
-screenshots and `room-performance.json` frame-p95 samples in `test-results`.
+Legacy bookmarks remain supported: `/buddy` redirects to `/profile` and
+`/buddy#shop` redirects to `/profile?studio=1`. Both follow the normal sign-in
+and onboarding requirements.
+
+Previously unlocked recipes remain in the recipe library at `/recipes`.
+Historical room inventory, Adventure and Postcard records remain stored.
+Outstanding postcards cannot be collected through the current UI, so a benefit
+that depended on collecting one may remain inaccessible.
 
 ## Orange 3D Buddy
 
@@ -105,15 +106,6 @@ kept outside this repository. With Blender 5.2 installed, run from the repo root
 pnpm --dir apps/web exec gltf-transform optimize public/buddies/orange/orange.glb public/buddies/orange/orange-final.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify true --simplify-ratio 0.8 --simplify-error 0.001 --meshopt-level high
 Move-Item apps/web/public/buddies/orange/orange-final.glb apps/web/public/buddies/orange/orange.glb -Force
 ```
-
-The room lazy-loads the 3D renderer/model, keeps the illustrated buddy visible
-until the model is ready, and falls back when WebGL2 is unavailable, the browser
-reports a software renderer, or reduced motion is enabled. Integrated laptop
-GPUs are not rejected by a memory heuristic. In development,
-`/buddy?preview3d=1` forces the 3D preview on software WebGL; this flag is
-disabled in production. A development-only line reports buddy id, model-file
-availability, renderer name, and the active/fallback reason. `buddy-room.spec.ts`
-records model transfer time and sampled frame p95 for desktop and mobile.
 
 ## Personal Food Logging
 

@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { writeFile } from "node:fs/promises";
 import {
-  BuddyRoomContextSchema,
   WorldStateSchema,
   GameViewSchema,
   MeResponseSchema,
@@ -10,18 +8,15 @@ import {
 import { REQUIRED_SIGNUP_CONSENT, uniqueEmail } from "./test-users";
 import { getWhichRound } from "../apps/api/test/e2e-world-controls";
 
-test("living buddy waves, reacts to meals, wears purchased clothes and shares a private room photo", async ({
+test("legacy buddy bookmarks open Me and Studio with persistent outfit ownership", async ({
   page,
   request,
-}, testInfo) => {
+}) => {
   test.setTimeout(150000);
-  await page.emulateMedia({ reducedMotion: "no-preference" });
   const browserErrors: string[] = [];
   page.on("pageerror", (error) => browserErrors.push(error.message));
-  const register = async (
-    displayName: string,
-    buddyType: "MANGO" | "KELA" | "SANTRA",
-  ) => {
+  const register = async () => {
+    const displayName = "Studio Tester";
     const email = uniqueEmail();
     const registration = await request.post(
       "http://localhost:3000/auth/register",
@@ -56,158 +51,31 @@ test("living buddy waves, reacts to meals, wears purchased clothes and shares a 
           goalType: "MAINTENANCE",
           language: "EN",
           gentleMode: false,
-          buddyType,
-          buddyName: `${buddyType === "MANGO" ? "Mango" : buddyType === "SANTRA" ? "Santra" : "Kela"} ji`,
+          buddyType: "SANTRA",
+          buddyName: "Santra ji",
         },
       },
     );
     expect(response.ok()).toBe(true);
     return { email, headers };
   };
-  const owner = await register("Room Tester", "SANTRA");
-  const guest = await register("Guest Tester", "KELA");
-  const created = await request.post("http://localhost:3000/parivaar", {
-    headers: owner.headers,
-    data: { name: "Room friends" },
-  });
-  expect(created.ok()).toBe(true);
-  const group = (await created.json()) as { inviteCode: string };
-  const joined = await request.post("http://localhost:3000/parivaar/join", {
-    headers: guest.headers,
-    data: { code: group.inviteCode },
-  });
-  expect(joined.ok()).toBe(true);
+  const owner = await register();
   await page.goto("/login");
   await page.getByLabel("Email").fill(owner.email);
   await page.getByLabel("Password").fill("e2e-password-123");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page).toHaveURL("/");
-  const usePreview = testInfo.project.name === "chromium";
-  await page.goto(usePreview ? "/buddy?preview3d=1" : "/buddy");
-  const room = page.locator(".living-buddy-room");
-  await expect(room).toHaveAttribute("data-buddy-id", "SANTRA");
-  await expect(room).toHaveAttribute("data-action", "wave");
-  await expect(room.getByRole("status")).toHaveText("Hi, Room Tester!");
-  const rendererInfo = await page.evaluate(() => {
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let webgl2 = false;
-    let webglContext: WebGL2RenderingContext | null = null;
-    let rendererName = "";
-    try {
-      webglContext = document.createElement("canvas").getContext("webgl2");
-      webgl2 = Boolean(webglContext);
-      const debug = webglContext?.getExtension("WEBGL_debug_renderer_info");
-      if (debug)
-        rendererName = String(
-          webglContext?.getParameter(debug.UNMASKED_RENDERER_WEBGL),
-        );
-    } catch {
-      webgl2 = false;
-    }
-    webglContext?.getExtension("WEBGL_lose_context")?.loseContext();
-    const preview =
-      new URL(location.href).searchParams.get("preview3d") === "1";
-    const softwareRenderer =
-      /swiftshader|llvmpipe|software rasterizer|basic render driver/i.test(
-        rendererName,
-      );
-    return {
-      renderer:
-        reduced || !webgl2 || (!preview && softwareRenderer) ? "svg" : "3d",
-      rendererName,
-      softwareRenderer,
-      webgl2,
-      reduced,
-    };
-  });
-  await expect
-    .poll(async () => room.getAttribute("data-renderer"), {
-      timeout: 20000,
-      message:
-        "Orange buddy should use WebGL2 when the device supports it and reduced motion is off.",
-    })
-    .toBe(rendererInfo.renderer);
-  const debugLine = room.getByTestId("buddy-3d-debug").first();
-  await expect(debugLine).toContainText(
-    `Renderer: ${rendererInfo.rendererName}`,
-  );
-  if (rendererInfo.renderer === "3d") {
-    await expect(room.locator(".buddy-3d-canvas canvas")).toBeVisible();
-    await expect(room).toHaveAttribute("data-model-load-ms", /^\d/);
-    await expect(debugLine).toContainText("Buddy ID: SANTRA");
-    await expect(debugLine).toContainText("3D file found: yes");
-    await expect(debugLine).toContainText("3D active");
-    await page.screenshot({
-      path: testInfo.outputPath("buddy-room-webgl.png"),
-      fullPage: true,
-    });
-    const colourCount = await room
-      .locator(".buddy-3d-canvas canvas")
-      .evaluate((canvas: HTMLCanvasElement) => {
-        const sample = document.createElement("canvas");
-        sample.width = 64;
-        sample.height = 64;
-        const context = sample.getContext("2d")!;
-        context.drawImage(canvas, 0, 0, 64, 64);
-        const rgba = context.getImageData(0, 0, 64, 64).data;
-        const alphaPixels = Array.from(
-          { length: rgba.length / 4 },
-          (_, index) => index,
-        ).filter((index) => rgba[index * 4 + 3] > 16);
-        const colourCount = new Set(
-          alphaPixels.map(
-            (index) =>
-              `${rgba[index * 4]},${rgba[index * 4 + 1]},${rgba[index * 4 + 2]}`,
-          ),
-        ).size;
-        const bounds = alphaPixels.length
-          ? {
-              minX: Math.min(...alphaPixels.map((index) => index % 64)),
-              maxX: Math.max(...alphaPixels.map((index) => index % 64)),
-              minY: Math.min(
-                ...alphaPixels.map((index) => Math.floor(index / 64)),
-              ),
-              maxY: Math.max(
-                ...alphaPixels.map((index) => Math.floor(index / 64)),
-              ),
-            }
-          : null;
-        return {
-          colourCount,
-          alphaPixels: alphaPixels.length,
-          bounds,
-          width: canvas.width,
-          height: canvas.height,
-        };
-      });
-    expect(colourCount.alphaPixels).toBeGreaterThan(20);
-  } else {
-    await expect(
-      room.locator(".buddy-room-stage [data-room-buddy]"),
-    ).toBeVisible();
-    await expect(debugLine).toContainText("Buddy ID: SANTRA");
-    await expect(debugLine).toContainText("3D file found: yes");
-    const reason = rendererInfo.reduced
-      ? "Reduced motion is enabled"
-      : !rendererInfo.webgl2
-        ? "WebGL2 is unavailable"
-        : rendererInfo.softwareRenderer
-          ? "Software renderer detected"
-          : "SVG fallback:";
-    await expect(debugLine).toContainText(`SVG fallback: ${reason}`);
-  }
-  if (usePreview) {
-    await page.goto("/buddy");
-    await expect(room).toHaveAttribute("data-renderer", "svg");
-  }
-  await page
-    .getByRole("button", { name: "Play with Santra ji", exact: true })
-    .click();
-  await expect(room).toHaveAttribute("data-action", /giggle|jump|high-five/);
-  await page.screenshot({
-    path: testInfo.outputPath("buddy-room-tap.png"),
-    fullPage: true,
-  });
+  await page.goto("/buddy?preview3d=1");
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByRole("button", { name: "Change look", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Buddy Studio" })).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+
+  const asset = await page.request.get("/buddies/orange/orange.glb");
+  expect(asset.ok()).toBe(true);
+  expect((await asset.body()).subarray(0, 4).toString()).toBe("glTF");
+
   const logged = await request.post("http://localhost:3000/meals", {
     headers: owner.headers,
     data: {
@@ -225,42 +93,35 @@ test("living buddy waves, reacts to meals, wears purchased clothes and shares a 
     },
   });
   expect(logged.ok()).toBe(true);
-  await page.reload();
-  await expect(room).toHaveAttribute("data-action", "eat", { timeout: 20000 });
-  await expect(
-    room.locator('.buddy-room-stage [data-food-icon="flatbread"]'),
-  ).toBeVisible();
-  await page.screenshot({
-    path: testInfo.outputPath("buddy-room-meal.png"),
-    fullPage: true,
-  });
   const before = MeResponseSchema.parse(
     await (
       await request.get("http://localhost:3000/me", { headers: owner.headers })
     ).json(),
   );
-  const started = await request.post("http://localhost:3000/world/games", {
-    headers: owner.headers,
-    data: { kind: "WHICH_MORE" },
-  });
-  const game = GameViewSchema.parse(await started.json());
-  for (let round = 0; round < 10; round += 1) {
-    const question = await getWhichRound(game.id, round);
-    const metric = question.metric === "protein" ? "protein" : "calories";
-    const answer = await request.post(
-      `http://localhost:3000/world/games/${game.id}/answer`,
-      {
-        headers: owner.headers,
-        data: {
-          round,
-          choice: comparisonWinner(
-            question.left[metric],
-            question.right[metric],
-          ),
+  for (let run = 0; run < 2; run += 1) {
+    const started = await request.post("http://localhost:3000/world/games", {
+      headers: owner.headers,
+      data: { kind: "WHICH_MORE" },
+    });
+    const game = GameViewSchema.parse(await started.json());
+    for (let round = 0; round < 10; round += 1) {
+      const question = await getWhichRound(game.id, round);
+      const metric = question.metric === "protein" ? "protein" : "calories";
+      const answer = await request.post(
+        `http://localhost:3000/world/games/${game.id}/answer`,
+        {
+          headers: owner.headers,
+          data: {
+            round,
+            choice: comparisonWinner(
+              question.left[metric],
+              question.right[metric],
+            ),
+          },
         },
-      },
-    );
-    expect(answer.ok()).toBe(true);
+      );
+      expect(answer.ok()).toBe(true);
+    }
   }
   const after = MeResponseSchema.parse(
     await (
@@ -268,258 +129,56 @@ test("living buddy waves, reacts to meals, wears purchased clothes and shares a 
     ).json(),
   );
   expect(after.companion.xp).toBe(before.companion.xp);
-  await page.reload();
+
+  const beforeShop = WorldStateSchema.parse(
+    await (await request.get("http://localhost:3000/world", { headers: owner.headers })).json(),
+  );
+  const green = beforeShop.shop.find((item) => item.code === "green-kurta")!;
+  expect(beforeShop.balance).toBeGreaterThanOrEqual(green.price);
+  await page.goto("/buddy?preview3d=1#shop");
+  const studio = page.getByRole("dialog", { name: "Buddy Studio" });
+  await expect(studio.getByRole("tab", { name: "Outfit" })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/\/profile$/);
+
+  await studio.getByRole("button", { name: /^Green\b/ }).click();
+  await studio.getByRole("button", { name: "Buy outfit", exact: true }).click();
   const boughtResponse = page.waitForResponse((response) =>
-    response.url().endsWith("/world/shop/buy"),
+    response.url().endsWith("/world/shop/buy") && response.request().method() === "POST",
   );
-  await page
-    .getByRole("button", { name: "Buy Green kurta", exact: true })
-    .click();
-  const purchased = WorldStateSchema.parse(await (await boughtResponse).json());
-  expect(
-    purchased.shop.find((item) => item.code === "green-kurta")?.owned,
-  ).toBe(true);
-  await page
-    .getByRole("button", { name: "Place Green kurta", exact: true })
-    .click();
-  await expect(room).toHaveAttribute("data-worn", "green-kurta");
-  const secondGameResponse = await request.post(
-    "http://localhost:3000/world/games",
-    { headers: owner.headers, data: { kind: "WHICH_MORE" } },
+  await studio.getByRole("button", { name: "Confirm purchase", exact: true }).click();
+  const bought = await boughtResponse;
+  expect(bought.ok()).toBe(true);
+  const purchased = WorldStateSchema.parse(await bought.json());
+  expect(purchased.shop.find((item) => item.id === green.id)).toMatchObject({ owned: true, equipped: false });
+  expect(purchased.balance).toBe(beforeShop.balance - green.price);
+
+  const equipResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/world/shop/equip") && response.request().method() === "PATCH",
   );
-  const secondGame = GameViewSchema.parse(await secondGameResponse.json());
-  for (let round = 0; round < 10; round += 1) {
-    const question = await getWhichRound(secondGame.id, round);
-    const metric = question.metric === "protein" ? "protein" : "calories";
-    const answer = await request.post(
-      `http://localhost:3000/world/games/${secondGame.id}/answer`,
-      {
-        headers: owner.headers,
-        data: {
-          round,
-          choice: comparisonWinner(
-            question.left[metric],
-            question.right[metric],
-          ),
-        },
-      },
-    );
-    expect(answer.ok()).toBe(true);
-  }
-  const beforeRoomItem = WorldStateSchema.parse(
-    await (
-      await request.get("http://localhost:3000/world", {
-        headers: owner.headers,
-      })
-    ).json(),
-  );
-  const wovenMat = beforeRoomItem.shop.find(
-    (item) => item.code === "woven-mat",
-  )!;
-  const rugPurchase = await request.post(
-    "http://localhost:3000/world/shop/buy",
-    {
-      headers: owner.headers,
-      data: { itemId: wovenMat.id },
-    },
-  );
-  expect(rugPurchase.ok()).toBe(true);
-  const rugEquip = await request.patch(
-    "http://localhost:3000/world/shop/equip",
-    {
-      headers: owner.headers,
-      data: { itemId: wovenMat.id, equipped: true },
-    },
-  );
-  expect(rugEquip.ok()).toBe(true);
-  await page
-    .getByRole("button", { name: "Invite a buddy", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Kela ji", exact: true }).click();
-  await expect(
-    room.getByText("Kela ji is visiting!", { exact: true }),
-  ).toBeVisible();
-  const context = BuddyRoomContextSchema.parse(
-    await (
-      await request.get("http://localhost:3000/world/room", {
-        headers: owner.headers,
-      })
-    ).json(),
-  );
-  expect(Object.keys(context.visitors[0]).sort()).toEqual([
-    "buddyName",
-    "buddyType",
-    "clothes",
-  ]);
-  await page.getByRole("button", { name: "Photo mode", exact: true }).click();
-  const photo = page.getByRole("dialog", {
-    name: "Buddy room photo",
-    exact: true,
+  await studio.getByRole("button", { name: "Equip", exact: true }).click();
+  const equipped = await equipResponse;
+  expect(equipped.ok()).toBe(true);
+  const equipment = WorldStateSchema.parse(await equipped.json());
+  expect(equipment.shop.find((item) => item.id === green.id)).toMatchObject({ owned: true, equipped: true });
+  expect(equipment.balance).toBe(purchased.balance);
+  const duplicate = await request.post("http://localhost:3000/world/shop/buy", {
+    headers: owner.headers,
+    data: { itemId: green.id },
   });
-  await expect(photo).toBeVisible();
-  const nonblank = await photo
-    .locator("img")
-    .evaluate(async (image: HTMLImageElement) => {
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = 96;
-      canvas.height = 68;
-      const drawing = canvas.getContext("2d")!;
-      drawing.drawImage(image, 0, 0, 96, 68);
-      const pixels = drawing.getImageData(0, 0, 96, 68).data;
-      return new Set(
-        Array.from(
-          { length: pixels.length / 4 },
-          (_, index) =>
-            `${pixels[index * 4]},${pixels[index * 4 + 1]},${pixels[index * 4 + 2]}`,
-        ),
-      ).size;
-    });
-  expect(nonblank).toBeGreaterThan(30);
-  await expect(
-    room.locator('.buddy-photo-source [data-plant-stage="2"]'),
-  ).toHaveCount(1);
-  await expect(room.locator(".buddy-photo-source foreignObject")).toHaveCount(
-    0,
-  );
-  await page.screenshot({
-    path: testInfo.outputPath("buddy-room-photo.png"),
-    fullPage: true,
-  });
-  const download = page.waitForEvent("download");
-  await photo.getByRole("button", { name: "Download", exact: true }).click();
-  expect((await download).suggestedFilename()).toBe("poshan-buddy-room.png");
+  expect(WorldStateSchema.parse(await duplicate.json()).balance).toBe(equipment.balance);
+
   await page.keyboard.press("Escape");
-  await expect(photo).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Play with Santra ji", exact: true })
-    .click();
-  const frames = await page.evaluate(
-    () =>
-      new Promise<number[]>((resolve) => {
-        const samples: number[] = [];
-        let previous = performance.now();
-        const timeout = window.setTimeout(
-          () => resolve(samples.sort((left, right) => left - right)),
-          3000,
-        );
-        const frame = (current: number) => {
-          samples.push(current - previous);
-          previous = current;
-          if (samples.length < 60) requestAnimationFrame(frame);
-          else {
-            window.clearTimeout(timeout);
-            resolve(samples.sort((left, right) => left - right));
-          }
-        };
-        requestAnimationFrame(frame);
-      }),
-  );
-  const modelTransfer = await page.evaluate(async () => {
-    const started = performance.now();
-    const response = await fetch("/buddies/orange/orange.glb", {
-      cache: "no-store",
-    });
-    const bytes = await response.arrayBuffer();
-    return {
-      milliseconds: performance.now() - started,
-      bytes: bytes.byteLength,
-      status: response.status,
-    };
-  });
-  expect(modelTransfer.status).toBe(200);
-  expect(modelTransfer.bytes).toBeGreaterThan(2_000_000);
-  const performancePath = testInfo.outputPath("room-performance.json");
-  await writeFile(
-    performancePath,
-    JSON.stringify(
-      {
-        viewport: testInfo.project.name,
-        samples: frames.length,
-        p95ms: frames[Math.floor(frames.length * 0.95)],
-        glbTransferMs:
-          testInfo.project.name === "mobile"
-            ? modelTransfer.milliseconds
-            : undefined,
-        glbBytes: modelTransfer.bytes,
-      },
-      null,
-      2,
-    ),
-  );
-  await testInfo.attach("room-frame-p95", {
-    path: performancePath,
-    contentType: "application/json",
-  });
-  expect(frames.length).toBeGreaterThan(5);
-  expect(frames[Math.floor(frames.length * 0.95)]).toBeLessThan(150);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(room).toHaveAttribute("data-motion", "reduced");
-  await page
-    .getByRole("button", { name: "Play with Santra ji", exact: true })
-    .click();
-  await expect(room).toHaveAttribute("data-action", /giggle|jump|high-five/);
-  await page.screenshot({
-    path: testInfo.outputPath("buddy-room-reduced-motion.png"),
-    fullPage: true,
-  });
-  const water = await request.post("http://localhost:3000/world/water", {
-    headers: owner.headers,
-    data: { amountMl: 250 },
-  });
-  expect(water.ok()).toBe(true);
-  await page.reload();
-  await expect(room).toHaveAttribute("data-action", "drink", {
-    timeout: 20000,
-  });
-  await expect(room.getByRole("status")).toHaveText(
-    "Cheers to a little water break!",
-  );
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  const steps = await request.put("http://localhost:3000/planning/steps", {
-    headers: owner.headers,
-    data: { steps: 8000 },
-  });
-  expect(steps.ok()).toBe(true);
-  await page.reload();
-  await expect(room).toHaveAttribute("data-action", "walk", { timeout: 20000 });
-  await expect(room).toHaveAttribute("data-room-spot", "door");
-  await expect(room).toHaveAttribute("data-room-spot", "centre", {
-    timeout: 12000,
-  });
-  const night = new Date();
-  night.setHours(23, 0, 0, 0);
-  await page.clock.setSystemTime(night);
-  await expect(room).toHaveAttribute("data-action", "sleep", {
-    timeout: 15000,
-  });
-  await expect
-    .poll(() =>
-      room
-        .locator('.buddy-room-stage [data-buddy-action="sleep"]')
-        .evaluate((actor) => {
-          const body = actor.getBoundingClientRect();
-          const stage = actor
-            .closest("svg.buddy-room-scene")!
-            .getBoundingClientRect();
-          return (
-            body.left > stage.left + stage.width * 0.65 &&
-            body.width > body.height
-          );
-        }),
-    )
-    .toBe(true);
-  await page.screenshot({
-    path: testInfo.outputPath("buddy-room-night.png"),
-    fullPage: true,
-  });
-  await page
-    .getByRole("button", { name: "Play with Santra ji", exact: true })
-    .click();
-  await expect(room).toHaveAttribute("data-action", "stretch");
-  await expect(room.getByRole("status")).toHaveText(
-    "A cosy stretch, then back to my dreams!",
-  );
+  await expect(studio).toHaveCount(0);
+  await page.getByRole("button", { name: "Change look", exact: true }).click();
+  await expect(studio.getByRole("button", { name: /^Green\b.*Equipped/ })).toBeVisible();
+  await studio.getByRole("tab", { name: "Buddy", exact: true }).click();
+  await studio.getByRole("button", { name: /^Kela\b/ }).click();
+  await expect(studio.locator(".me-buddy-illustration")).toBeVisible();
+  await expect(studio.getByRole("button", { name: /Santra.*Current buddy/ })).toBeVisible();
+  await studio.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(studio).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Change look", exact: true })).toBeFocused();
+
   const beforeSwitch = MeResponseSchema.parse(
     await (
       await request.get("http://localhost:3000/me", { headers: owner.headers })

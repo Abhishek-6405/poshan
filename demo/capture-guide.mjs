@@ -88,7 +88,7 @@ const onboarding = [
     "Read the daily targets.|Read the short explanation.|Tap Go to Home.", "Calories, protein, carbs and fat are shown separately.|These are starting estimates."),
 ];
 const home = S("14-home", "Home: today’s Thali, quests and habits", "See today’s food totals and the rest of your dashboard.",
-  "Open Home from the bottom bar.|Read the Thali and its nutrient totals.|Scroll to quests, Insights, Habits and the lower links.|Tap the Santra row to visit the room.",
+  "Open Home from the bottom bar.|Read the Thali and its nutrient totals.|Scroll to quests, Insights, Habits and the lower links.|Open Me from the buddy avatar or streak.",
   "The Thali changes with logged meals.|Quests and the habit grid show different kinds of progress.|The lower links open meal planning and Beyond calories.");
 const weekly = S("15-home-weekly", "Home: weekly nutrition", "Review the recent daily intake bars.",
   "Find the Thali card on Home.|Tap This week in the card controls.|Read the daily bars and any totals shown.",
@@ -153,9 +153,9 @@ const hindi = S("34-home-hindi", "Home in Hindi", "See the dashboard with Hindi 
   "Open Me and find Language.|Choose Hindi.|Return to Home.", "The navigation and dashboard labels change.|Your logged totals stay with the same account.");
 const marathi = S("35-home-marathi", "Home in Marathi", "See the dashboard with Marathi interface text.",
   "Open Me and find Language.|Choose Marathi.|Return to Home.", "The same Home layout is used.|You can return to English in Me.");
-const room = S("36-santra-room", "Santra’s room", "Visit the companion’s normal beta room.",
-  "Go to Home.|Tap the Santra home row.|Look around the room and use the visible controls.",
-  "The room uses your selected buddy.|This is the normal room route.");
+const studio = S("36-buddy-studio", "Buddy Studio", "See your buddy and browse ways to personalise it.",
+  "Open Me and choose Change look.|Browse Outfit colours.|Select Buddy to see the available characters.",
+  "Santra uses 3D when supported.|Other characters use their illustrations.");
 const darkHome = S("37-dark-home", "Dark mode: Home", "See the same Home dashboard with a dark theme.",
   "Open Me and find Theme.|Choose Dark.|Return to Home.", "The dashboard keeps the same layout.|The Thali retains its nutrient colours.");
 const darkDiary = S("38-dark-food-log", "Dark mode: Food Log", "Review diary entries with the dark theme enabled.",
@@ -448,7 +448,10 @@ async function runCapture() {
   await capture(hindi, () => language(/^(हिन्दी|हिंदी|Hindi)$/, "hi"));
   await capture(marathi, () => language(/^(मराठी|Marathi)$/, "mr"));
   await seed("English restored", () => language(/^(English|इंग्रजी|अंग्रेज़ी)$/, "en"));
-  await capture(room, async () => { await go("/buddy"); await heading(/home/i).waitFor(); });
+  await capture(studio, async () => {
+    await go("/profile?studio=1");
+    await page.getByRole("dialog", { name: "Buddy Studio" }).getByRole("tab", { name: "Outfit" }).waitFor();
+  });
   await capture(darkHome, async () => {
     await go("/profile"); await theme("dark"); await go("/"); await heading("Habits").waitFor();
   });
@@ -467,7 +470,7 @@ const start = [
   "More opens account and other features, including Me, Khel and Parivaar.",
 ];
 const limits = [
-  "Strategy, the newer 3D buddy room, the target-calculation tweaks and the separate website are outside this beta.",
+  "Strategy, the target-calculation tweaks and the separate website are outside this beta.",
   "Photo recognition needs a working AI provider with an AI key where required. This guide does not verify photo recognition.",
 ];
 const tryIt = [

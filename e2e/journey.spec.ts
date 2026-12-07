@@ -13,7 +13,6 @@ import {
 } from "@poshan/shared";
 import {
   expireThaliForTest,
-  finishAdventureForTest,
   getWhichRound,
 } from "../apps/api/test/e2e-world-controls";
 
@@ -270,13 +269,7 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
   await page.getByRole("link", { name: "Your streak" }).click();
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByText("day streak", { exact: true })).toBeVisible();
-  await expect(page.getByText(/^Lv \d+$/)).toBeVisible();
-  await page.getByRole("link", { name: "Home", exact: true }).click();
-  await page.getByRole("link", { name: "Visit Kela dost's home" }).click();
-  await expect(page).toHaveURL(/\/buddy$/);
-  await expect(
-    page.getByRole("heading", { name: "Kela dost's home" }),
-  ).toBeVisible();
+  await expect(page.getByText(/^Level \d+$/)).toBeVisible();
   await page.getByRole("link", { name: "Home", exact: true }).click();
 
   // --- Search roti and add it to the log ---
@@ -331,19 +324,20 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
 
   // --- Profile preferences persist without changing the buddy's progression ---
   await page.goto("/profile");
-  await expect(page.locator("main")).toContainText("Buddy: Kela dost");
+  await expect(page.locator("main")).toContainText("Kela dost");
   await expect(page.getByRole("switch", { name: "Gentle mode" })).toHaveCount(
     0,
   );
-  const levelBefore = await page.getByText(/^Lv \d+$/).innerText();
+  const levelBefore = await page.getByText(/^Level \d+$/).innerText();
   await screenshot("profile");
-  await page.getByRole("link", { name: "Visit Kela dost's home" }).click();
-  await expect(page).toHaveURL(/\/buddy$/);
-  await page.goto("/profile");
+  await page.getByRole("button", { name: "Change look", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Buddy Studio" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Buddy Studio" })).toHaveCount(0);
   await page.getByRole("button", { name: /Change my buddy/ }).click();
   await page.getByRole("radio", { name: /Jamun/ }).click();
   await page.getByRole("button", { name: "Meet Jamun ji" }).click();
-  await expect(page.locator("main")).toContainText("Buddy: Jamun ji");
+  await expect(page.locator("main")).toContainText("Jamun ji");
   await expect(page.getByText(levelBefore, { exact: true })).toBeVisible();
   await page.getByText("Edit my details", { exact: true }).click();
   await expect(
@@ -356,7 +350,7 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.locator("main")).toContainText("large, 200 g");
-  await expect(page.locator("main")).toContainText("Buddy: Jamun ji");
+  await expect(page.locator("main")).toContainText("Jamun ji");
   await page.goto("/foods");
   await page.getByPlaceholder(/Try roti/).fill("dal");
   await page.getByRole("button", { name: /^Dal tadka/ }).click();
@@ -502,81 +496,6 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
   );
   expect(replay.completed).toBe(true);
 
-  const beforeShopResponse = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/world") &&
-      response.request().method() === "GET",
-  );
-  await page.goto("/");
-  await page.getByRole("link", { name: "Visit Jamun ji's home" }).click();
-  const beforeShop = WorldStateSchema.parse(
-    await (await beforeShopResponse).json(),
-  );
-  await page.getByRole("link", { name: "Decorate" }).click();
-  await screenshot("buddy-shop");
-  const purchaseResponse = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/world/shop/buy") &&
-      response.request().method() === "POST",
-  );
-  await page.getByRole("button", { name: "Buy Woven mat" }).click();
-  const purchased = WorldStateSchema.parse(
-    await (await purchaseResponse).json(),
-  );
-  const purchasedItem = purchased.shop.find(
-    (item) => item.code === "woven-mat",
-  )!;
-  expect(purchasedItem.owned && !purchasedItem.equipped).toBe(true);
-  expect(purchased.balance).toBe(
-    beforeShop.balance -
-      beforeShop.shop.find((item) => item.code === "woven-mat")!.price,
-  );
-  const equipResponse = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/world/shop/equip") &&
-      response.request().method() === "PATCH",
-  );
-  await page.getByRole("button", { name: "Place Woven mat" }).click();
-  const room = WorldStateSchema.parse(await (await equipResponse).json());
-  await expect(
-    page.getByRole("img", { name: /Jamun ji.s room.*Woven mat/ }),
-  ).toBeVisible();
-  const owned = room.shop.find((item) => item.code === "woven-mat")!;
-  expect(owned.owned && owned.equipped).toBe(true);
-  expect(room.balance).toBe(
-    beforeShop.balance -
-      beforeShop.shop.find((item) => item.code === "woven-mat")!.price,
-  );
-  expect(
-    WorldStateSchema.parse(
-      await (
-        await request("/world/shop/buy", "POST", { itemId: owned.id })
-      ).json(),
-    ).balance,
-  ).toBe(room.balance);
-  const adventureResponse = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/world/adventure") &&
-      response.request().method() === "POST",
-  );
-  await page.getByRole("button", { name: "Start today’s adventure" }).click();
-  await expect(
-    page.getByRole("heading", { name: /Jamun ji is exploring/ }),
-  ).toBeVisible();
-  await screenshot("adventure");
-  const travelling = WorldStateSchema.parse(
-    await (await adventureResponse).json(),
-  );
-  expect((await request("/world/adventure", "POST", {})).status()).toBe(400);
-  expect(
-    (
-      await request(
-        `/world/adventure/${travelling.adventure!.id}/collect`,
-        "POST",
-        {},
-      )
-    ).status(),
-  ).toBe(400);
   const date = localDateOf(new Date(), "Asia/Kolkata");
   const day = (await (await request(`/meals/day/${date}`, "GET")).json()) as {
     meals: { id: string }[];
@@ -588,67 +507,8 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
       })
     ).ok(),
   ).toBe(true);
-  const shortenedResponse = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/world") &&
-      response.request().method() === "GET",
-  );
-  await page.goto("/");
-  const shortened = WorldStateSchema.parse(
-    await (await shortenedResponse).json(),
-  );
-  expect(Date.parse(shortened.adventure!.returnsAt)).toBe(
-    Date.parse(travelling.adventure!.returnsAt) - 15 * 60 * 1000,
-  );
-  expect(shortened.balance).toBe(travelling.balance);
-  const awayStatus = page.getByRole("link", {
-    name: /Jamun ji is exploring .*back in \d+h \d+m/,
-  });
-  await expect(awayStatus).toBeVisible();
-  await screenshot("home-adventure-status");
-  await awayStatus.click();
-  await expect(page).toHaveURL(/\/buddy$/);
-  await finishAdventureForTest(travelling.adventure!.id);
-  await page.goto("/");
-  const readyStatus = page.getByRole("link", {
-    name: "A postcard is waiting!",
-  });
-  await expect(readyStatus).toBeVisible();
-  await screenshot("home-postcard-ready");
-  await readyStatus.click();
-  await expect(page).toHaveURL(/\/buddy$/);
-  await expect(
-    page.getByRole("button", { name: "Read postcard" }),
-  ).toBeVisible();
-  await screenshot("postcard-ready");
-  const collectedResponse = page.waitForResponse(
-    (response) =>
-      response
-        .url()
-        .includes(`/world/adventure/${travelling.adventure!.id}/collect`) &&
-      response.request().method() === "POST",
-  );
-  await page.getByRole("button", { name: "Read postcard" }).click();
-  const collected = await collectedResponse;
-  expect(collected.ok()).toBe(true);
-  const postcardState = WorldStateSchema.parse(await collected.json());
-  await expect(
-    page.getByRole("link", { name: /Recipe unlocked: Rajma rice bowl/ }),
-  ).toBeVisible();
-  expect(postcardState.postcards.length).toBeGreaterThan(0);
-  expect(postcardState.postcards[0].needsReview).toBe(true);
-  expect(postcardState.postcards[0].recipeId).toBeTruthy();
-  await expect(
-    page.getByRole("link", { name: /Recipe unlocked: Rajma rice bowl/ }),
-  ).toBeVisible();
-  await screenshot("postcard");
-  await expect(
-    page.getByRole("img", { name: /Jamun ji.s room.*Woven mat/ }),
-  ).toBeVisible();
-  await screenshot("buddy-home");
-
   // --- Shared daily puzzle, once-only completion and anonymous share ---
-  await page.getByRole("link", { name: "Khel", exact: true }).click();
+  await page.goto("/khel");
   await page.getByRole("link", { name: /Swap Cards/ }).click();
   await expect(page.getByRole("heading", { name: "Swap Cards" })).toBeVisible();
   await screenshot("swap-cards");
@@ -747,6 +607,21 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
   );
   expect(noReward.score).toBeGreaterThan(0);
   expect(noReward.coins).toBe(0);
+
+  // A saved reward recipe can be opened from the library without the old UI.
+  const savedRecipe = await request("/recipes", "POST", {
+    name: "Rajma rice bowl",
+    servings: 2,
+    notes: "Postcard:historical-reward-fixture",
+    ingredients: [{ foodId: selected[0].id, quantity: 1, unitName: "g" }],
+  });
+  expect(savedRecipe.ok()).toBe(true);
+  const { recipe: saved } = (await savedRecipe.json()) as { recipe: { id: string } };
+  await page.goto("/recipes");
+  const recipe = page.getByRole("listitem").filter({ hasText: "Rajma rice bowl" });
+  await recipe.getByRole("link", { name: "Edit", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/recipes/${saved.id}$`));
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Rajma rice bowl");
   expect(
     puzzleOrdinal(new Date("2026-10-05T18:29:00Z"), "Asia/Kolkata", 30),
   ).not.toBe(
@@ -755,7 +630,7 @@ test("signup, Parivaar privacy, Food Story, logging and profile preferences", as
   expect(puzzleOrdinal(new Date("2026-10-05T18:29:00Z"), "UTC", 30)).toBe(
     puzzleOrdinal(new Date("2026-10-05T18:31:00Z"), "UTC", 30),
   );
-  await page.getByRole("link", { name: "Khel", exact: true }).click();
+  await page.goto("/khel");
   await page.getByRole("link", { name: /Thali Challenge/ }).click();
   await page.clock.install({ time: new Date() });
   await page.getByRole("button", { name: "Start 60-second challenge" }).click();

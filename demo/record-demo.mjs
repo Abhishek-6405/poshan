@@ -357,8 +357,13 @@ const tour = [
     await go("/parivaar"); await show(page.getByRole("heading", { name: /Parivaar/ }).first(), 2200);
     await go("/profile"); await show(page.getByRole("heading").first(), 2200);
   }],
-  ["Santra’s room", "Visit the room through its normal page in the beta.", async () => {
-    await go("/buddy"); await show(page.getByRole("heading", { name: /home/i }).first());
+  ["Buddy Studio", "See Santra and browse Outfit and Buddy options.", async () => {
+    await go("/profile");
+    await page.getByRole("button", { name: "Change look", exact: true }).click();
+    const studio = page.getByRole("dialog", { name: "Buddy Studio" });
+    await show(studio.getByRole("tab", { name: "Outfit" }));
+    await studio.getByRole("tab", { name: "Buddy", exact: true }).click();
+    await show(studio.getByLabel("Give your buddy a name"));
   }],
   ["Me, language and theme", "Switch to Hindi and Marathi, return to English, then preview Dark mode.", async () => {
     await go("/profile");
@@ -715,8 +720,13 @@ async function recordSlow({ output, credentialsPath, chromium, web, api }) {
       show: () => spotlight(page.locator(".habit-grid").first()) }],
     [35, { enter: () => language(/^(मराठी|Marathi)$/, "mr"),
       show: () => spotlight(page.locator(".habit-grid").first()) }],
-    [36, { enter: async () => { await language(/^(English|इंग्रजी|अंग्रेज़ी)$/, "en"); await go("/buddy"); },
-      show: () => spotlight(heading(/home/i)) }],
+    [36, { enter: async () => { await language(/^(English|इंग्रजी|अंग्रेज़ी)$/, "en"); await go("/profile?studio=1"); },
+      show: async () => {
+        const studio = page.getByRole("dialog", { name: "Buddy Studio" });
+        await spotlight(studio.getByRole("tab", { name: "Outfit" }));
+        await studio.getByRole("tab", { name: "Buddy", exact: true }).click();
+        await spotlight(studio.getByLabel("Give your buddy a name"));
+      } }],
     [37, { enter: async () => { await theme("dark"); await home(); }, show: () => spotlight(role("img", /kcal eaten/)) }],
     [38, { enter: foodLog, show: () => spotlight(page.locator(".diary-subtotal").first()) }],
     [39, { enter: openSearch, show: async () => { await findRoti(); await spotlight(button(/^Roti/)); } }],
