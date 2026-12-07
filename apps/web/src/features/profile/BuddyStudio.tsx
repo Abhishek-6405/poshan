@@ -26,7 +26,7 @@ export function BuddyStudio({ titleId, closeRef, coins, onClose, world, unavaila
       <header className="buddy-studio-bar">
         <h2 id={titleId}>{t("Buddy Studio")}</h2>
         <span className="buddy-studio-coins">
-          {coins === null ? t("Coin balance unavailable") : t("{{value1}} coins", { value1: coins })}
+          {coins === null ? t("Coin balance unavailable") : t("coinAmount", { count: coins })}
         </span>
         <button ref={closeRef} type="button" onClick={onClose} aria-label={t("Close")}>
           <X size={20} aria-hidden="true" />

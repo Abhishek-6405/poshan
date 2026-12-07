@@ -122,6 +122,12 @@ type AuthApiResponse = {
   accessToken: string;
 };
 
+export class ApiHttpError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 export class PoshanApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken?: ApiClientOptions["getAccessToken"];
@@ -362,7 +368,11 @@ export class PoshanApiClient {
     return json;
   }
 
-  async refresh(): Promise<AuthApiResponse> {
+  async refresh(validateSession?: (userId: string) => void): Promise<AuthApiResponse> {
+    const previousToken = this.getAccessToken?.();
+    const startingToken = typeof previousToken === "object" && previousToken !== null
+      ? await previousToken
+      : previousToken;
     const res = await this.request("/auth/refresh", {
       method: "POST",
       body: {},
@@ -371,6 +381,13 @@ export class PoshanApiClient {
     const json = AuthTokensResponseSchema.omit({ refreshToken: true }).parse(
       await res.json(),
     );
+    // A refresh must not replace credentials installed by sign-in or cleared by sign-out.
+    const currentToken = this.getAccessToken?.();
+    const activeToken = typeof currentToken === "object" && currentToken !== null
+      ? await currentToken
+      : currentToken;
+    if (activeToken !== startingToken) throw new Error("Session changed during refresh");
+    validateSession?.(json.user.id);
     this.setAccessToken?.(json.accessToken);
     return json;
   }
@@ -1026,7 +1043,7 @@ export class PoshanApiClient {
       } catch {
         // keep default message
       }
-      throw new Error(message);
+      throw new ApiHttpError(message, res.status);
     }
 
     return res;

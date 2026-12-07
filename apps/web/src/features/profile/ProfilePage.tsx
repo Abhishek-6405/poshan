@@ -215,8 +215,7 @@ export function ProfilePage() {
           disabled={purchaseStatus !== "idle" || !settingsDraft.changes}
           onClick={() => void saveBuddy()}
         >
-          {t("Meet ")}
-          {buddy.buddyName}
+          {t("Meet {{value1}}", { value1: buddy.buddyName })}
         </Button>
         {purchaseStatus === "pending" && <p role="status">{t("Saving buddy…")}</p>}
         {purchaseStatus === "uncertain" && <Button onClick={() => void saveBuddy(true)}>{t("Refresh Studio status")}</Button>}

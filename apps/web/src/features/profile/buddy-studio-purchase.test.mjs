@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
+import { readFileSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { ApiHttpError, createApiClient } from "@poshan/api-client";
+import ts from "typescript";
 import { createOutfitPurchase, outfitQuote } from "./buddy-studio-purchase.ts";
 
 const item = Object.freeze({ id: "de639650-fd60-42f5-ae7e-35eec59265de", price: 127,
@@ -168,13 +172,39 @@ test("equipment reconciliation reports the observed state and locks mutations wh
   assert.deepEqual(state.calls, [[item.id, true], "GET", "GET", [item.id, false], "GET"]);
 });
 
-test("the actual world hook ignores GET results that predate mutation adoption or arrive after cleanup", async () => {
+async function withWorldHook(run) {
   const moduleUrl = new URL("../../lib/world.ts", import.meta.url).href;
   const stateKey = Symbol.for("poshan.world.purchase.test");
-  const first = Promise.withResolvers();
-  const second = Promise.withResolvers();
-  const reads = [first, second];
-  const fixture = { read: () => reads.shift().promise };
+  const listeners = new Set();
+  const cleanups = [];
+  const owner = { id: "account-a" };
+  let auth = { user: owner, accessToken: "fixture-initial" };
+  const fixture = {
+    reads: [],
+    calls: [],
+    refresh: async () => {
+      fixture.setAuth({ user: owner, accessToken: "fixture-refreshed" });
+      return { user: owner, accessToken: auth.accessToken };
+    },
+    read() {
+      fixture.calls.push("GET /world");
+      return fixture.reads.shift()();
+    },
+    setAuth(next) {
+      const previous = auth;
+      auth = next;
+      for (const listener of listeners) listener(auth, previous);
+    },
+    store: {
+      getState: () => auth,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    owner,
+    cleanups,
+  };
   globalThis[stateKey] = fixture;
   const stub = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
   const hooks = registerHooks({
@@ -185,11 +215,18 @@ test("the actual world hook ignores GET results that predate mutation adoption o
           export const useRef = (current) => ({ current });
           export const useState = (value) => [value, () => {}];
           export const useEffect = (effect) => {
-            globalThis[Symbol.for("poshan.world.purchase.test")].cleanup = effect();
+            globalThis[Symbol.for("poshan.world.purchase.test")].cleanups.push(effect());
           };
         `) };
         if (specifier === "./api.ts") return { shortCircuit: true, url: stub(`
-          export const api = { getWorld: () => globalThis[Symbol.for("poshan.world.purchase.test")].read() };
+          const fixture = () => globalThis[Symbol.for("poshan.world.purchase.test")];
+          export const api = { getWorld: () => fixture().read() };
+          export const useAuthStore = { getState: () => fixture().store.getState(),
+            subscribe: (listener) => fixture().store.subscribe(listener) };
+          export const refreshSessionOnce = () => {
+            fixture().calls.push("refresh session");
+            return fixture().refresh();
+          };
         `) };
         if (specifier.endsWith("i18n/index.ts")) return { shortCircuit: true, url: stub("export const t = (key) => key;") };
         if (specifier === "./toast.ts") return { shortCircuit: true, url: stub("export const useToastStore = {};") };
@@ -199,18 +236,250 @@ test("the actual world hook ignores GET results that predate mutation adoption o
   });
   try {
     const { useWorld } = await import(moduleUrl);
+    await run(useWorld, fixture);
+  } finally {
+    for (const cleanup of cleanups) cleanup();
+    hooks.deregister();
+    delete globalThis[stateKey];
+  }
+}
+
+test("the actual world hook ignores GET results that predate mutation adoption or arrive after cleanup", async () => {
+  await withWorldHook(async (useWorld, fixture) => {
+    const first = Promise.withResolvers();
+    const second = Promise.withResolvers();
+    fixture.reads.push(() => first.promise, () => second.promise);
     const world = useWorld();
     world.setWorld(equipped);
     first.resolve(initial);
     await first.promise;
     assert.equal(world.getSnapshot(), equipped);
     const refresh = world.refresh();
-    fixture.cleanup();
+    fixture.cleanups.pop()();
     second.resolve(initial);
     await refresh;
     assert.equal(world.getSnapshot(), equipped);
-  } finally {
-    hooks.deregister();
-    delete globalThis[stateKey];
+  });
+});
+
+const unauthorized = async () => { throw new ApiHttpError("Unauthorized", 401); };
+const settled = () => new Promise(setImmediate);
+
+test("world recovers from a 401 with exactly one read retry", async () => {
+  await withWorldHook(async (useWorld, fixture) => {
+    fixture.reads.push(unauthorized, async () => equipped);
+    const world = useWorld();
+    await settled();
+    assert.equal(world.getSnapshot(), equipped);
+    assert.deepEqual(fixture.calls, ["GET /world", "refresh session", "GET /world"]);
+  });
+});
+
+test("failed refresh and a second 401 end world recovery without another retry", async () => {
+  await withWorldHook(async (useWorld, fixture) => {
+    fixture.reads.push(unauthorized, unauthorized, unauthorized);
+    const refresh = fixture.refresh;
+    fixture.refresh = async () => { throw new Error("Refresh rejected"); };
+    const world = useWorld();
+    await settled();
+    assert.equal(world.getSnapshot(), null);
+    assert.deepEqual(fixture.calls, ["GET /world", "refresh session"]);
+
+    fixture.refresh = refresh;
+    fixture.calls.length = 0;
+    await world.refresh();
+    assert.equal(world.getSnapshot(), null);
+    assert.deepEqual(fixture.calls, ["GET /world", "refresh session", "GET /world"]);
+  });
+});
+
+test("concurrent world 401s can share one refresh and retry with the updated token", async () => {
+  await withWorldHook(async (useWorld, fixture) => {
+    const gate = Promise.withResolvers();
+    const refresh = fixture.refresh;
+    let shared;
+    let starts = 0;
+    fixture.refresh = () => shared ??= gate.promise.then(() => {
+      starts += 1;
+      return refresh();
+    });
+    fixture.reads.push(unauthorized, unauthorized, async () => equipped, async () => equipped);
+    const first = useWorld();
+    const second = useWorld();
+    await settled();
+    assert.deepEqual(fixture.calls, ["GET /world", "GET /world", "refresh session", "refresh session"]);
+    gate.resolve();
+    await settled();
+    assert.equal(starts, 1);
+    assert.equal(first.getSnapshot(), equipped);
+    assert.equal(second.getSnapshot(), equipped);
+    assert.deepEqual(fixture.calls.slice(4), ["GET /world", "GET /world"]);
+  });
+});
+
+test("sign-out and account changes discard an in-flight world recovery", async () => {
+  await withWorldHook(async (useWorld, fixture) => {
+    for (const session of [
+      { user: null, accessToken: null },
+      { user: { id: "account-b" }, accessToken: "fixture-other" },
+    ]) {
+      fixture.setAuth({ user: fixture.owner, accessToken: "fixture-initial" });
+      fixture.calls.length = 0;
+      const gate = Promise.withResolvers();
+      fixture.refresh = () => gate.promise;
+      fixture.reads.push(unauthorized);
+      const world = useWorld();
+      await settled();
+      fixture.setAuth(session);
+      gate.resolve({ user: fixture.owner });
+      await settled();
+      assert.equal(world.getSnapshot(), null);
+      assert.deepEqual(fixture.calls, ["GET /world", "refresh session"]);
+      fixture.cleanups.pop()();
+    }
+  });
+});
+
+test("HTTP 401 on purchase or equipment does not trigger refresh or replay", async (context) => {
+  const calls = [];
+  context.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push([new URL(url).pathname, options.method]);
+    return Response.json({ message: "Unauthorized" }, { status: 401 });
+  });
+  const client = createApiClient({ baseUrl: "http://fixture.invalid" });
+  const rejected = (err) => err instanceof ApiHttpError && err.status === 401 &&
+    err.message === "Unauthorized";
+  await assert.rejects(client.buyWorldItem(item.id), rejected);
+  await assert.rejects(client.equipWorldItem(item.id, true), rejected);
+  assert.deepEqual(calls, [["/world/shop/buy", "POST"], ["/world/shop/equip", "PATCH"]]);
+});
+
+test("a late API refresh cannot install a token after sign-out or account switch", async (context) => {
+  let pending;
+  context.mock.method(globalThis, "fetch", () => pending.promise);
+  for (const nextToken of [null, "fixture-other-account"]) {
+    pending = Promise.withResolvers();
+    let token = "fixture-initial";
+    const installs = [];
+    const client = createApiClient({
+      baseUrl: "http://fixture.invalid",
+      getAccessToken: () => token,
+      setAccessToken: (value) => installs.push(value),
+    });
+    const refresh = client.refresh();
+    token = nextToken;
+    pending.resolve(Response.json({
+      accessToken: "fixture-late",
+      user: {
+        id: item.id,
+        email: "fixture@example.invalid",
+        displayName: "Fixture",
+        phoneE164: null,
+        authProvider: "EMAIL",
+        gentleMode: false,
+      },
+    }));
+    await assert.rejects(refresh, /Session changed during refresh/);
+    assert.deepEqual(installs, []);
   }
+});
+
+const account = {
+  id: item.id,
+  email: "fixture@example.invalid",
+  displayName: "Fixture",
+  phoneE164: null,
+  authProvider: "EMAIL",
+  gentleMode: false,
+};
+const otherAccount = { ...account, id: hidden.id };
+
+function loadAuthFixture() {
+  const file = new URL("../../lib/api.ts", import.meta.url);
+  const source = readFileSync(file, "utf8").replace(
+    "import.meta.env.VITE_API_URL",
+    '"http://fixture.invalid"',
+  );
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const module = { exports: {} };
+  const require = createRequire(file);
+  runInNewContext(outputText, {
+    module,
+    exports: module.exports,
+    require: (name) => name === "../i18n/index.ts" ? { setLanguage() {} } : require(name),
+  });
+  return module.exports;
+}
+
+test("startup restoration and same-account rotation share one refresh per session", async (context) => {
+  const { refreshSessionOnce, useAuthStore } = loadAuthFixture();
+  let calls = 0;
+  context.mock.method(globalThis, "fetch", async () => {
+    calls += 1;
+    return Response.json({ user: account, accessToken: calls === 1 ? "fixture-restored" : "fixture-rotated" });
+  });
+  const restore = refreshSessionOnce();
+  assert.equal(refreshSessionOnce(), restore);
+  const restored = await restore;
+  assert.equal(restored.user.id, account.id);
+  assert.ok(useAuthStore.getState().accessToken === restored.accessToken);
+  useAuthStore.getState().setSession(restored.user, restored.accessToken);
+  const rotate = refreshSessionOnce();
+  assert.equal(refreshSessionOnce(), rotate);
+  assert.equal((await rotate).user.id, account.id);
+  assert.ok(useAuthStore.getState().accessToken === "fixture-rotated");
+  assert.equal(calls, 2);
+});
+
+test("a mismatched refresh never reaches auth subscribers or subsequent world requests", async (context) => {
+  const { api, refreshSessionOnce, useAuthStore } = loadAuthFixture();
+  useAuthStore.getState().setSession(account, "fixture-active");
+  const before = useAuthStore.getState();
+  const notifications = context.mock.fn();
+  const unsubscribe = useAuthStore.subscribe(notifications);
+  let worldRequests = 0;
+  context.mock.method(globalThis, "fetch", async (url, options) => {
+    if (new URL(url).pathname === "/auth/refresh") {
+      return Response.json({ user: otherAccount, accessToken: "fixture-mismatched" });
+    }
+    worldRequests += 1;
+    assert.ok(options.headers.Authorization === "Bearer fixture-active");
+    return Response.json({ message: "Unauthorized" }, { status: 401 });
+  });
+  try {
+    await assert.rejects(refreshSessionOnce(), /does not match the active session/);
+    assert.ok(useAuthStore.getState() === before);
+    assert.equal(notifications.mock.callCount(), 0);
+    assert.equal(worldRequests, 0);
+    await assert.rejects(api.getWorld(), (err) => err instanceof ApiHttpError && err.status === 401);
+    assert.equal(worldRequests, 1);
+  } finally {
+    unsubscribe();
+  }
+});
+
+test("same-account relogin supersedes an older refresh even if the bearer value repeats", async (context) => {
+  const { refreshSessionOnce, useAuthStore } = loadAuthFixture();
+  useAuthStore.getState().setSession(account, "fixture-repeat");
+  const oldResponse = Promise.withResolvers();
+  const newResponse = Promise.withResolvers();
+  const responses = [oldResponse, newResponse];
+  context.mock.method(globalThis, "fetch", () => responses.shift().promise);
+  const old = refreshSessionOnce();
+  useAuthStore.getState().clearSession();
+  useAuthStore.getState().setSession(account, "fixture-repeat");
+  const active = refreshSessionOnce();
+  assert.notEqual(old, active);
+
+  const before = useAuthStore.getState();
+  oldResponse.resolve(Response.json({ user: account, accessToken: "fixture-old" }));
+  await assert.rejects(old, /Session changed during refresh/);
+  assert.ok(useAuthStore.getState() === before);
+  assert.equal(refreshSessionOnce(), active);
+
+  newResponse.resolve(Response.json({ user: account, accessToken: "fixture-new" }));
+  await active;
+  assert.ok(useAuthStore.getState().accessToken === "fixture-new");
 });

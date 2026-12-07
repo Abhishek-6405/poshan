@@ -213,8 +213,14 @@ export function BuddyStudioCatalog({ world, unavailable, buddy, headingId, previ
                   </form>
                 ) : showingConfirmation && quote && confirmation ? (
                   <section className="buddy-purchase-confirmation" aria-label={t("Confirm outfit purchase")}>
-                    <p>{t("Buy {{colour}} for {{price}} coins?", { colour: t(studioItemLabel(quote.item)), price: quote.item.price })}</p>
-                    <p>{t("Current balance {{balance}} coins. Estimated balance after purchase {{remaining}} coins.", { balance: quote.balance, remaining: quote.remaining })}</p>
+                    <p>{t("Buy the {{colour}} outfit? Price: {{cost}}.", {
+                      colour: t(studioItemLabel(quote.item)),
+                      cost: t("coinAmount", { count: quote.item.price }),
+                    })}</p>
+                    <p>{t("Current balance: {{balance}}. Estimated balance after purchase: {{remaining}}.", {
+                      balance: t("coinAmount", { count: quote.balance }),
+                      remaining: t("coinAmount", { count: quote.remaining }),
+                    })}</p>
                     <div className="buddy-preview-actions">
                       <button ref={cancelButton} type="button" onClick={() => { returnToOutfitAction(false); setConfirmation(null); }}>{t("Cancel")}</button>
                       <button className="buddy-outfit-primary" type="button" onClick={() => {
@@ -249,7 +255,9 @@ export function BuddyStudioCatalog({ world, unavailable, buddy, headingId, previ
                     </p>
                     {selected && !quote && !selected.owned && <p className="buddy-catalog-note">{t("Coin balance unavailable")}</p>}
                     {quote && !quote.item.owned && quote.remaining < 0 && purchase.status === "idle" && (
-                      <p className="buddy-catalog-note">{t("You need {{amount}} more coins. You can still preview this outfit.", { amount: -quote.remaining })}</p>
+                      <p className="buddy-catalog-note">{t("Still needed: {{shortfall}}. You can still preview this outfit.", {
+                        shortfall: t("coinAmount", { count: -quote.remaining }),
+                      })}</p>
                     )}
                   </>
                 )}
@@ -292,7 +300,7 @@ export function BuddyStudioCatalog({ world, unavailable, buddy, headingId, previ
                           }}>
                           <span className="buddy-catalog-art" aria-hidden="true"><ItemArt item={item} /></span>
                           <strong>{t(studioItemLabel(item))}</strong>
-                          <small>{item.owned ? t("Owned") : t("{{value1}} coins", { value1: item.price })}</small>
+                          <small>{item.owned ? t("Owned") : t("coinAmount", { count: item.price })}</small>
                           {item.equipped && <small>{t("Equipped")}</small>}
                           {preview.applied.outfit === item.id && <small className="buddy-preview-label">{t("Previewing")}</small>}
                         </button>

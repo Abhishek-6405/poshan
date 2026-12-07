@@ -1,7 +1,8 @@
 import { t } from "../i18n/index.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiHttpError } from "@poshan/api-client";
 import type { WorldState } from "@poshan/shared";
-import { api } from "./api.ts";
+import { api, refreshSessionOnce, useAuthStore } from "./api.ts";
 import { useToastStore } from "./toast.ts";
 
 export function useWorld() {
@@ -21,11 +22,30 @@ export function useWorld() {
   }, []);
   const refresh = useCallback(async () => {
     const request = ++generation.current;
+    const { user, accessToken } = useAuthStore.getState();
+    if (!user) return;
+    const isCurrent = () =>
+      mounted.current && request === generation.current &&
+      useAuthStore.getState().user?.id === user.id;
     try {
-      const data = await api.getWorld();
-      if (mounted.current && request === generation.current) setWorld(data);
+      let data: WorldState;
+      try {
+        data = await api.getWorld();
+      } catch (err) {
+        if (!(err instanceof ApiHttpError) || err.status !== 401) throw err;
+        if (!isCurrent()) return;
+        const currentToken = useAuthStore.getState().accessToken;
+        if (!currentToken || currentToken === accessToken) {
+          const refreshed = await refreshSessionOnce();
+          if (!isCurrent()) return;
+          if (refreshed.user.id !== user.id) throw err;
+        }
+        if (!useAuthStore.getState().accessToken) throw err;
+        data = await api.getWorld();
+      }
+      if (isCurrent()) setWorld(data);
     } catch (err) {
-      if (!mounted.current || request !== generation.current) return;
+      if (!isCurrent()) return;
       setError(
         err instanceof Error ? err.message : t("Could not load buddy world"),
       );
@@ -33,12 +53,16 @@ export function useWorld() {
   }, [setWorld]);
   useEffect(() => {
     mounted.current = true;
+    const unsubscribe = useAuthStore.subscribe((state, previous) => {
+      if (state.user?.id !== previous.user?.id) setWorld(null);
+    });
     void refresh();
     return () => {
+      unsubscribe();
       mounted.current = false;
       generation.current += 1;
     };
-  }, [refresh]);
+  }, [refresh, setWorld]);
   async function run(action: () => Promise<WorldState>, message: string) {
     setBusy(true);
     setError("");

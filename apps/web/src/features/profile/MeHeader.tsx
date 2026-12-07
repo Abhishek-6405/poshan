@@ -110,7 +110,7 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
           <div className="me-hero-chips">
             <span>{t("Level {{value1}}", { value1: stage })}</span>
             <span>{t("{{value1}}-day streak", { value1: streak })}</span>
-            <span>{t("{{value1}} coins", { value1: coins ?? "—" })}</span>
+            <span>{coins === null ? t("Coin balance unavailable") : t("coinAmount", { count: coins })}</span>
           </div>
           <button ref={changeLookRef} className="me-change-look" type="button" aria-haspopup="dialog"
             onClick={(event) => onChangeLook(event.currentTarget)}>

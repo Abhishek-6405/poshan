@@ -1,4 +1,11 @@
 {
+  "coinAmount": "{{count}} coins",
+  "coinAmount_one": "{{count}} coin",
+  "coinAmount_other": "{{count}} coins",
+  "coinAmount_zero": "{{count}} coins",
+  "Buy the {{colour}} outfit? Price: {{cost}}.": "Buy the {{colour}} outfit? Price: {{cost}}.",
+  "Current balance: {{balance}}. Estimated balance after purchase: {{remaining}}.": "Current balance: {{balance}}. Estimated balance after purchase: {{remaining}}.",
+  "Still needed: {{shortfall}}. You can still preview this outfit.": "Still needed: {{shortfall}}. You can still preview this outfit.",
   "Saving buddy…": "Saving buddy…",
   "Refresh Studio status": "Refresh Studio status",
   "Buddy saved.": "Buddy saved.",
