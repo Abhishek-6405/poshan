@@ -1,7 +1,5 @@
 import { t } from "../../i18n/index.ts";
 import type { ShopItem, GameFood } from "@poshan/shared";
-import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
-import { useAuthStore } from "../../lib/api.ts";
 
 export function ItemArt({ item }: { item: ShopItem }) {
   return (
@@ -94,93 +92,6 @@ export function ItemArt({ item }: { item: ShopItem }) {
           <path d="M4 25H36M12 5V25M28 5V25" stroke="#B9AA95" />
         </>
       )}
-    </svg>
-  );
-}
-
-export function BuddyRoom({ items }: { items: ShopItem[] }) {
-  const buddy = useAuthStore((state) => state.me?.companion);
-  const inSlot = (slot: ShopItem["slot"]) =>
-    items.find((item) => item.slot === slot && item.equipped);
-  const wall = inSlot("wall"),
-    floor = inSlot("floor"),
-    plant = inSlot("plant"),
-    lamp = inSlot("lamp"),
-    rug = inSlot("rug"),
-    outfit = inSlot("outfit");
-  return (
-    <svg
-      viewBox="0 0 350 270"
-      className="w-full"
-      role="img"
-      aria-label={t("{{value1}}'s room{{value2}}", {
-        value1: buddy?.buddyName,
-        value2: items
-          .filter((item) => item.equipped)
-          .map((item) => `, ${item.name}`)
-          .join(""),
-      })}
-    >
-      <rect width="350" height="190" fill={wall?.color ?? "#FCE3C4"} />
-      <rect y="190" width="350" height="80" fill={floor?.color ?? "#E9C9A0"} />
-      <rect y="186" width="350" height="8" fill="#D8B083" />
-      <rect
-        x="36"
-        y="34"
-        width="96"
-        height="84"
-        rx="10"
-        fill="#BFE2F2"
-        stroke="white"
-        strokeWidth="6"
-      />
-      <path d="M84 34V118M36 76H132" stroke="white" strokeWidth="5" />
-      <circle cx="112" cy="54" r="10" fill="#FFE08A" />
-      <rect x="206" y="44" width="110" height="10" rx="4" fill="#B8864F" />
-      <rect x="216" y="22" width="18" height="22" rx="3" fill="#2F8F6F" />
-      <rect x="240" y="16" width="16" height="28" rx="3" fill="#E8841F" />
-      {rug ? (
-        <>
-          <ellipse cx="175" cy="232" rx="118" ry="24" fill={rug.color} />
-          <ellipse cx="175" cy="232" rx="86" ry="16" fill="#F6A93B" />
-          <ellipse cx="175" cy="232" rx="50" ry="9" fill="#FFF7E8" />
-        </>
-      ) : (
-        <ellipse cx="175" cy="235" rx="70" ry="14" fill="#D8B083" />
-      )}
-      {plant && (
-        <>
-          <rect x="262" y="150" width="44" height="46" rx="8" fill="#B8480B" />
-          <path
-            d="M270 150C266 120 276 104 284 96C292 104 302 120 298 150Z"
-            fill={plant.color}
-          />
-          <path d="M284 150V100" stroke="#2F7A4F" strokeWidth="3" />
-        </>
-      )}
-      {lamp && (
-        <>
-          <ellipse cx="60" cy="196" rx="20" ry="8" fill={lamp.color} />
-          <path d="M44 190C48 176 72 176 76 190Z" fill="#E3B230" />
-          <path
-            d="M60 176C54 168 58 160 60 154C62 160 66 168 60 176Z"
-            fill="#FF8A3D"
-          />
-        </>
-      )}
-      <g transform="translate(115 104)">
-        <BuddyAvatar
-          type={buddy?.buddyType}
-          name={buddy?.buddyName}
-          size={120}
-        />
-        {outfit && (
-          <path
-            d="M20 98Q60 112 104 98L100 112Q60 128 24 112Z"
-            fill={outfit.color}
-          />
-        )}
-      </g>
     </svg>
   );
 }

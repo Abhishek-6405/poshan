@@ -31,13 +31,6 @@ export function buddy3DModelFor(type: BuddyType): string | null {
   return BUDDY_3D_MODELS[type] ?? null;
 }
 
-export function preview3DRequested(
-  isDevelopment: boolean,
-  search: string,
-): boolean {
-  return isDevelopment && new URLSearchParams(search).get("preview3d") === "1";
-}
-
 export function buddy3DFallbackReason(input: {
   modelPath: string | null;
   fileChecked: boolean;

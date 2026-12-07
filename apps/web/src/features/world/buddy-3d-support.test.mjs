@@ -76,12 +76,6 @@ test("Santra maps to the orange GLB while unsupported buddies stay on SVG", () =
   assert.equal(support.buddy3DModelFor("KELA"), null);
 });
 
-test("preview3d is enabled only in development", () => {
-  assert.equal(support.preview3DRequested(true, "?preview3d=1"), true);
-  assert.equal(support.preview3DRequested(false, "?preview3d=1"), false);
-  assert.equal(support.preview3DRequested(true, "?preview3d=0"), false);
-});
-
 test("integrated graphics and low-memory devices are not rejected by a memory heuristic", () => {
   assert.equal(
     support.shouldUseBuddy3D({
