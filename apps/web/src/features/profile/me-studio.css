@@ -208,6 +208,7 @@
   padding: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  scroll-padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
   border: 0;
   background: var(--color-surface);
   color: var(--color-ink);
@@ -432,6 +433,7 @@
   border-radius: 12px;
   font-size: .8125rem;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 .buddy-catalog-card .buddy-preview-label { color: var(--color-ink); font-weight: 700; }
 .buddy-outfit-primary { background: var(--color-mango-wash); }
@@ -462,6 +464,7 @@
 .buddy-studio-name input { background: var(--color-control); font-size: 1rem; }
 .buddy-studio-name input:has(+ p) { grid-column: 1 / -1; }
 .buddy-studio-name button { max-width: 9rem; }
+.buddy-studio-name :is(input, button) { scroll-margin-block: 8px; }
 .buddy-catalog-note:empty { margin: 0; }
 .buddy-catalog-actions > .buddy-catalog-note { margin-block: 3px; }
 .buddy-catalog-actions > .buddy-catalog-note:empty { margin: 0; }
@@ -485,7 +488,7 @@
 }
 
 @media (max-width: 600px) and (hover: none) and (pointer: coarse) {
-  .buddy-studio-layout:has(.buddy-studio-name input:focus) {
+  .buddy-studio-layout:has(.buddy-studio-name:focus-within) {
     grid-template-rows: auto minmax(5rem, 17%) minmax(min-content, 1fr);
   }
 }

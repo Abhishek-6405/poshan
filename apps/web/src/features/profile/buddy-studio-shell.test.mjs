@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { captureStudioFocus, focusStudioTarget, isolateStudioBackground, lockStudioScroll, openStudioModal, studioFocusableElements, studioMutationMessage, studioTabTarget } from "./buddy-studio-shell.ts";
+import { captureStudioFocus, createStudioAnnouncements, focusStudioTarget, isolateStudioBackground, lockStudioScroll, openStudioModal, studioFocusableElements, studioMutationMessage, studioTabTarget } from "./buddy-studio-shell.ts";
 
 function style() {
   const entries = new Map();
@@ -223,6 +223,73 @@ test("reduced motion closes immediately, including when enabled mid-exit", () =>
     assert.equal(fixture.timeouts.size, 0);
     assert.equal(fixture.restored.length, 1);
   }
+});
+
+function announcementFixture() {
+  const fixture = transitionFixture();
+  const delivered = [];
+  let open = true;
+  fixture.tab.replaceChildren = (message) => { if (message) delivered.push(["studio", message]); };
+  fixture.opener.replaceChildren = (message) => { if (message) delivered.push(["me", message]); };
+  const announcements = createStudioAnnouncements(() => open, () => fixture.opener);
+  return {
+    ...fixture, delivered, announcements,
+    activateMe() { open = false; announcements.flush(); },
+  };
+}
+
+test("an open Studio delivers a mutation result once without repeating it on Me", () => {
+  const fixture = announcementFixture();
+  const session = fixture.open();
+  const complete = fixture.announcements.begin(fixture.tab);
+  complete("Outfit equipped");
+  complete("Duplicate");
+  session.close();
+  fixture.animate();
+  fixture.activateMe();
+  assert.deepEqual(fixture.delivered, [["studio", "Outfit equipped"]]);
+});
+
+test("Studio exit queues results until Me is no longer inert", () => {
+  const fixture = announcementFixture();
+  const session = fixture.open();
+  const complete = fixture.announcements.begin(fixture.tab);
+  session.close();
+  complete("Buddy saved");
+  fixture.activateMe();
+  assert.deepEqual(fixture.delivered, []);
+  fixture.animate();
+  fixture.activateMe();
+  fixture.activateMe();
+  complete("Duplicate");
+  assert.deepEqual(fixture.delivered, [["me", "Buddy saved"]]);
+});
+
+test("a newer operation or an account reset invalidates older announcements", () => {
+  const fixture = announcementFixture();
+  const session = fixture.open();
+  const older = fixture.announcements.begin(fixture.tab);
+  session.close();
+  older("Superseded");
+  const newer = fixture.announcements.begin(fixture.tab);
+  older("Late");
+  fixture.announcements.reset();
+  newer("Previous account");
+  fixture.animate();
+  fixture.activateMe();
+  assert.deepEqual(fixture.delivered, []);
+});
+
+test("a result after reduced-motion exit goes directly to Me", () => {
+  const fixture = announcementFixture();
+  fixture.motion.matches = true;
+  const session = fixture.open();
+  const complete = fixture.announcements.begin(fixture.tab);
+  session.close();
+  fixture.activateMe();
+  complete("Outfit is now owned");
+  assert.deepEqual(fixture.delivered, [["me", "Outfit is now owned"]]);
+  assert.equal(fixture.restored.length, 1);
 });
 
 test("a cancelled exit or a missing event completes through the same cleanup", () => {

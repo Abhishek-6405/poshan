@@ -1,4 +1,4 @@
-import { useLayoutEffect, useId, useRef, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useId, useRef, useState } from "react";
 import { BUDDIES, type BuddySettings, type ShopItem, type WorldState } from "@poshan/shared";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { t } from "../../i18n/index.ts";
@@ -7,7 +7,9 @@ import { categories, defaultCategory, selectStudioItem, studioBuddies, studioIte
 import type { PreviewControls } from "./buddy-studio-state.ts";
 import { outfitQuote, type OutfitPurchase, type OutfitQuote, type PurchaseFeedback } from "./buddy-studio-purchase.ts";
 import { buddyDraftPayload, type BuddyDraftControls } from "./buddy-studio-selection.ts";
-import { captureStudioFocus, focusStudioTarget, studioMutationMessage } from "./buddy-studio-shell.ts";
+import { captureStudioFocus, focusStudioTarget, studioMutationMessage, type createStudioAnnouncements } from "./buddy-studio-shell.ts";
+
+export const StudioAnnouncements = createContext<ReturnType<typeof createStudioAnnouncements> | null>(null);
 
 export function studioPrimaryAction(category: Category, status: OutfitPurchase["status"], options: {
   selected?: Pick<ShopItem, "owned" | "equipped">;
@@ -35,6 +37,9 @@ export function BuddyStudioCatalog({ world, unavailable, buddy, headingId, previ
   purchase: OutfitPurchase;
 }) {
   const id = useId();
+  const announcements = useContext(StudioAnnouncements);
+  const resultRegion = useRef<HTMLSpanElement>(null);
+  const mutationRunning = useRef(false);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const [category, setCategory] = useState<Category>(defaultCategory);
   const [selection, setSelection] = useState<Selection>({});
@@ -94,9 +99,14 @@ export function BuddyStudioCatalog({ world, unavailable, buddy, headingId, previ
   }
 
   async function finishMutation(operation: () => Promise<PurchaseFeedback | undefined>) {
+    if (mutationRunning.current) return;
+    mutationRunning.current = true;
     const version = feedbackVersion.current;
-    const result = await operation();
-    if (!result || !mounted.current) return;
+    const announce = announcements?.begin(resultRegion.current);
+    const result = await operation().finally(() => { mutationRunning.current = false; });
+    if (!result) return;
+    announce?.(feedbackLabels[result]);
+    if (!mounted.current) return;
     if (version === feedbackVersion.current) {
       if (result === "buddy-saved" && buddySubmitted.current) {
         buddy.onSaved(buddySubmitted.current);
@@ -162,7 +172,10 @@ export function BuddyStudioCatalog({ world, unavailable, buddy, headingId, previ
 
   return (
     <>
-      <span className="sr-only" role="status" aria-atomic="true">{mutationMessage}</span>
+      <span className="sr-only" role="status" aria-atomic="false">
+        <span>{purchase.status === "pending" ? feedbackLabels.pending : ""}</span>
+        <span ref={resultRegion} />
+      </span>
       <div className="buddy-catalog-tabs" role="tablist" aria-labelledby={headingId}>
         {categories.map((tab, index) => (
           <button key={tab} type="button" role="tab" ref={(node) => { tabs.current[index] = node; }}

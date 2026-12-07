@@ -91,6 +91,50 @@ export function studioMutationMessage<Key extends string>(
   return key ? messages[key] : "";
 }
 
+export function createStudioAnnouncements(
+  studioOpen: () => boolean,
+  meRegion: () => HTMLElement | null,
+) {
+  let generation = 0;
+  let pending: string | undefined;
+  let previousRegion: HTMLElement | null = null;
+
+  function publish(region: HTMLElement | null, message: string) {
+    if (!region?.isConnected || region.closest("[inert], [hidden]")) return false;
+    region.replaceChildren(message);
+    previousRegion = region;
+    return true;
+  }
+
+  function flush() {
+    if (pending && !studioOpen() && publish(meRegion(), pending)) pending = undefined;
+  }
+
+  function reset() {
+    generation += 1;
+    pending = undefined;
+    previousRegion?.replaceChildren();
+    previousRegion = null;
+  }
+
+  return {
+    begin(origin: HTMLElement | null) {
+      reset();
+      const operation = generation;
+      let completed = false;
+      return (message: string) => {
+        if (!message || completed || operation !== generation) return;
+        completed = true;
+        if (studioOpen() && publish(origin, message)) return;
+        pending = message;
+        flush();
+      };
+    },
+    flush,
+    reset,
+  };
+}
+
 function restoreMeFocus(view: Window, opener: HTMLElement, page: HTMLElement | null) {
   for (const element of [opener, ...[".me-change-look", ".me-settings-link"]
     .map((selector) => page?.querySelector<HTMLElement>(selector))]) {

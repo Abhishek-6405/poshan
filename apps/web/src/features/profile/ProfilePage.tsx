@@ -41,6 +41,8 @@ import { createOutfitPurchase, type PurchaseStatus } from "./buddy-studio-purcha
 import { confirmedStageClothes } from "./buddy-studio-state.ts";
 import { buddyDraftPayload } from "./buddy-studio-selection.ts";
 import { planStudioNavigation } from "./buddy-studio-navigation.ts";
+import { StudioAnnouncements } from "./BuddyStudioCatalog.tsx";
+import { createStudioAnnouncements } from "./buddy-studio-shell.ts";
 
 export function ProfilePage() {
   useLocale();
@@ -48,6 +50,9 @@ export function ProfilePage() {
   const { world, error: worldError, setWorld, getSnapshot } = useWorld();
   const purchaseMounted = useRef(false);
   const studioOpen = useRef(false);
+  const meAnnouncement = useRef<HTMLSpanElement>(null);
+  const [announcements] = useState(() =>
+    createStudioAnnouncements(() => studioOpen.current, () => meAnnouncement.current));
   const dashboardRequest = useRef(0);
   const [dash, setDash] = useState<DashboardToday | null>(null);
   async function refreshBuddyDashboard() {
@@ -92,12 +97,6 @@ export function ProfilePage() {
       status: (status) => { if (purchaseMounted.current) setPurchaseStatus(status); },
       onConfirmed: (result) => {
         if (result === "buddy-saved" && purchaseMounted.current) void refreshBuddyDashboard().catch(() => {});
-        if (purchaseMounted.current && !studioOpen.current) {
-          const message = result === "owned" ? t("Outfit is now owned.") :
-            result === "equipped" ? t("Outfit equipped.") :
-              result === "unequipped" ? t("Outfit unequipped.") : t("Buddy saved.");
-          useToastStore.getState().show({ message });
-        }
       },
     });
   });
@@ -106,6 +105,19 @@ export function ProfilePage() {
     return () => { purchaseMounted.current = false; };
   }, []);
   const [studioOpener, setStudioOpener] = useState<HTMLButtonElement | null>(null);
+  const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    const unsubscribe = useAuthStore.subscribe((state, previous) => {
+      if (state.user?.id !== previous.user?.id) announcements.reset();
+    });
+    return () => {
+      unsubscribe();
+      announcements.reset();
+    };
+  }, [announcements]);
+  useEffect(() => {
+    if (!studioOpener) announcements.flush();
+  }, [announcements, studioOpener, picking]);
   const me = useAuthStore((s) => s.me);
   const navigate = useNavigate();
   const location = useLocation();
@@ -117,7 +129,6 @@ export function ProfilePage() {
     setStudioOpener(opener);
   }, []);
   const [stats, setStats] = useState({ daysLogged: 0, badges: 0 });
-  const [picking, setPicking] = useState(false);
   const [buddy, setBuddy] = useState<BuddySettings>({
     buddyType: me?.companion?.buddyType ?? "MANGO",
     buddyName: me?.companion?.buddyName ?? t("Mango ji"),
@@ -148,7 +159,10 @@ export function ProfilePage() {
     setError("");
     const result = await (refresh ? purchase.refresh() : purchase.saveBuddy(buddy));
     if (!purchaseMounted.current) return;
-    if (result === "buddy-saved") setPicking(false);
+    if (result === "buddy-saved") {
+      useToastStore.getState().show({ message: t("Buddy saved.") });
+      setPicking(false);
+    }
     if (result === "buddy-unconfirmed") setError(t("Could not save buddy"));
   }
   async function download() {
@@ -204,6 +218,7 @@ export function ProfilePage() {
   if (picking)
     return (
       <main className="app-page">
+        <span ref={meAnnouncement} className="sr-only" role="status" aria-atomic="true" />
         <button
           className="text-left min-h-11"
           onClick={() => setPicking(false)}
@@ -224,22 +239,25 @@ export function ProfilePage() {
     );
   return (
     <main className="app-page">
-      <MeHeader
-        name={me.user.displayName}
-        buddyName={buddyName}
-        buddyType={buddyType}
-        stage={stage}
-        changeLookRef={changeLook}
-        onChangeLook={openStudio}
-        studioOpener={studioOpener}
-        onCloseStudio={() => { studioOpen.current = false; setStudioOpener(null); }}
-        streak={dash?.streak.current ?? 0}
-        coins={world?.balance ?? null}
-        world={world}
-        purchase={{ ...purchase, status: purchaseStatus }}
-        catalogueUnavailable={Boolean(worldError)}
-        clothes={confirmedStageClothes(world)}
-      />
+      <span ref={meAnnouncement} className="sr-only" role="status" aria-atomic="true" />
+      <StudioAnnouncements.Provider value={announcements}>
+        <MeHeader
+          name={me.user.displayName}
+          buddyName={buddyName}
+          buddyType={buddyType}
+          stage={stage}
+          changeLookRef={changeLook}
+          onChangeLook={openStudio}
+          studioOpener={studioOpener}
+          onCloseStudio={() => { studioOpen.current = false; setStudioOpener(null); }}
+          streak={dash?.streak.current ?? 0}
+          coins={world?.balance ?? null}
+          world={world}
+          purchase={{ ...purchase, status: purchaseStatus }}
+          catalogueUnavailable={Boolean(worldError)}
+          clothes={confirmedStageClothes(world)}
+        />
+      </StudioAnnouncements.Provider>
       <Card title={t("Progress")}>
         <dl className="grid grid-cols-3 gap-2 text-center">
           {[
