@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Link } from "react-router-dom";
 import { Settings, Shirt } from "lucide-react";
 import type { BuddyType, WorldState } from "@poshan/shared";
@@ -10,7 +10,7 @@ import { collapsedCameraForProgress, headerMetrics, HERO_COLLAPSE_DISTANCE, scro
 import "./me-studio.css";
 
 export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clothes, onChangeLook, studioOpener, onCloseStudio,
-  world, catalogueUnavailable, purchase }: {
+  world, catalogueUnavailable, purchase, changeLookRef }: {
   name: string;
   buddyName: string;
   buddyType: BuddyType;
@@ -22,6 +22,7 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
   catalogueUnavailable: boolean;
   clothes: StageClothes;
   onChangeLook: (opener: HTMLButtonElement) => void;
+  changeLookRef: Ref<HTMLButtonElement>;
   studioOpener: HTMLButtonElement | null;
   onCloseStudio: () => void;
 }) {
@@ -114,7 +115,7 @@ export function MeHeader({ name, buddyName, buddyType, stage, streak, coins, clo
             <span>{t("{{value1}}-day streak", { value1: streak })}</span>
             <span>{t("{{value1}} coins", { value1: coins ?? "—" })}</span>
           </div>
-          <button className="me-change-look" type="button" aria-haspopup="dialog"
+          <button ref={changeLookRef} className="me-change-look" type="button" aria-haspopup="dialog"
             onClick={(event) => onChangeLook(event.currentTarget)}>
             <Shirt size={17} aria-hidden="true" />
             {t("Change look")}

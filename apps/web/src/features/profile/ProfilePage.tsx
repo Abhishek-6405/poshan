@@ -1,8 +1,8 @@
 import { errorMessage } from "../../i18n/index.ts";
 import { t, useLocale } from "../../i18n/index.ts";
 import { setLanguage } from "../../i18n/index.ts";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ChevronRight, Download, LogOut, Trash2 } from "lucide-react";
 import {
   UpdateProfileRequestSchema,
@@ -40,6 +40,7 @@ import { MeHeader } from "./MeHeader.tsx";
 import { createOutfitPurchase, type PurchaseStatus } from "./buddy-studio-purchase.ts";
 import { confirmedStageClothes } from "./buddy-studio-state.ts";
 import { buddyDraftPayload } from "./buddy-studio-selection.ts";
+import { planStudioNavigation } from "./buddy-studio-navigation.ts";
 
 export function ProfilePage() {
   useLocale();
@@ -107,6 +108,14 @@ export function ProfilePage() {
   const [studioOpener, setStudioOpener] = useState<HTMLButtonElement | null>(null);
   const me = useAuthStore((s) => s.me);
   const navigate = useNavigate();
+  const location = useLocation();
+  const changeLook = useRef<HTMLButtonElement>(null);
+  const handledStudioKey = useRef<string | null>(null);
+  const openStudio = useCallback((opener: HTMLButtonElement) => {
+    if (studioOpen.current) return;
+    studioOpen.current = true;
+    setStudioOpener(opener);
+  }, []);
   const [stats, setStats] = useState({ daysLogged: 0, badges: 0 });
   const [picking, setPicking] = useState(false);
   const [buddy, setBuddy] = useState<BuddySettings>({
@@ -114,6 +123,20 @@ export function ProfilePage() {
     buddyName: me?.companion?.buddyName ?? t("Mango ji"),
   });
   const [error, setError] = useState("");
+  const studioReady = Boolean(me?.onboardingCompleted && (me.companion ?? dash?.companion)) && !picking;
+  useEffect(() => {
+    const opener = changeLook.current;
+    const plan = planStudioNavigation(location, {
+      ready: studioReady,
+      openerAvailable: Boolean(opener?.isConnected),
+      alreadyOpen: studioOpen.current,
+      handledKey: handledStudioKey.current,
+    });
+    if (!plan) return;
+    handledStudioKey.current = location.key;
+    if (plan.open && opener) openStudio(opener);
+    void navigate(plan.to, plan.options);
+  }, [location, navigate, openStudio, studioReady]);
   useEffect(() => {
     void refreshBuddyDashboard().catch(() => {});
     api
@@ -207,7 +230,8 @@ export function ProfilePage() {
         buddyName={buddyName}
         buddyType={buddyType}
         stage={stage}
-        onChangeLook={(opener) => { studioOpen.current = true; setStudioOpener(opener); }}
+        changeLookRef={changeLook}
+        onChangeLook={openStudio}
         studioOpener={studioOpener}
         onCloseStudio={() => { studioOpen.current = false; setStudioOpener(null); }}
         streak={dash?.streak.current ?? 0}
