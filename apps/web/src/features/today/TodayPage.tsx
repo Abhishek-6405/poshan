@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Menu, Zap } from "lucide-react";
 import { errorMessage, foodName } from "../../i18n/index.ts";
 import { t, useLocale, locale } from "../../i18n/index.ts";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   addDays,
   type DaySummary,
@@ -30,10 +30,14 @@ import { DiaryCopySheet } from "./DiaryCopySheet.tsx";
 import {
   copySequentially,
   copyTimestamp,
+  dateRoute,
   dateText,
   hasIdenticalMeal,
+  loggingDate,
   mealGroups,
   mealTime,
+  submitForDay,
+  validLoggingDate,
 } from "./diary.ts";
 import { mealsToRecipeDraft } from "../recipes/recipe-draft.ts";
 
@@ -51,7 +55,15 @@ export function TodayPage() {
   const timezone = useTimezone();
   const today = todayIn(timezone);
   const [tab, setTab] = useState<"day" | "recent">("day");
-  const [date, setDate] = useState(today);
+  const [params, setParams] = useSearchParams();
+  const explicitDate = loggingDate(params);
+  const date = explicitDate ?? today;
+  const validDate = validLoggingDate(explicitDate, today);
+  function setDate(day: string) {
+    const next = new URLSearchParams(params);
+    next.set("date", day);
+    setParams(next, { replace: true });
+  }
 
   return (
     <main className="diary-page mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8 pb-24">
@@ -92,10 +104,20 @@ export function TodayPage() {
           </button>
         ))}
       </div>
-      {tab === "day" ? (
+      {!validDate ? (
+        <div>
+          <p role="alert">{t("Choose a valid logging date.")}</p>
+          <button type="button" onClick={() => setDate(today)}>{t("Today")}</button>
+        </div>
+      ) : tab === "day" ? (
         <DayView date={date} setDate={setDate} today={today} />
       ) : (
-        <RecentView today={today} />
+        <>
+          {explicitDate !== null && (
+            <p className="text-sm text-muted">{t("Logging for {{date}}", { date: dateText(explicitDate, locale(), { dateStyle: "long" }) })}</p>
+          )}
+          <RecentView today={today} loggingDay={explicitDate} />
+        </>
       )}
     </main>
   );
@@ -271,7 +293,7 @@ function DayView({
       );
       return;
     }
-    navigate("/recipes/new", { state: { recipeDraft: draft } });
+    navigate(dateRoute("/recipes/new", date), { state: { recipeDraft: draft } });
   }
 
   /** One logMealAgain call per meal, in order; failures stay selected for Retry. */
@@ -445,7 +467,7 @@ function DayView({
         ) : null}
       </section>
 
-      {date === today && !selecting ? <TextLogBox onLogged={acceptDay} /> : null}
+      {date === today && !selecting ? <TextLogBox loggingDay={date} onLogged={acceptDay} /> : null}
 
       {day && groups.map(({ meal, items, totals }) => (
         <section key={meal.id} className="card diary-meal">
@@ -478,13 +500,13 @@ function DayView({
       {day && groups.length === 0 && <p className="card text-muted">{t("Nothing yet.")}</p>}
 
       {!selecting && <Link
-        to="/foods"
+        to={dateRoute("/foods", date)}
         className="flex min-h-12 items-center justify-center rounded-2xl bg-indicator-amber-600 px-4 py-3 font-semibold text-primary-foreground transition hover:bg-indicator-amber-700"
       >
         {t("+ Add food")}
       </Link>}
       {!selecting && <Link
-        to="/recipes"
+        to={dateRoute("/recipes", date)}
         className="flex min-h-12 items-center justify-center rounded-2xl border border-control-border bg-surface px-4 py-3 font-semibold text-label-stone-800"
       >
         {t("My recipes")}
@@ -655,7 +677,7 @@ function ItemRow({
   );
 }
 
-function RecentView({ today }: { today: string }) {
+function RecentView({ today, loggingDay }: { today: string; loggingDay: string | null }) {
   useLocale();
   const timezone = useTimezone();
   const [meals, setMeals] = useState<MealLog[] | null>(null);
@@ -674,10 +696,10 @@ function RecentView({ today }: { today: string }) {
   async function logAgain(meal: MealLog) {
     setBusyId(meal.id);
     try {
-      const res = await api.logMealAgain({
+      const res = await submitForDay({
         sourceMealLogId: meal.id,
         mealType: currentMealType(timezone),
-      });
+      }, loggingDay, timezone, (body) => api.logMealAgain(body));
       if (res.meal) setMeals((prev) => (prev ? [res.meal!, ...prev] : prev));
       announceRewards(
         res.rewards,

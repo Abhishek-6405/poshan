@@ -11,6 +11,7 @@ import {
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { useAuthStore } from "../../lib/api.ts";
 import { t, useLocale } from "../../i18n/index.ts";
+import { dateRoute } from "../today/diary.ts";
 
 type TorchCapabilities = MediaTrackCapabilities & { torch?: boolean };
 type TorchConstraint = MediaTrackConstraintSet & { torch: boolean };
@@ -18,9 +19,11 @@ type TorchConstraint = MediaTrackConstraintSet & { torch: boolean };
 export function SnapLogCamera({
   onCapture,
   onGallery,
+  loggingDay,
 }: {
   onCapture: (file: File) => void;
   onGallery: () => void;
+  loggingDay: string | null;
 }) {
   useLocale();
   const video = useRef<HTMLVideoElement>(null);
@@ -207,11 +210,11 @@ export function SnapLogCamera({
           <Camera size={17} />
           {t("Photo")}
         </button>
-        <Link to="/foods?tab=scan" className="snaplog-mode">
+        <Link to={dateRoute("/foods?tab=scan", loggingDay)} className="snaplog-mode">
           <ScanBarcode size={17} />
           {t("Barcode")}
         </Link>
-        <Link to="/today#type" className="snaplog-mode">
+        <Link to={loggingDay === null ? "/today#type" : dateRoute("/foods?tab=describe", loggingDay)} className="snaplog-mode">
           <TextCursorInput size={17} />
           {t("Describe")}
         </Link>

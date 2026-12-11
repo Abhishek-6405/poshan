@@ -1,4 +1,7 @@
 {
+  "Choose a valid logging date.": "खाना दर्ज करने के लिए सही तारीख चुनें।",
+  "The meal was returned for a different day. Check Food Log before trying again.": "भोजन किसी दूसरी तारीख के लिए दर्ज हुआ है। फिर से कोशिश करने से पहले भोजन लॉग देखें।",
+  "Logging for {{date}}": "इस तारीख के लिए दर्ज कर रहे हैं: {{date}}",
   "coinAmount": "{{count}} सिक्के",
   "coinAmount_one": "{{count}} सिक्का",
   "coinAmount_other": "{{count}} सिक्के",

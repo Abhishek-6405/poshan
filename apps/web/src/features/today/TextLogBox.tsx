@@ -1,3 +1,4 @@
+import type { CreateMealRequest, MealResponse } from "@poshan/shared";
 import { errorMessage } from "../../i18n/index.ts";
 import { foodName } from "../../i18n/index.ts";
 import { t, useLocale } from "../../i18n/index.ts";
@@ -13,6 +14,7 @@ import {
 } from "@poshan/shared";
 import { MealTypePicker } from "../../components/MealTypePicker.tsx";
 import { api } from "../../lib/api.ts";
+import { dateRoute, submitForDay } from "./diary.ts";
 import { currentMealType, useTimezone } from "../../lib/day.ts";
 import { unitLabel } from "../../lib/labels.ts";
 import { cheer } from "../../lib/toast.ts";
@@ -71,8 +73,12 @@ function unitOptions(s: ParsedMealSuggestion) {
 /** Type what you ate, check the matches, then log them. Nothing is saved until you confirm. */
 export function TextLogBox({
   onLogged,
+  loggingDay = null,
+  createMeal,
 }: {
   onLogged: (day: DaySummary) => void;
+  loggingDay?: string | null;
+  createMeal?: (body: CreateMealRequest) => Promise<MealResponse>;
 }) {
   useLocale();
   const timezone = useTimezone();
@@ -166,7 +172,7 @@ export function TextLogBox({
     setBusy(true);
     setError(null);
     try {
-      const res = await api.createMeal({
+      const body: CreateMealRequest = {
         mealType,
         items: chosen.map((r) => ({
           foodId: r.suggestion.food!.id,
@@ -175,7 +181,8 @@ export function TextLogBox({
           glassSizeMl: r.unitName === "glass" ? r.glassSizeMl : undefined,
           addedFatGrams: r.addedFatGrams,
         })),
-      });
+      };
+      const res = await (createMeal ? createMeal(body) : submitForDay(body, loggingDay, timezone, (request) => api.createMeal(request)));
       onLogged(res.day);
       setRows(null);
       setText("");
@@ -203,7 +210,7 @@ export function TextLogBox({
         </label>
         <div className="flex items-center gap-1">
           <Link
-            to="/photo"
+            to={dateRoute("/photo", loggingDay)}
             aria-label={t("Log with a photo")}
             title={t("Log with a photo")}
             className="icon-button"

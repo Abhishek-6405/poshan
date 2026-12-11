@@ -1,8 +1,8 @@
 import { errorMessage } from "../../i18n/index.ts";
 import { foodName } from "../../i18n/index.ts";
-import { t, useLocale } from "../../i18n/index.ts";
+import { locale, t, useLocale } from "../../i18n/index.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   recipeNutrition,
   roundSnapshotForDisplay,
@@ -10,11 +10,13 @@ import {
   sortPortionUnits,
   type FoodDetail,
   type FoodSummary,
-  type MealType,
+  type CreateMealRequest,
   type Recipe,
   type ServingUnit,
 } from "@poshan/shared";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue.ts";
+import { todayIn, useTimezone } from "../../lib/day.ts";
+import { dateRoute, dateText, loggingDate, submitForDay, validLoggingDate } from "../today/diary.ts";
 import { api } from "../../lib/api.ts";
 import { unitLabel } from "../../lib/labels.ts";
 import { cheer, useToastStore } from "../../lib/toast.ts";
@@ -43,6 +45,11 @@ function unitsWithGrams(units: ServingUnit[]): ServingUnit[] {
 
 export function RecipesListPage() {
   useLocale();
+  const [params] = useSearchParams();
+  const loggingDay = loggingDate(params);
+  const timezone = useTimezone();
+  const validDay = validLoggingDate(loggingDay, todayIn(timezone));
+  const diaryRoute = dateRoute("/today", loggingDay);
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [logging, setLogging] = useState<Recipe | null>(null);
@@ -56,18 +63,18 @@ export function RecipesListPage() {
       );
   }, []);
 
-  async function log(input: {
-    recipeId: string;
-    servings: number;
-    mealType: MealType;
-  }) {
-    const res = await api.createMeal({
-      mealType: input.mealType,
-      items: [{ recipeId: input.recipeId, servings: input.servings }],
-    });
+  async function log(body: CreateMealRequest) {
+    const res = await submitForDay(body, loggingDay, timezone, (request) => api.createMeal(request));
     setLogging(null);
     announceRewards(res.rewards, cheer());
   }
+
+  if (!validDay) return (
+    <main className="app-page">
+      <p role="alert">{t("Choose a valid logging date.")}</p>
+      <Link to={diaryRoute}>{t("Food Log")}</Link>
+    </main>
+  );
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8">
@@ -76,14 +83,17 @@ export function RecipesListPage() {
           {t("My recipes")}
         </h1>
         <Link
-          to="/today"
+          to={diaryRoute}
           className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
         >
           {t("← Food log")}
         </Link>
       </div>
+      {loggingDay !== null && (
+        <p className="text-sm text-muted">{t("Logging for {{date}}", { date: dateText(loggingDay, locale(), { day: "numeric", month: "long", year: "numeric" }) })}</p>
+      )}
       <Link
-        to="/recipes/new"
+        to={dateRoute("/recipes/new", loggingDay)}
         className="flex min-h-12 items-center justify-center rounded-2xl bg-indicator-amber-600 px-4 py-3 font-semibold text-primary-foreground transition hover:bg-indicator-amber-700"
       >
         {t("+ New recipe")}
@@ -123,7 +133,7 @@ export function RecipesListPage() {
                 </div>
                 <div className="flex shrink-0 gap-1">
                   <Link
-                    to={`/recipes/${recipe.id}`}
+                    to={dateRoute(`/recipes/${recipe.id}`, loggingDay)}
                     className="flex min-h-10 items-center rounded-xl px-3 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
                   >
                     {t("Edit")}
@@ -169,6 +179,7 @@ export function RecipeBuilderPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const recipesRoute = dateRoute("/recipes", loggingDate(new URLSearchParams(location.search)));
   const showToast = useToastStore((s) => s.show);
   const [name, setName] = useState("");
   const [servingsText, setServingsText] = useState("4");
@@ -345,7 +356,7 @@ export function RecipeBuilderPage() {
           ? t("Recipe updated.")
           : t("Recipe saved! {{value1}}", { value1: cheer() }),
       });
-      navigate("/recipes", { replace: true });
+      navigate(recipesRoute, { replace: true });
     } catch (err) {
       setError(errorText(err, t("Could not save this recipe")));
       setSaving(false);
@@ -358,7 +369,7 @@ export function RecipeBuilderPage() {
     try {
       await api.deleteRecipe(id);
       showToast({ message: t("Recipe deleted.") });
-      navigate("/recipes", { replace: true });
+      navigate(recipesRoute, { replace: true });
     } catch (err) {
       setError(errorText(err, t("Could not delete this recipe")));
     }
@@ -384,7 +395,7 @@ export function RecipeBuilderPage() {
           {id ? t("Edit recipe") : t("New recipe")}
         </h1>
         <Link
-          to="/recipes"
+          to={recipesRoute}
           className="min-h-11 rounded-2xl px-3 py-2 text-sm font-semibold text-label-amber-800 hover:bg-tint-amber-50"
         >
           {t("Cancel")}

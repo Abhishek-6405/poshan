@@ -10,6 +10,7 @@ import {
   type MealType,
   type MyFoodInput,
 } from "@poshan/shared";
+import type { CreateMealRequest, MealResponse } from "@poshan/shared";
 import { api } from "../../lib/api.ts";
 import { t, useLocale, errorMessage } from "../../i18n/index.ts";
 import { FoodIcon } from "../../components/FoodIcon.tsx";
@@ -48,9 +49,11 @@ function parseQuickAddField(text: string, max: number): number | null {
 
 export function QuickAddForm({
   mealType,
+  createMeal,
   onLogged,
 }: {
   mealType: MealType;
+  createMeal: (body: CreateMealRequest) => Promise<MealResponse>;
   onLogged: () => void;
 }) {
   useLocale();
@@ -92,7 +95,7 @@ export function QuickAddForm({
     setBusy(true);
     setError("");
     try {
-      await api.createMeal({
+      await createMeal({
         mealType,
         items: [
           {

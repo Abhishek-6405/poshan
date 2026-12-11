@@ -1,4 +1,74 @@
-import type { MealItem, MealLog } from "@poshan/shared";
+import { isValidLocalDate, localDateOf, type MealItem, type MealLog } from "@poshan/shared";
+
+export function loggingDate(params: URLSearchParams): string | null {
+  const dates = params.getAll("date");
+  return dates.length > 1 ? "" : dates[0] ?? null;
+}
+
+export function dateRoute(path: string, date: string | null): string {
+  if (date === null) return path;
+  const url = new URL(path, "https://poshan.invalid");
+  url.searchParams.set("date", date);
+  return url.pathname + url.search + url.hash;
+}
+
+export function validLoggingDate(date: string | null, today: string): boolean {
+  return date === null || (isValidLocalDate(date) && date <= today);
+}
+
+export function loggingTimestamp(date: string | null, timezone: string, now = new Date()): string | undefined {
+  if (date === null) return undefined;
+  const today = localDateOf(now, timezone);
+  if (validLoggingDate(date, today)) {
+    const instant = date === today ? now.toISOString() : zonedTimeToIso(date, 12, 0, 0, timezone);
+    if (localDateOf(new Date(instant), timezone) === date) return instant;
+  }
+  throw new Error("Choose a valid logging date.");
+}
+
+export async function submitForDay<Body extends object, Result extends { day: { date: string } }>(
+  body: Body,
+  date: string | null,
+  timezone: string,
+  write: (request: Body & { loggedAt?: string }) => Promise<Result>,
+  now?: Date,
+): Promise<Result> {
+  const loggedAt = loggingTimestamp(date, timezone, now);
+  const result = await write(loggedAt ? { ...body, loggedAt } : body);
+  if (date !== null && result.day.date !== date) {
+    throw new Error("The meal was returned for a different day. Check Food Log before trying again.");
+  }
+  return result;
+}
+
+export function createDaySummaryGate() {
+  let key = "";
+  let readVersion = 0;
+  let writeVersion = 0;
+  return {
+    select(nextKey: string) {
+      if (key === nextKey) return;
+      key = nextKey;
+      readVersion += 1;
+      writeVersion += 1;
+    },
+    isSelected: (selectedKey: string) => selectedKey === key,
+    cancelReads: () => { readVersion += 1; },
+    startRead(selectedKey: string) {
+      const version = ++readVersion;
+      return () => selectedKey === key && version === readVersion;
+    },
+    startWrite(selectedKey: string) {
+      const version = ++writeVersion;
+      return () => {
+        if (selectedKey !== key) return "ignore";
+        if (version !== writeVersion) return "refresh";
+        readVersion += 1;
+        return "adopt";
+      };
+    },
+  };
+}
 
 export function shiftDate(date: string, days: number): string {
   const value = new Date(`${date}T12:00:00Z`);

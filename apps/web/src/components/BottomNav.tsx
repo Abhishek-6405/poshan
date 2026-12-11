@@ -3,6 +3,7 @@ import { BookOpen, Ellipsis, Home, Plus, TrendingUp } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "../lib/api.ts";
 import { HomeFoodSearchBar } from "./HomeFoodSearchBar.tsx";
+import { dateRoute, loggingDate } from "../features/today/diary.ts";
 export function BottomNav() {
   useLocale();
   const me = useAuthStore((state) => state.me);
@@ -13,6 +14,10 @@ export function BottomNav() {
   if (location.pathname.startsWith("/story/") || location.pathname === "/photo")
     return null;
   if (!me?.onboardingCompleted) return null;
+  const path = location.pathname;
+  const relatedDate = path === "/today" || path === "/foods" || path === "/recipes" || path.startsWith("/recipes/")
+    ? loggingDate(new URLSearchParams(location.search))
+    : null;
   return (
     <>
       {location.pathname === "/" && <HomeFoodSearchBar />}
@@ -21,11 +26,11 @@ export function BottomNav() {
         <Home size={20} strokeWidth={1.75} />
         {t("Home")}
       </NavLink>
-      <NavLink to="/today">
+      <NavLink to={dateRoute("/today", relatedDate)}>
         <BookOpen size={20} strokeWidth={1.75} />
         {t("Food Log")}
       </NavLink>
-      <Link to="/foods?tab=search" className="log-action" aria-label={t("Log food")}>
+      <Link to={dateRoute("/foods?tab=search", path === "/today" ? relatedDate : null)} className="log-action" aria-label={t("Log food")}>
         <Plus size={28} strokeWidth={1.75} />
       </Link>
       <NavLink to="/progress">

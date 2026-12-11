@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import {
   roundSnapshotForDisplay,
   scaleSnapshot,
+  type CreateMealRequest,
   type MealType,
   type Recipe,
   type RecipeSummary,
@@ -13,8 +14,6 @@ import { api } from "../../lib/api.ts";
 import { MealTypePicker } from "../../components/MealTypePicker.tsx";
 import { currentMealType, useTimezone } from "../../lib/day.ts";
 import { unitLabel } from "../../lib/labels.ts";
-import { cheer } from "../../lib/toast.ts";
-import { announceRewards } from "../../lib/rewards.ts";
 import {
   explodeRecipe,
   MAX_MEAL_ITEMS,
@@ -28,11 +27,7 @@ export function RecipeLogSheet({
 }: {
   recipe: RecipeSummary;
   onClose: () => void;
-  onLog: (input: {
-    recipeId: string;
-    servings: number;
-    mealType: MealType;
-  }) => Promise<void>;
+  onLog: (body: CreateMealRequest) => Promise<void>;
 }) {
   useLocale();
   const timezone = useTimezone();
@@ -103,14 +98,9 @@ export function RecipeLogSheet({
           setSaving(false);
           return;
         }
-        const res = await api.createMeal({
-          mealType,
-          items: exploded.items,
-        });
-        announceRewards(res.rewards, cheer());
-        onClose();
+        await onLog({ mealType, items: exploded.items });
       } else {
-        await onLog({ recipeId: recipe.id, servings, mealType });
+        await onLog({ mealType, items: [{ recipeId: recipe.id, servings }] });
       }
     } catch (err) {
       setError(

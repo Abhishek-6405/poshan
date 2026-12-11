@@ -147,6 +147,55 @@ describe('MealsService', () => {
     expect(result.meal?.items[0].isQuickAdd).toBe(true);
   });
 
+  it('stores historical creates on their local day with historical totals and no engagement call', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-09T18:31:00Z'));
+    try {
+      const today = mealRow({ localDate: new Date('2026-12-10T00:00:00Z') });
+      prisma.mealLog.findMany.mockImplementation(async ({ where }) => {
+        if (where.localDate.toISOString().startsWith('2026-12-10')) return [today];
+        const inserted = await prisma.mealLog.create.mock.results[0]?.value;
+        return inserted ? [inserted] : [];
+      });
+      const before = await service.getDay(USER_ID, '2026-12-10');
+      const result = await service.create(USER_ID, {
+        mealType: 'BREAKFAST',
+        loggedAt: '2026-12-09T07:00:00.000+05:30',
+        items: [{ quickAdd: true, energyKcal: 180, proteinG: 8, carbsG: 20, fatG: 6 }],
+      });
+      expect(createdData().localDate).toEqual(new Date('2026-12-09T00:00:00Z'));
+      expect(result.meal).toMatchObject({
+        mealType: 'BREAKFAST', localDate: '2026-12-09', isBackfilled: true,
+      });
+      expect(result.day).toMatchObject({
+        date: '2026-12-09',
+        totals: { energyKcal: 180, proteinG: 8, carbsG: 20, fatG: 6 },
+      });
+      expect(await service.getDay(USER_ID, '2026-12-10')).toEqual(before);
+      expect(engagement.recordActivity).not.toHaveBeenCalled();
+      expect(result.rewards).toBeUndefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('still evaluates rewards when an explicit timestamp belongs to local today', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-09T18:31:00Z'));
+    try {
+      const rewards = { xpGained: 10 };
+      engagement.recordActivity.mockResolvedValue(rewards);
+      const result = await service.create(USER_ID, {
+        mealType: 'SNACK',
+        loggedAt: new Date().toISOString(),
+        items: [{ quickAdd: true, energyKcal: 180, proteinG: 0, carbsG: 0, fatG: 0 }],
+      });
+      expect(result.meal).toMatchObject({ localDate: '2026-12-10', isBackfilled: false });
+      expect(engagement.recordActivity).toHaveBeenCalledWith(USER_ID, '2026-12-10');
+      expect(result.rewards).toEqual(rewards);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('rejects direct use of another user private food', async () => {
     prisma.food.findMany.mockResolvedValue([
       { id: FOOD_ID, ownerId: 'another-user' },

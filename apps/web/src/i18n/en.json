@@ -1,4 +1,7 @@
 {
+  "Choose a valid logging date.": "Choose a valid logging date.",
+  "The meal was returned for a different day. Check Food Log before trying again.": "The meal was returned for a different day. Check Food Log before trying again.",
+  "Logging for {{date}}": "Logging for {{date}}",
   "coinAmount": "{{count}} coins",
   "coinAmount_one": "{{count}} coin",
   "coinAmount_other": "{{count}} coins",

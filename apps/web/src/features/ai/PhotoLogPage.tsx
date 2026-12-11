@@ -1,9 +1,9 @@
 import { errorMessage } from "../../i18n/index.ts";
 import { foodName } from "../../i18n/index.ts";
-import { t, useLocale } from "../../i18n/index.ts";
+import { locale, t, useLocale } from "../../i18n/index.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
@@ -43,6 +43,8 @@ import {
 import { unitLabel } from "../../lib/labels.ts";
 import { FoodDataBadge } from "../foods/FoodBits.tsx";
 import { PhotoScanExperience } from "./PhotoScanExperience.tsx";
+import { todayIn } from "../../lib/day.ts";
+import { dateRoute, dateText, loggingDate, submitForDay, validLoggingDate } from "../today/diary.ts";
 import { SnapLogCamera } from "./SnapLogCamera.tsx";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { useAuthStore } from "../../lib/api.ts";
@@ -168,6 +170,16 @@ export function PhotoLogPage() {
   const reduceMotion = useReducedMotion();
   const timezone = useTimezone();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const loggingDay = loggingDate(params);
+  const returnRoute = loggingDay === null ? "/" : dateRoute("/today", loggingDay);
+  const foodSearchRoute = dateRoute("/foods", loggingDay);
+  const successTimer = useRef<number | undefined>(undefined);
+  const loggingContext = useRef(0);
+  useEffect(() => () => {
+    loggingContext.current += 1;
+    window.clearTimeout(successTimer.current);
+  }, [loggingDay]);
   const inputRef = useRef<HTMLInputElement>(null);
   const retainedPhoto = useRef<Blob | null>(null);
   const activeScan = useRef<string | null>(null);
@@ -354,7 +366,7 @@ export function PhotoLogPage() {
     retainedPhoto.current = null;
     setPreviewUrl(null);
     setError("");
-    if (search) navigate("/foods");
+    if (search) navigate(foodSearchRoute);
   }
 
   useEffect(() => {
@@ -586,10 +598,11 @@ export function PhotoLogPage() {
 
   async function confirm() {
     if (!chosen.length || unresolvedIncluded || busy || logged) return;
+    const context = loggingContext.current;
     setBusy(true);
     setError("");
     try {
-      const result = await api.createMeal({
+      const result = await submitForDay({
         mealType,
         cookingOilGrams: hasCookedItems
           ? (oilGrams as 2.5 | 5 | 10)
@@ -599,11 +612,12 @@ export function PhotoLogPage() {
           quantity: Number(row.quantityText),
           unitName: row.unitName,
         })),
-      });
+      }, loggingDay, timezone, (request) => api.createMeal(request));
+      if (context !== loggingContext.current) return;
       announceRewards(result.rewards, cheer());
       setLogged(true);
-      window.setTimeout(
-        () => navigate("/", { replace: true }),
+      successTimer.current = window.setTimeout(
+        () => navigate(returnRoute, { replace: true }),
         reduceMotion ? 0 : 650,
       );
     } catch (err) {
@@ -615,10 +629,17 @@ export function PhotoLogPage() {
     }
   }
 
+  if (!validLoggingDate(loggingDay, todayIn(timezone))) return (
+    <main className="app-page">
+      <p role="alert">{t("Choose a valid logging date.")}</p>
+      <Link to={returnRoute}>{t("Food Log")}</Link>
+    </main>
+  );
+
   if (!status) {
     return (
       <main className="snaplog-page">
-        <Link className="icon-button" to="/" aria-label={t("Back to Home")}>
+        <Link className="icon-button" to={returnRoute} aria-label={loggingDay === null ? t("Back to Home") : t("Food Log")}>
           <ArrowLeft size={22} />
         </Link>
         <p role="status">{error || t("Preparing photo scan…")}</p>
@@ -629,7 +650,7 @@ export function PhotoLogPage() {
   return (
     <main className="snaplog-page">
       <header className="snaplog-topbar">
-        <Link className="icon-button" to="/" aria-label={t("Back to Home")}>
+        <Link className="icon-button" to={returnRoute} aria-label={loggingDay === null ? t("Back to Home") : t("Food Log")}>
           <ArrowLeft size={22} />
         </Link>
         <h1 className="sr-only">{t("SnapLog")}</h1>
@@ -671,6 +692,9 @@ export function PhotoLogPage() {
           </span>
         </span>
       </header>
+      {loggingDay !== null && (
+        <p className="px-5 text-sm text-muted">{t("Logging for {{date}}", { date: dateText(loggingDay, locale(), { dateStyle: "long" }) })}</p>
+      )}
       {!status.available ? (
         <Card role="status" className="mx-4">
           <p className="font-semibold">
@@ -680,7 +704,7 @@ export function PhotoLogPage() {
             {t("Search for foods or type your meal instead.")}
           </p>
           <Link
-            to="/foods"
+            to={foodSearchRoute}
             className="mt-3 inline-flex min-h-11 items-center font-semibold text-mango-deep"
           >
             {t("Search foods")}
@@ -735,6 +759,7 @@ export function PhotoLogPage() {
           />
           {!previewUrl && (
             <SnapLogCamera
+              loggingDay={loggingDay}
               onCapture={(file) => void scan(file)}
               onGallery={() => inputRef.current?.click()}
             />

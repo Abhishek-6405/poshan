@@ -1,6 +1,6 @@
 import { errorMessage } from "../../i18n/index.ts";
 import { foodName } from "../../i18n/index.ts";
-import { t, useLocale } from "../../i18n/index.ts";
+import { locale, t, useLocale } from "../../i18n/index.ts";
 import {
   useCallback,
   useEffect,
@@ -17,6 +17,7 @@ import {
   MEAL_TYPES,
   calculatePortionNutrition,
   normalizeSearchText,
+  type CreateMealRequest,
   type DaySummary,
   type FoodHistory,
   type FoodDetail,
@@ -40,6 +41,7 @@ import { defaultPortionKcal, defaultQuantityFor } from "./portion.ts";
 import { RecipeLogSheet } from "./RecipeLogSheet.tsx";
 import { FoodIcon } from "../../components/FoodIcon.tsx";
 import { QuickAddForm } from "./FoodEntryForms.tsx";
+import { createDaySummaryGate, dateRoute, dateText, loggingDate, submitForDay, validLoggingDate } from "../today/diary.ts";
 import { TextLogBox } from "../today/TextLogBox.tsx";
 import { LOGGER_TABS, loggerTabFromParam, type LoggerTab } from "./logger-tabs.ts";
 import {
@@ -77,11 +79,10 @@ function errorText(err: unknown, fallback: string): string {
 
 export function FoodSearchPage() {
   useLocale();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const loggingDay = loggingDate(params);
   const navigate = useNavigate();
-  const [tab, setTab] = useState<LoggerTab>(() =>
-    loggerTabFromParam(params.get("tab")),
-  );
+  const tab = loggerTabFromParam(params.get("tab"));
   const [selected, setSelected] = useState<FoodDetail | null>(null);
   const timezone = useTimezone();
   const [mealType, setMealType] = useState<MealType>(() =>
@@ -90,16 +91,42 @@ export function FoodSearchPage() {
   const [history, setHistory] = useState<FoodHistory | null>(null);
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState("");
-  const [daySummary, setDaySummary] = useState<DaySummary | null>(null);
+  const today = todayIn(timezone);
+  const targetDay = loggingDay ?? today;
+  const validDay = validLoggingDate(loggingDay, today);
+  const diaryRoute = dateRoute("/today", loggingDay);
+  const [loadedSummary, setDaySummary] = useState<DaySummary | null>(null);
+  const daySummary = loadedSummary?.date === targetDay && loadedSummary.timezone === timezone ? loadedSummary : null;
+  const dateKey = `${timezone}|${targetDay}`;
+  const [summaries] = useState(createDaySummaryGate);
+  summaries.select(dateKey);
+
   const refreshTotals = useCallback(() => {
-    api
-      .getDay(todayIn(timezone))
-      .then(setDaySummary)
-      .catch(() => {});
-  }, [timezone]);
+    if (!validDay) return;
+    const isCurrent = summaries.startRead(dateKey);
+    void api.getDay(targetDay).then((day) => {
+      if (isCurrent() && day.date === targetDay && day.timezone === timezone) setDaySummary(day);
+    }).catch(() => {});
+  }, [dateKey, summaries, targetDay, timezone, validDay]);
   useEffect(() => {
     refreshTotals();
-  }, [refreshTotals]);
+    return summaries.cancelReads;
+  }, [refreshTotals, summaries]);
+
+  async function writeMeal(body: CreateMealRequest) {
+    const complete = summaries.startWrite(dateKey);
+    const result = await submitForDay(body, loggingDay, timezone, (request) => api.createMeal(request));
+    const action = complete();
+    if (action !== "ignore") {
+      // A late older write still changed the day, so read fresh totals instead of adopting its snapshot.
+      if (action === "refresh" || result.day.date !== targetDay || result.day.timezone !== timezone) {
+        refreshTotals();
+      } else {
+        setDaySummary(result.day);
+      }
+    }
+    return result;
+  }
   async function reloadHistory() {
     setHistory(await api.foodHistory());
   }
@@ -110,8 +137,8 @@ export function FoodSearchPage() {
       .catch(() => {});
   }, []);
   function afterLogged() {
+    if (!summaries.isSelected(dateKey)) return;
     setNotice(t("Meal logged!"));
-    refreshTotals();
     void reloadHistory().catch(() => {});
   }
   async function addDefault(
@@ -122,7 +149,7 @@ export function FoodSearchPage() {
     setAdding(true);
     setDetailError(null);
     try {
-      const result = await api.createMeal({
+      const result = await writeMeal({
         mealType,
         items: [
           {
@@ -178,7 +205,7 @@ export function FoodSearchPage() {
     setLoggingSelection(true);
     setSelectNotice("");
     try {
-      const res = await api.createMeal({
+      const res = await writeMeal({
         mealType,
         items: [...selection.values()].map((entry) => ({
           foodId: entry.foodId,
@@ -202,7 +229,7 @@ export function FoodSearchPage() {
     unitName,
     mealType,
   }: AddToLogInput) {
-    const res = await api.createMeal({
+    const res = await writeMeal({
       mealType,
       items: [{ foodId: food.id, quantity, unitName }],
     });
@@ -211,18 +238,11 @@ export function FoodSearchPage() {
     afterLogged();
   }
 
-  async function logRecipe(input: {
-    recipeId: string;
-    servings: number;
-    mealType: MealType;
-  }) {
-    const res = await api.createMeal({
-      mealType: input.mealType,
-      items: [{ recipeId: input.recipeId, servings: input.servings }],
-    });
+  async function logRecipe(body: CreateMealRequest) {
+    const result = await writeMeal(body);
     setSelectedRecipe(null);
-    announceRewards(res.rewards, cheer());
-    refreshTotals();
+    announceRewards(result.rewards, cheer());
+    afterLogged();
   }
 
   const loadFavorites = useCallback(async () => {
@@ -267,7 +287,9 @@ export function FoodSearchPage() {
   }, [loadFavorites]);
 
   function openTab(next: LoggerTab) {
-    setTab(next);
+    const updated = new URLSearchParams(params);
+    updated.set("tab", next);
+    setParams(updated, { replace: true });
   }
   // Load the Library lists the first time the tab opens.
   useEffect(() => {
@@ -315,6 +337,13 @@ export function FoodSearchPage() {
     if (favorites !== null) void loadFavorites();
   }
 
+  if (!validDay) return (
+    <main className="app-page">
+      <p role="alert">{t("Choose a valid logging date.")}</p>
+      <Link to={diaryRoute}>{t("Food Log")}</Link>
+    </main>
+  );
+
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col gap-4 px-4 py-8">
       <div className="flex min-w-0 items-center gap-2">
@@ -331,7 +360,7 @@ export function FoodSearchPage() {
         <button
           type="button"
           className="logger-totals"
-          onClick={() => navigate("/today")}
+          onClick={() => navigate(diaryRoute)}
           aria-label={t("Today's calories · open Food Log")}
         >
           {!daySummary
@@ -345,6 +374,9 @@ export function FoodSearchPage() {
         </button>
       </div>
 
+      {loggingDay !== null && (
+        <p className="text-sm text-muted">{t("Logging for {{date}}", { date: dateText(loggingDay, locale(), { day: "numeric", month: "long", year: "numeric" }) })}</p>
+      )}
       <div
         className="logger-tabs"
         role="tablist"
@@ -397,13 +429,13 @@ export function FoodSearchPage() {
         </p>
       )}
       {tab === "quick" && (
-        <QuickAddForm mealType={mealType} onLogged={afterLogged} />
+        <QuickAddForm mealType={mealType} createMeal={writeMeal} onLogged={afterLogged} />
       )}
       {tab === "describe" && (
         <>
-          <TextLogBox onLogged={afterLogged} />
+          <TextLogBox loggingDay={loggingDay} createMeal={writeMeal} onLogged={afterLogged} />
           <Link
-            to="/photo"
+            to={dateRoute("/photo", loggingDay)}
             className="inline-flex min-h-11 items-center gap-2 self-start rounded-2xl border border-control-border bg-surface px-4 font-semibold text-label-stone-800"
           >
             <Camera size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -491,6 +523,7 @@ export function FoodSearchPage() {
 
       {tab === "library" ? (
         <LibraryTab
+          loggingDay={loggingDay}
           favorites={favorites}
           favoritesError={favoritesError}
           myFoods={myFoods}
@@ -508,7 +541,7 @@ export function FoodSearchPage() {
         />
       ) : null}
 
-      {tab === "scan" ? <ScanTab onFound={setSelected} /> : null}
+      {tab === "scan" ? <ScanTab loggingDay={loggingDay} onFound={setSelected} /> : null}
 
       {selected ? (
         <FoodDetailSheet
@@ -973,6 +1006,7 @@ function libraryTypeLabel(type: LibraryEntryType): string {
 }
 
 function LibraryTab({
+  loggingDay,
   favorites,
   favoritesError,
   myFoods,
@@ -988,6 +1022,7 @@ function LibraryTab({
   onRefreshDay,
   onSearchTab,
 }: {
+  loggingDay: string | null;
   favorites: FoodSummary[] | null;
   favoritesError: string | null;
   myFoods: FoodDetail[] | null;
@@ -1185,7 +1220,7 @@ function LibraryTab({
               {t("Create my food")}
             </Link>
             <Link
-              to="/recipes"
+              to={dateRoute("/recipes", loggingDay)}
               className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-control-border px-3 font-semibold"
             >
               {t("My recipes")}
@@ -1205,7 +1240,7 @@ function LibraryTab({
           {t("My foods")}
         </Link>
         <Link
-          to="/recipes"
+          to={dateRoute("/recipes", loggingDay)}
           className="min-h-11 py-2 font-semibold text-label-amber-800"
         >
           {t("My recipes")}
@@ -1215,7 +1250,7 @@ function LibraryTab({
   );
 }
 
-function ScanTab({ onFound }: { onFound: (food: FoodDetail) => void }) {
+function ScanTab({ loggingDay, onFound }: { loggingDay: string | null; onFound: (food: FoodDetail) => void }) {
   useLocale();
   const [code, setCode] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -1252,7 +1287,7 @@ function ScanTab({ onFound }: { onFound: (food: FoodDetail) => void }) {
     <div className="flex flex-col gap-4 rounded-3xl bg-surface/85 p-5 ring-1 ring-line-amber-100">
       <Link
         className="inline-flex min-h-11 items-center gap-2 font-semibold"
-        to="/photo"
+        to={dateRoute("/photo", loggingDay)}
       >
         <Camera size={20} />
         {t("SnapLog")}
