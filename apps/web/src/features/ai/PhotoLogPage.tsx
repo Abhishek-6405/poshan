@@ -44,7 +44,8 @@ import { unitLabel } from "../../lib/labels.ts";
 import { FoodDataBadge } from "../foods/FoodBits.tsx";
 import { PhotoScanExperience } from "./PhotoScanExperience.tsx";
 import { todayIn } from "../../lib/day.ts";
-import { dateRoute, dateText, loggingDate, submitForDay, validLoggingDate } from "../today/diary.ts";
+import { MealWriteFeedback, mealWriteStale, useMealWrite, useMealWriteStatus } from "../../lib/meal-write.ts";
+import { dateRoute, dateText, loggingDate, validLoggingDate } from "../today/diary.ts";
 import { SnapLogCamera } from "./SnapLogCamera.tsx";
 import { BuddyAvatar } from "../../components/BuddyAvatar.tsx";
 import { useAuthStore } from "../../lib/api.ts";
@@ -170,6 +171,8 @@ export function PhotoLogPage() {
   const reduceMotion = useReducedMotion();
   const timezone = useTimezone();
   const navigate = useNavigate();
+  const mealWrite = useMealWrite();
+  const writeBlocked = useMealWriteStatus() !== null;
   const [params] = useSearchParams();
   const loggingDay = loggingDate(params);
   const returnRoute = loggingDay === null ? "/" : dateRoute("/today", loggingDay);
@@ -602,7 +605,7 @@ export function PhotoLogPage() {
     setBusy(true);
     setError("");
     try {
-      const result = await submitForDay({
+      const result = await mealWrite({
         mealType,
         cookingOilGrams: hasCookedItems
           ? (oilGrams as 2.5 | 5 | 10)
@@ -621,8 +624,8 @@ export function PhotoLogPage() {
         reduceMotion ? 0 : 650,
       );
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("Could not log this meal."),
+      if (!mealWriteStale(err)) setError(
+        err instanceof Error ? errorMessage(err.message) : t("Could not log this meal."),
       );
     } finally {
       setBusy(false);
@@ -692,6 +695,7 @@ export function PhotoLogPage() {
           </span>
         </span>
       </header>
+      <MealWriteFeedback />
       {loggingDay !== null && (
         <p className="px-5 text-sm text-muted">{t("Logging for {{date}}", { date: dateText(loggingDay, locale(), { dateStyle: "long" }) })}</p>
       )}
@@ -1446,7 +1450,7 @@ export function PhotoLogPage() {
               <div className="snaplog-submit">
                 <Button
                   disabled={
-                    busy || logged || !chosen.length || unresolvedIncluded
+                    busy || writeBlocked || logged || !chosen.length || unresolvedIncluded
                   }
                   onClick={() => void confirm()}
                 >

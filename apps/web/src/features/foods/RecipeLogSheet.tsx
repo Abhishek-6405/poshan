@@ -10,6 +10,7 @@ import {
   type Recipe,
   type RecipeSummary,
 } from "@poshan/shared";
+import { mealWriteStale, useMealWriteScope, useMealWriteStatus } from "../../lib/meal-write.ts";
 import { api } from "../../lib/api.ts";
 import { MealTypePicker } from "../../components/MealTypePicker.tsx";
 import { currentMealType, useTimezone } from "../../lib/day.ts";
@@ -27,7 +28,7 @@ export function RecipeLogSheet({
 }: {
   recipe: RecipeSummary;
   onClose: () => void;
-  onLog: (body: CreateMealRequest) => Promise<void>;
+  onLog: (body: CreateMealRequest, current: () => boolean) => Promise<void>;
 }) {
   useLocale();
   const timezone = useTimezone();
@@ -35,6 +36,8 @@ export function RecipeLogSheet({
   const [mealType, setMealType] = useState<MealType>(() =>
     currentMealType(timezone),
   );
+  const capture = useMealWriteScope(recipe.id);
+  const writeBlocked = useMealWriteStatus() !== null;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [explode, setExplode] = useState(false);
@@ -98,13 +101,13 @@ export function RecipeLogSheet({
           setSaving(false);
           return;
         }
-        await onLog({ mealType, items: exploded.items });
+        await onLog({ mealType, items: exploded.items }, capture());
       } else {
-        await onLog({ mealType, items: [{ recipeId: recipe.id, servings }] });
+        await onLog({ mealType, items: [{ recipeId: recipe.id, servings }] }, capture());
       }
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("Could not log this recipe"),
+      if (!mealWriteStale(err)) setError(
+        err instanceof Error ? errorMessage(err.message) : t("Could not log this recipe"),
       );
       setSaving(false);
     }
@@ -252,6 +255,7 @@ export function RecipeLogSheet({
           disabled={
             !valid ||
             saving ||
+            writeBlocked ||
             (explode && (exploded?.items.length ?? 0) === 0)
           }
           className="mt-3 min-h-12 w-full rounded-2xl bg-indicator-amber-600 px-4 py-3 font-semibold text-primary-foreground transition hover:bg-indicator-amber-700 disabled:opacity-50"

@@ -2,6 +2,7 @@ import { errorMessage } from "../../i18n/index.ts";
 import { FoodIcon } from "../../components/FoodIcon.tsx";
 import { foodName } from "../../i18n/index.ts";
 import { t, useLocale } from "../../i18n/index.ts";
+import { mealWriteStale, useMealWriteScope, useMealWriteStatus } from "../../lib/meal-write.ts";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Check, Minus, Pencil, Plus, Share2, Star } from "lucide-react";
@@ -50,7 +51,7 @@ export function FoodDetailSheet({
   food: FoodDetail;
   onClose: () => void;
   onToggleFavorite: (food: FoodDetail) => Promise<void>;
-  onAddToLog: (input: AddToLogInput) => Promise<void>;
+  onAddToLog: (input: AddToLogInput, current: () => boolean) => Promise<void>;
 }) {
   useLocale();
   const buddy = useAuthStore((state) => state.me?.companion);
@@ -70,6 +71,8 @@ export function FoodDetailSheet({
   const [unitId, setUnitId] = useState(initial.id);
   const [text, setText] = useState(String(defaultQuantityFor(initial)));
   const [meal, setMeal] = useState<MealType>(() => currentMealType(timezone));
+  const capture = useMealWriteScope(food.id);
+  const writeBlocked = useMealWriteStatus() !== null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -138,10 +141,10 @@ export function FoodDetailSheet({
     if (!portion) return;
     setBusy(true);
     try {
-      await onAddToLog({ food, quantity, unitName: unit.name, mealType: meal });
+      await onAddToLog({ food, quantity, unitName: unit.name, mealType: meal }, capture());
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("Could not log this food"),
+      if (!mealWriteStale(err)) setError(
+        err instanceof Error ? errorMessage(err.message) : t("Could not log this food"),
       );
       setBusy(false);
     }
@@ -430,7 +433,7 @@ export function FoodDetailSheet({
           </div>
         </div>
         <Button
-          disabled={busy || !portion}
+          disabled={busy || writeBlocked || !portion}
           onClick={() => void log()}
           aria-label={t("Add to log")}
         >

@@ -16,7 +16,8 @@ import {
 } from "@poshan/shared";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue.ts";
 import { todayIn, useTimezone } from "../../lib/day.ts";
-import { dateRoute, dateText, loggingDate, submitForDay, validLoggingDate } from "../today/diary.ts";
+import { MealWriteFeedback, useMealWrite } from "../../lib/meal-write.ts";
+import { dateRoute, dateText, loggingDate, validLoggingDate } from "../today/diary.ts";
 import { api } from "../../lib/api.ts";
 import { unitLabel } from "../../lib/labels.ts";
 import { cheer, useToastStore } from "../../lib/toast.ts";
@@ -45,6 +46,7 @@ function unitsWithGrams(units: ServingUnit[]): ServingUnit[] {
 
 export function RecipesListPage() {
   useLocale();
+  const mealWrite = useMealWrite();
   const [params] = useSearchParams();
   const loggingDay = loggingDate(params);
   const timezone = useTimezone();
@@ -63,8 +65,9 @@ export function RecipesListPage() {
       );
   }, []);
 
-  async function log(body: CreateMealRequest) {
-    const res = await submitForDay(body, loggingDay, timezone, (request) => api.createMeal(request));
+  async function log(body: CreateMealRequest, current: () => boolean) {
+    const res = await mealWrite(body, loggingDay, timezone, (request) => api.createMeal(request), { current });
+    if (!current()) return;
     setLogging(null);
     announceRewards(res.rewards, cheer());
   }
@@ -89,6 +92,7 @@ export function RecipesListPage() {
           {t("← Food log")}
         </Link>
       </div>
+      <MealWriteFeedback />
       {loggingDay !== null && (
         <p className="text-sm text-muted">{t("Logging for {{date}}", { date: dateText(loggingDay, locale(), { day: "numeric", month: "long", year: "numeric" }) })}</p>
       )}

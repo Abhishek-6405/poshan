@@ -3,9 +3,10 @@ import { ChevronLeft, ChevronRight, Menu, Zap } from "lucide-react";
 import { errorMessage, foodName } from "../../i18n/index.ts";
 import { t, useLocale, locale } from "../../i18n/index.ts";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   addDays,
+  localDateOf,
   type DaySummary,
   type MealItem,
   type MealLog,
@@ -28,7 +29,6 @@ import { DiaryWeekStrip } from "./DiaryWeekStrip.tsx";
 import { DiaryCalendar, DiaryDayMenu } from "./DiaryDayMenu.tsx";
 import { DiaryCopySheet } from "./DiaryCopySheet.tsx";
 import {
-  copySequentially,
   copyTimestamp,
   dateRoute,
   dateText,
@@ -36,9 +36,9 @@ import {
   loggingDate,
   mealGroups,
   mealTime,
-  submitForDay,
   validLoggingDate,
 } from "./diary.ts";
+import { copyMealOperations, MealWriteFeedback, mealWriteStale, mealWrites, useMealWrite, useMealWriteReceipt, useMealWriteScope, useMealWriteStatus } from "../../lib/meal-write.ts";
 import { mealsToRecipeDraft } from "../recipes/recipe-draft.ts";
 
 const UNDO_MS = 5000;
@@ -48,7 +48,18 @@ function errorText(err: unknown, fallback: string): string {
 }
 
 /** Where selected meals are copied. "now" keeps the server default timestamp. */
-type CopyTarget = { kind: "now" } | { kind: "date"; date: string };
+type CopyTarget = { kind: "now"; anchor?: { date: string; iso: string } } | { kind: "date"; date: string };
+type CopyCheckpoint = {
+  succeeded: number;
+  failed: number;
+  target: CopyTarget;
+  remainingIds: string[];
+  unresolved: boolean;
+};
+let interruptedCopy: { session: number; sourceDate: string; checkpoint: CopyCheckpoint } | null = null;
+mealWrites.subscribe(() => {
+  if (interruptedCopy?.session !== mealWrites.generation()) interruptedCopy = null;
+});
 
 export function TodayPage() {
   useLocale();
@@ -56,6 +67,10 @@ export function TodayPage() {
   const today = todayIn(timezone);
   const [tab, setTab] = useState<"day" | "recent">("day");
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  useEffect(() => {
+    if (location.state?.mealReview) setTab("day");
+  }, [location.key, location.state]);
   const explicitDate = loggingDate(params);
   const date = explicitDate ?? today;
   const validDate = validLoggingDate(explicitDate, today);
@@ -116,6 +131,7 @@ export function TodayPage() {
           {explicitDate !== null && (
             <p className="text-sm text-muted">{t("Logging for {{date}}", { date: dateText(explicitDate, locale(), { dateStyle: "long" }) })}</p>
           )}
+          <MealWriteFeedback />
           <RecentView today={today} loggingDay={explicitDate} />
         </>
       )}
@@ -134,6 +150,14 @@ function DayView({
 }) {
   useLocale();
   const timezone = useTimezone();
+  const capture = useMealWriteScope(date + timezone);
+  const location = useLocation();
+  const writeStatus = useMealWriteStatus();
+  const receipt = useMealWriteReceipt();
+  const confirmedId = receipt?.phase === "confirmed" && receipt.date === date ? receipt.id : null;
+  const reviewId = writeStatus && writeStatus !== "pending" &&
+    writeStatus.phase === "ambiguous" && writeStatus.date === date ? writeStatus.id : null;
+  const [reviewed, setReviewed] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -158,37 +182,40 @@ function DayView({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [copySheetOpen, setCopySheetOpen] = useState(false);
   const [copying, setCopying] = useState<{ done: number; total: number } | null>(null);
-  const [copyFailure, setCopyFailure] = useState<{
-    succeeded: number;
-    failed: number;
-    target: CopyTarget;
-  } | null>(null);
+  const [copyFailure, setCopyFailure] = useState<CopyCheckpoint | null>(null);
   // Day summary for a copy target on another date; keeps the week strip fresh.
   const [stripDay, setStripDay] = useState<DaySummary | null>(null);
   const copyBusy = useRef(false);
   const navigate = useNavigate();
   const [recipeNotice, setRecipeNotice] = useState("");
+  const savedCopy = interruptedCopy?.sourceDate === date ? interruptedCopy.checkpoint : null;
 
   useEffect(() => {
-    setSelecting(false);
-    setSelected(new Set());
+    setSelecting(!!savedCopy);
+    setSelected(new Set(savedCopy?.remainingIds));
     setCopySheetOpen(false);
-    setCopyFailure(null);
+    setCopyFailure(savedCopy);
+  }, [date, savedCopy]);
+  useEffect(() => {
     setStripDay(null);
     setRecipeNotice("");
   }, [date]);
 
   useEffect(() => {
     let cancelled = false;
+    const current = capture();
     const version = ++loadVersion.current;
     setError(null);
     void api.getDay(date).then((res) => {
-      if (!cancelled && version === loadVersion.current) setDay(res);
+      if (!cancelled && current() && version === loadVersion.current) {
+        setDay(res);
+        if (reviewId && res.date === date) setReviewed(reviewId);
+      }
     }).catch((err: unknown) => {
-      if (!cancelled && version === loadVersion.current) setError(errorText(err, t("Could not load this day")));
+      if (!cancelled && current() && version === loadVersion.current) setError(errorText(err, t("Could not load this day")));
     });
     return () => { cancelled = true; };
-  }, [date, timezone]);
+  }, [capture, date, timezone, reviewId, confirmedId, location.key]);
 
   useEffect(() => {
     const timers = pending.current;
@@ -296,104 +323,106 @@ function DayView({
     navigate(dateRoute("/recipes/new", date), { state: { recipeDraft: draft } });
   }
 
-  /** One logMealAgain call per meal, in order; failures stay selected for Retry. */
   async function runCopy(target: CopyTarget, mealIds: string[]) {
     if (!day || copyBusy.current || copying || mealIds.length === 0) return;
-    // XP comes only from real logging consistency: never copy into the future.
-    if (target.kind === "date" && target.date > today) {
-      setError(t("Meals can be copied to today or earlier."));
-      return;
-    }
+    const current = capture();
+    const session = mealWrites.generation();
+    let lease: ReturnType<typeof mealWrites.reserve> | undefined;
     copyBusy.current = true;
     try {
-      await runCopyInner(target, mealIds);
-    } finally {
-      copyBusy.current = false;
-    }
-  }
-
-  async function runCopyInner(target: CopyTarget, mealIds: string[]) {
-    if (!day) return;
-    const byId = new Map(day.meals.map((meal) => [meal.id, meal]));
-    const chosen = mealIds
-      .map((id) => byId.get(id))
-      .filter((meal): meal is MealLog => Boolean(meal));
-    if (chosen.length === 0) return;
-    if (target.kind === "date") {
-      try {
-        const targetDay = await api.getDay(target.date);
-        const duplicate = chosen.some((meal) =>
-          hasIdenticalMeal(
-            meal,
-            targetDay.meals,
-            copyTimestamp(meal.loggedAt, target.date, timezone),
-          ),
-        );
-        if (
-          duplicate &&
-          !window.confirm(
-            t("The target day already has an identical meal. Copy anyway?"),
-          )
-        )
-          return;
-      } catch {
-        // The duplicate check is best effort; copying still works without it.
+      lease = mealWrites.reserve();
+      const now = new Date();
+      const currentDay = localDateOf(now, timezone);
+      const anchor = target.kind === "now"
+        ? target.anchor ?? { date: currentDay, iso: now.toISOString() }
+        : null;
+      if (anchor) target = { kind: "now", anchor };
+      const targetDate = target.kind === "date" ? target.date : anchor?.date ?? currentDay;
+      if (targetDate > currentDay) {
+        setError(t("Meals can be copied to today or earlier."));
+        return;
       }
-    }
-    setCopying({ done: 0, total: chosen.length });
-    setCopyFailure(null);
-    setError(null);
-    let lastDay: DaySummary | null = null;
-    let rewards: Rewards | undefined;
-    const result = await copySequentially(chosen, async (meal) => {
-      const res = await api.logMealAgain({
-        sourceMealLogId: meal.id,
-        mealType: meal.mealType,
-        ...(target.kind === "date"
-          ? { loggedAt: copyTimestamp(meal.loggedAt, target.date, timezone) }
-          : {}),
-      });
-      lastDay = res.day;
-      rewards = rewards ?? res.rewards;
-      setCopying((state) =>
-        state ? { done: state.done + 1, total: state.total } : state,
-      );
-    });
-    setCopying(null);
-    if (lastDay !== null) {
-      const summary: DaySummary = lastDay;
-      if (summary.date === selectedDate.current) acceptDay(summary);
-      else setStripDay(summary);
-    }
-    const targetDate =
-      target.kind === "date"
-        ? target.date
-        : ((lastDay as DaySummary | null)?.date ?? today);
-    const targetLabel = formatDayLabel(targetDate, today);
-    if (result.failed.length === 0) {
-      setSelecting(false);
-      setSelected(new Set());
-      announceRewards(
-        rewards,
-        result.succeeded.length === 1
-          ? t("Copied 1 meal to {{value1}}.", { value1: targetLabel })
-          : t("Copied {{value1}} meals to {{value2}}.", {
-              value1: result.succeeded.length,
-              value2: targetLabel,
-            }),
-      );
-    } else {
-      setSelected(new Set(result.failed.map((meal) => meal.id)));
-      setCopyFailure({
-        succeeded: result.succeeded.length,
-        failed: result.failed.length,
+      const byId = new Map(day.meals.map((meal) => [meal.id, meal]));
+      const chosen = mealIds.map((id) => byId.get(id)).filter((meal): meal is MealLog => Boolean(meal));
+      if (chosen.length === 0) return;
+      const pinnedNow = targetDate !== currentDay ? anchor?.iso : undefined;
+      if (target.kind === "date") {
+        try {
+          const targetDay = await api.getDay(targetDate);
+          if (!current()) return;
+          const duplicate = chosen.some((meal) =>
+            hasIdenticalMeal(meal, targetDay.meals, copyTimestamp(meal.loggedAt, targetDate, timezone)),
+          );
+          if (duplicate && !window.confirm(t("The target day already has an identical meal. Copy anyway?"))) return;
+        } catch {
+          // The duplicate check is best effort.
+        }
+      }
+      if (!current()) return;
+      setCopying({ done: 0, total: chosen.length });
+      setCopyFailure(null);
+      setError(null);
+      let lastDay: DaySummary | null = null;
+      let rewards: Rewards | undefined;
+      const result = await copyMealOperations(chosen, async (meal) => {
+        const res = await mealWrites.write({
+          sourceMealLogId: meal.id,
+          mealType: meal.mealType,
+        }, null, timezone, (body) => api.logMealAgain(body), {
+          lease, now, expectedDay: targetDate,
+          copyTimestamp: target.kind === "date" ? copyTimestamp(meal.loggedAt, targetDate, timezone) : pinnedNow,
+          label: meal.items.map((item) => item.name).join(", "),
+        });
+        lastDay = res.day;
+        rewards = rewards ?? res.rewards;
+        if (current()) setCopying((state) => state ? { ...state, done: state.done + 1 } : state);
+      }, current);
+      if (session !== mealWrites.generation()) return;
+      const remainingIds = result.remaining.map((meal) => meal.id);
+      const checkpoint = result.unresolved || remainingIds.length > 0 ? {
+        succeeded: (copyFailure?.succeeded ?? 0) + result.succeeded.length,
+        failed: remainingIds.length,
         target,
-      });
+        remainingIds,
+        unresolved: !!result.unresolved || !!copyFailure?.unresolved,
+      } : null;
+      interruptedCopy = checkpoint && { session, sourceDate: date, checkpoint };
+      if (!current()) return;
+      if (lastDay !== null) {
+        const summary: DaySummary = lastDay;
+        if (summary.date === selectedDate.current) acceptDay(summary);
+        else setStripDay(summary);
+      }
+      setSelected(new Set(remainingIds));
+      if (checkpoint) {
+        setCopyFailure(checkpoint);
+      } else {
+        setSelecting(false);
+      }
+      if (result.succeeded.length > 0) {
+        const targetLabel = formatDayLabel(targetDate, today);
+        announceRewards(rewards, result.succeeded.length === 1
+          ? t("Copied 1 meal to {{value1}}.", { value1: targetLabel })
+          : t("Copied {{value1}} meals to {{value2}}.", { value1: result.succeeded.length, value2: targetLabel }));
+      }
+    } catch (error) {
+      if (current() && !mealWriteStale(error)) setError(errorText(error, t("Could not log this meal.")));
+    } finally {
+      if (lease) mealWrites.release(lease);
+      copyBusy.current = false;
+      setCopying(null);
     }
   }
 
   return (
     <>
+      <MealWriteFeedback reviewedDay={reviewId && reviewed === reviewId ? date : undefined} />
+      {interruptedCopy && interruptedCopy.sourceDate !== date &&
+        interruptedCopy.checkpoint.remainingIds.length > 0 && (
+          <Link to={dateRoute("/today", interruptedCopy.sourceDate)} className="min-h-11 font-semibold">
+            {t("Return to the remaining meal copies")}
+          </Link>
+        )}
       <div className="diary-date-header">
         <button type="button" onClick={() => setDate(addDays(date, -1))} aria-label={t("Previous day")}>
           <ChevronLeft size={20} strokeWidth={1.75} />
@@ -427,7 +456,12 @@ function DayView({
             {t("Select all")}
           </button>
           <button type="button" disabled={copying !== null}
-            onClick={() => { setSelecting(false); setSelected(new Set()); setCopyFailure(null); }}>
+            onClick={() => {
+              if (interruptedCopy?.sourceDate === date) interruptedCopy = null;
+              setSelecting(false);
+              setSelected(new Set());
+              setCopyFailure(null);
+            }}>
             {t("Cancel")}
           </button>
         </div>
@@ -524,15 +558,24 @@ function DayView({
             </p>
           ) : copyFailure ? (
             <div className="diary-copy-actions">
+              <p className="diary-copy-note">{t("Logging for {{date}}", {
+                date: dateText(
+                  copyFailure.target.kind === "date" ? copyFailure.target.date : copyFailure.target.anchor?.date ?? today,
+                  locale(), { dateStyle: "long" },
+                ),
+              })}</p>
               <p role="alert" className="diary-copy-note">
                 {t("{{value1}} copied, {{value2}} not copied yet.", {
                   value1: copyFailure.succeeded, value2: copyFailure.failed,
                 })}
               </p>
-              <button type="button" disabled={selected.size === 0}
-                onClick={() => void runCopy(copyFailure.target, [...selected])}>
-                {t("Retry")}
-              </button>
+              {copyFailure.unresolved && <p className="diary-copy-note">{t("One copy is unresolved and will not be retried.")}</p>}
+              {copyFailure.remainingIds.length > 0 && (
+                <button type="button" disabled={writeStatus !== null}
+                  onClick={() => void runCopy(copyFailure.target, copyFailure.remainingIds)}>
+                  {t("Retry")}
+                </button>
+              )}
             </div>
           ) : (
             <>
@@ -682,24 +725,31 @@ function RecentView({ today, loggingDay }: { today: string; loggingDay: string |
   const timezone = useTimezone();
   const [meals, setMeals] = useState<MealLog[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const mealWrite = useMealWrite();
+  const capture = useMealWriteScope(loggingDay ?? undefined);
+  const writeBlocked = useMealWriteStatus() !== null;
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
+    const current = capture();
     api
       .listMeals(addDays(today, -13), today)
-      .then((res) => setMeals(res.meals))
-      .catch((err: unknown) =>
-        setError(errorText(err, t("Could not load recent meals"))),
-      );
-  }, [today]);
+      .then((res) => { if (current()) setMeals(res.meals); })
+      .catch((err: unknown) => {
+        if (current()) setError(errorText(err, t("Could not load recent meals")));
+      });
+  }, [capture, today]);
 
   async function logAgain(meal: MealLog) {
+    const current = capture();
     setBusyId(meal.id);
+    setError(null);
     try {
-      const res = await submitForDay({
+      const res = await mealWrite({
         sourceMealLogId: meal.id,
         mealType: currentMealType(timezone),
-      }, loggingDay, timezone, (body) => api.logMealAgain(body));
+      }, loggingDay, timezone, (body) => api.logMealAgain(body), { current });
+      if (!current()) return;
       if (res.meal) setMeals((prev) => (prev ? [res.meal!, ...prev] : prev));
       announceRewards(
         res.rewards,
@@ -709,19 +759,13 @@ function RecentView({ today, loggingDay }: { today: string; loggingDay: string |
         }),
       );
     } catch (err) {
-      setError(errorText(err, t("Could not log that again")));
+      if (!mealWriteStale(err)) setError(errorText(err, t("Could not log that again")));
     } finally {
       setBusyId(null);
     }
   }
 
-  if (error) {
-    return (
-      <p className="text-sm text-label-red-700" role="alert">
-        {errorMessage(error)}
-      </p>
-    );
-  }
+  if (!meals && error) return <p role="alert">{errorMessage(error)}</p>;
   if (!meals) return <p className="text-label-stone-600">{t("Loading…")}</p>;
   if (meals.length === 0) {
     return (
@@ -734,6 +778,7 @@ function RecentView({ today, loggingDay }: { today: string; loggingDay: string |
   }
   return (
     <ul className="flex flex-col gap-2">
+      {error && <li role="alert">{errorMessage(error)}</li>}
       {meals.map((meal) => (
         <li
           key={meal.id}
@@ -759,7 +804,7 @@ function RecentView({ today, loggingDay }: { today: string; loggingDay: string |
             <button
               type="button"
               onClick={() => void logAgain(meal)}
-              disabled={busyId === meal.id}
+              disabled={writeBlocked || busyId !== null}
               className="min-h-11 shrink-0 rounded-2xl bg-indicator-amber-600 px-3 text-sm font-semibold text-primary-foreground disabled:opacity-50"
             >
               {busyId === meal.id ? "…" : t("Log again")}

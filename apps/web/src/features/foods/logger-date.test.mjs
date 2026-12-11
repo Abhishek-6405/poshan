@@ -3,8 +3,22 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { registerHooks } from "node:module";
 import { localDateOf } from "@poshan/shared";
-import { createDaySummaryGate, submitForDay } from "../today/diary.ts";
+import { createDaySummaryGate } from "../today/diary.ts";
+
+const hook = registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.endsWith("/lib/meal-write.ts")) {
+      const stub = specifier === "./api.ts" ? "export const useAuthStore = { subscribe() {} };" :
+        specifier === "../i18n/index.ts" ? "export const locale = () => 'en', t = key => key, useLocale = () => {};" : null;
+      if (stub) return { url: "data:text/javascript," + encodeURIComponent(stub), shortCircuit: true };
+    }
+    return next(specifier, context);
+  },
+});
+const { createMealWrites, MealWriteError, mealWriteStale } = await import("../../lib/meal-write.ts");
+hook.deregister();
 
 const loggingDay = "2026-12-09";
 const timezone = "Asia/Kolkata";
@@ -28,6 +42,7 @@ function handlers(file, component, names, context) {
 }
 
 function fixture() {
+  const operations = createMealWrites();
   const writes = [];
   const rewards = [];
   const returnedDay = { date: loggingDay, timezone, totals: { energyKcal: 180 } };
@@ -43,7 +58,8 @@ function fixture() {
   };
   return { writes, rewards, totals, returnedDay, context: {
     loggingDay, timezone, targetDay: loggingDay, mealType: "BREAKFAST",
-    submitForDay: (body, date, zone, call) => submitForDay(body, date, zone, call, now),
+    mealWrite: (body, date, zone, call, options) => operations.write(body, date, zone, call, { ...options, now }),
+    capture: () => () => true, MealWriteError, mealWriteStale,
     api: { createMeal: write, logMealAgain: write },
     summaries, dateKey, setDaySummary: (day) => totals.push(day),
     refreshTotals: () => assert.fail("Expected authoritative day without a refresh"),
@@ -65,7 +81,7 @@ test("Food Search default portion, detail and multi-select write once to the sel
     });
   await addDefault(food);
   await addDefault(food, { quantity: 75, unitName: "g" });
-  await addFoodToLog({ food, quantity: 120, unitName: "g", mealType: "LUNCH" });
+  await addFoodToLog({ food, quantity: 120, unitName: "g", mealType: "LUNCH" }, () => true);
   await logSelection();
   assert.deepEqual(state.writes.map((body) => body.items[0].quantity), [100, 75, 120, 50]);
   assert.deepEqual(state.writes.map((body) => body.mealType), ["BREAKFAST", "BREAKFAST", "LUNCH", "BREAKFAST"]);
@@ -105,7 +121,7 @@ test("standalone recipes, Describe, photo and historical Recent Log again submit
   const noop = () => {};
   const chosen = [{ suggestion: { food: { id: "food" } }, food: { id: "food" }, quantityText: "2", unitName: "piece" }];
   const recipes = handlers("../recipes/RecipesPages.tsx", "RecipesListPage", ["log"], { ...state.context, setLogging: noop });
-  await recipes.log({ mealType: "LUNCH", items: [{ recipeId: "recipe", servings: 2 }] });
+  await recipes.log({ mealType: "LUNCH", items: [{ recipeId: "recipe", servings: 2 }] }, () => true);
   const text = handlers("../today/TextLogBox.tsx", "TextLogBox", ["confirm"], {
     ...state.context, createMeal: undefined, chosen, setRows: noop, setText: noop, onLogged: noop,
   });
@@ -126,16 +142,18 @@ test("standalone recipes, Describe, photo and historical Recent Log again submit
 });
 
 test("invalid dates prevent writes and a mismatched response is reported without replay", async () => {
+  const operations = createMealWrites();
   let calls = 0;
   const write = async () => { calls += 1; return { day: { date: "2026-12-10" } }; };
-  await assert.rejects(submitForDay({}, "", timezone, write, now), /valid logging date/);
+  await assert.rejects(operations.write({}, "", timezone, write, { now }), /valid logging date/);
   assert.equal(calls, 0);
-  await assert.rejects(submitForDay({}, loggingDay, timezone, write, now), /different day/);
+  await assert.rejects(operations.write({}, loggingDay, timezone, write, { now }), { kind: "ambiguous" });
   assert.equal(calls, 1);
-  await submitForDay({}, null, timezone, async (body) => {
+  operations.acknowledge(operations.get().id, loggingDay);
+  await operations.write({}, null, timezone, async (body) => {
     assert.equal(Object.hasOwn(body, "loggedAt"), false);
     return { day: { date: "2026-12-10" } };
-  }, now);
+  }, { now });
 });
 
 test("diary day controls and logger tab changes preserve other query fields", () => {
@@ -157,4 +175,32 @@ test("diary day controls and logger tab changes preserve other query fields", ()
     ["date=2026-10-01&tab=quick&source=history", true],
     ["date=2026-10-01&tab=describe&source=history", true],
   ]);
+});
+
+test("Food Detail and Quick Add handlers share the synchronous write guard", async () => {
+  const state = fixture();
+  let finish;
+  const deferred = new Promise(resolve => { finish = resolve; });
+  let calls = 0;
+  state.context.api.createMeal = () => { calls += 1; return deferred; };
+  const noop = () => {};
+  const errors = [];
+  const context = { ...state.context, Error, setError: (error) => { if (error) errors.push(error); }, errorMessage: (error) => error };
+  const { writeMeal, addFoodToLog } = handlers("./FoodSearchPage.tsx", "FoodSearchPage", ["writeMeal", "addFoodToLog"], context);
+  const detail = handlers("./FoodDetailSheet.tsx", "FoodDetailSheet", ["log"], {
+    ...context, onAddToLog: addFoodToLog, portion: true, food: { id: "food" },
+    quantity: 1, unit: { name: "piece" }, meal: "LUNCH",
+  });
+  const quick = handlers("./FoodEntryForms.tsx", "QuickAddForm", ["submit"], {
+    ...context, createMeal: writeMeal, canSubmit: true, name: "Snack",
+    parsed: { energyKcal: 180 }, setName: noop, setValues: noop, onLogged: noop,
+  });
+  const first = detail.log();
+  await Promise.all([detail.log(), quick.submit({ preventDefault: noop }), quick.submit({ preventDefault: noop })]);
+  assert.equal(calls, 1);
+  assert.equal(errors.length, 3);
+  assert.ok(errors.every(error => error === "A meal is being saved."));
+  finish({ day: state.returnedDay, rewards: { xpGained: 10 } });
+  await first;
+  assert.equal(state.rewards.length, 1);
 });

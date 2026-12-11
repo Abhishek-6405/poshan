@@ -1,4 +1,12 @@
 {
+  "If the date changed while saving, also check the next day.": "जतन करताना तारीख बदलली असेल, तर पुढचा दिवसही तपासा.",
+  "A meal is being saved.": "जेवण जतन होत आहे.",
+  "This meal may have been saved. Check Food Log before submitting again.": "हे जेवण कदाचित जतन झाले असेल. पुन्हा नोंद करण्यापूर्वी अन्न नोंद तपासा.",
+  "The local day changed. Review the copy date before continuing.": "स्थानिक तारीख बदलली आहे. पुढे जाण्यापूर्वी प्रत कोणत्या तारखेला होईल ते तपासा.",
+  "I checked Food Log. Allow a new meal.": "मी अन्न नोंद तपासली आहे. नवीन जेवण नोंदवू द्या.",
+  "Check Food Log": "अन्न नोंद तपासा",
+  "One copy is unresolved and will not be retried.": "एक प्रत जतन झाली की नाही हे स्पष्ट नाही. ती पुन्हा पाठवली जाणार नाही.",
+  "Return to the remaining meal copies": "उरलेल्या जेवणांच्या प्रतींसाठी परत जा",
   "Choose a valid logging date.": "जेवण नोंदवण्यासाठी योग्य तारीख निवडा.",
   "The meal was returned for a different day. Check Food Log before trying again.": "जेवण वेगळ्या तारखेला नोंदले गेले आहे. पुन्हा प्रयत्न करण्यापूर्वी अन्न नोंद तपासा.",
   "Logging for {{date}}": "या तारखेसाठी नोंद करत आहात: {{date}}",

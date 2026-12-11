@@ -1,4 +1,12 @@
 {
+  "If the date changed while saving, also check the next day.": "If the date changed while saving, also check the next day.",
+  "A meal is being saved.": "A meal is being saved.",
+  "This meal may have been saved. Check Food Log before submitting again.": "This meal may have been saved. Check Food Log before submitting again.",
+  "The local day changed. Review the copy date before continuing.": "The local day changed. Review the copy date before continuing.",
+  "I checked Food Log. Allow a new meal.": "I checked Food Log. Allow a new meal.",
+  "Check Food Log": "Check Food Log",
+  "One copy is unresolved and will not be retried.": "One copy is unresolved and will not be retried.",
+  "Return to the remaining meal copies": "Return to the remaining meal copies",
   "Choose a valid logging date.": "Choose a valid logging date.",
   "The meal was returned for a different day. Check Food Log before trying again.": "The meal was returned for a different day. Check Food Log before trying again.",
   "Logging for {{date}}": "Logging for {{date}}",

@@ -26,21 +26,6 @@ export function loggingTimestamp(date: string | null, timezone: string, now = ne
   throw new Error("Choose a valid logging date.");
 }
 
-export async function submitForDay<Body extends object, Result extends { day: { date: string } }>(
-  body: Body,
-  date: string | null,
-  timezone: string,
-  write: (request: Body & { loggedAt?: string }) => Promise<Result>,
-  now?: Date,
-): Promise<Result> {
-  const loggedAt = loggingTimestamp(date, timezone, now);
-  const result = await write(loggedAt ? { ...body, loggedAt } : body);
-  if (date !== null && result.day.date !== date) {
-    throw new Error("The meal was returned for a different day. Check Food Log before trying again.");
-  }
-  return result;
-}
-
 export function createDaySummaryGate() {
   let key = "";
   let readVersion = 0;
@@ -168,24 +153,6 @@ export function zonedTimeToIso(date: string, hour: number, minute: number, secon
 export function copyTimestamp(sourceLoggedAt: string, targetDate: string, timezone: string): string {
   const time = timeOfDayIn(sourceLoggedAt, timezone);
   return zonedTimeToIso(targetDate, time.hour, time.minute, time.second, timezone);
-}
-
-/** Runs one copy at a time, keeps successes and reports failures for retry. */
-export async function copySequentially<T>(
-  items: readonly T[],
-  copyOne: (item: T) => Promise<void>,
-): Promise<{ succeeded: T[]; failed: T[] }> {
-  const succeeded: T[] = [];
-  const failed: T[] = [];
-  for (const item of items) {
-    try {
-      await copyOne(item);
-      succeeded.push(item);
-    } catch {
-      failed.push(item);
-    }
-  }
-  return { succeeded, failed };
 }
 
 /** True when the target day already holds the same meal type at the same instant with identical items. */

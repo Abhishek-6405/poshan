@@ -14,7 +14,8 @@ import {
 } from "@poshan/shared";
 import { MealTypePicker } from "../../components/MealTypePicker.tsx";
 import { api } from "../../lib/api.ts";
-import { dateRoute, submitForDay } from "./diary.ts";
+import { mealWriteStale, useMealWrite, useMealWriteScope, useMealWriteStatus } from "../../lib/meal-write.ts";
+import { dateRoute } from "./diary.ts";
 import { currentMealType, useTimezone } from "../../lib/day.ts";
 import { unitLabel } from "../../lib/labels.ts";
 import { cheer } from "../../lib/toast.ts";
@@ -78,10 +79,13 @@ export function TextLogBox({
 }: {
   onLogged: (day: DaySummary) => void;
   loggingDay?: string | null;
-  createMeal?: (body: CreateMealRequest) => Promise<MealResponse>;
+  createMeal?: (body: CreateMealRequest, current: () => boolean) => Promise<MealResponse>;
 }) {
   useLocale();
   const timezone = useTimezone();
+  const mealWrite = useMealWrite();
+  const capture = useMealWriteScope(loggingDay ?? undefined);
+  const writeBlocked = useMealWriteStatus() !== null;
   const [text, setText] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [mealType, setMealType] = useState<MealType>(() =>
@@ -169,6 +173,7 @@ export function TextLogBox({
 
   async function confirm() {
     if (chosen.length === 0) return;
+    const current = capture();
     setBusy(true);
     setError(null);
     try {
@@ -182,7 +187,8 @@ export function TextLogBox({
           addedFatGrams: r.addedFatGrams,
         })),
       };
-      const res = await (createMeal ? createMeal(body) : submitForDay(body, loggingDay, timezone, (request) => api.createMeal(request)));
+      const res = await (createMeal ? createMeal(body, current) : mealWrite(body, loggingDay, timezone, (request) => api.createMeal(request), { current }));
+      if (!current()) return;
       onLogged(res.day);
       setRows(null);
       setText("");
@@ -191,7 +197,7 @@ export function TextLogBox({
         `${cheer()} (${chosen.length} item${chosen.length > 1 ? "s" : ""})`,
       );
     } catch (err) {
-      setError(
+      if (!mealWriteStale(err)) setError(
         err instanceof Error ? err.message : t("Could not log these items"),
       );
     } finally {
@@ -458,7 +464,7 @@ export function TextLogBox({
             <button
               type="button"
               onClick={() => void confirm()}
-              disabled={busy || chosen.length === 0}
+              disabled={busy || writeBlocked || chosen.length === 0}
               className="min-h-12 flex-[2] rounded-2xl bg-indicator-amber-600 px-4 font-semibold text-primary-foreground transition hover:bg-indicator-amber-700 disabled:opacity-50"
             >
               {busy

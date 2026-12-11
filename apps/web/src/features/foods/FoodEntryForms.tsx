@@ -11,6 +11,7 @@ import {
   type MyFoodInput,
 } from "@poshan/shared";
 import type { CreateMealRequest, MealResponse } from "@poshan/shared";
+import { mealWriteStale, useMealWriteScope, useMealWriteStatus } from "../../lib/meal-write.ts";
 import { api } from "../../lib/api.ts";
 import { t, useLocale, errorMessage } from "../../i18n/index.ts";
 import { FoodIcon } from "../../components/FoodIcon.tsx";
@@ -53,10 +54,12 @@ export function QuickAddForm({
   onLogged,
 }: {
   mealType: MealType;
-  createMeal: (body: CreateMealRequest) => Promise<MealResponse>;
+  createMeal: (body: CreateMealRequest, current: () => boolean) => Promise<MealResponse>;
   onLogged: () => void;
 }) {
   useLocale();
+  const capture = useMealWriteScope();
+  const writeBlocked = useMealWriteStatus() !== null;
   const [name, setName] = useState("");
   const [values, setValues] = useState({
     energyKcal: "",
@@ -92,6 +95,7 @@ export function QuickAddForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!canSubmit) return;
+    const current = capture();
     setBusy(true);
     setError("");
     try {
@@ -107,13 +111,14 @@ export function QuickAddForm({
             fatG: parsed.fatG ?? 0,
           },
         ],
-      });
+      }, current);
+      if (!current()) return;
       setName("");
       setValues({ energyKcal: "", proteinG: "", carbsG: "", fatG: "" });
       onLogged();
     } catch (error) {
-      setError(
-        error instanceof Error ? error.message : t("Could not log this meal."),
+      if (!mealWriteStale(error)) setError(
+        error instanceof Error ? errorMessage(error.message) : t("Could not log this meal."),
       );
     } finally {
       setBusy(false);
@@ -185,7 +190,7 @@ export function QuickAddForm({
         </p>
       )}
       {error && <p role="alert">{errorMessage(error)}</p>}
-      <Button disabled={busy || !canSubmit} type="submit">
+      <Button disabled={busy || writeBlocked || !canSubmit} type="submit">
         <Zap size={18} />
         {t("Log Quick add")}
       </Button>

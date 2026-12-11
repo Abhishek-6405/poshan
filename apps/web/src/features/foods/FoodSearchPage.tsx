@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Camera, Check, ChevronDown, ChevronUp, Plus, ScanBarcode, Search, Sparkles, Star, Zap } from "lucide-react";
 import {
   BarcodeSchema,
@@ -41,7 +41,8 @@ import { defaultPortionKcal, defaultQuantityFor } from "./portion.ts";
 import { RecipeLogSheet } from "./RecipeLogSheet.tsx";
 import { FoodIcon } from "../../components/FoodIcon.tsx";
 import { QuickAddForm } from "./FoodEntryForms.tsx";
-import { createDaySummaryGate, dateRoute, dateText, loggingDate, submitForDay, validLoggingDate } from "../today/diary.ts";
+import { MealWriteError, MealWriteFeedback, mealWriteStale, useMealWrite, useMealWriteScope, useMealWriteStatus } from "../../lib/meal-write.ts";
+import { createDaySummaryGate, dateRoute, dateText, loggingDate, validLoggingDate } from "../today/diary.ts";
 import { TextLogBox } from "../today/TextLogBox.tsx";
 import { LOGGER_TABS, loggerTabFromParam, type LoggerTab } from "./logger-tabs.ts";
 import {
@@ -79,7 +80,11 @@ function errorText(err: unknown, fallback: string): string {
 
 export function FoodSearchPage() {
   useLocale();
+  const mealWrite = useMealWrite();
+  const capture = useMealWriteScope();
+  const writeBlocked = useMealWriteStatus() !== null;
   const [params, setParams] = useSearchParams();
+  const { key: routeKey } = useLocation();
   const loggingDay = loggingDate(params);
   const navigate = useNavigate();
   const tab = loggerTabFromParam(params.get("tab"));
@@ -103,20 +108,29 @@ export function FoodSearchPage() {
 
   const refreshTotals = useCallback(() => {
     if (!validDay) return;
+    const current = capture();
     const isCurrent = summaries.startRead(dateKey);
     void api.getDay(targetDay).then((day) => {
-      if (isCurrent() && day.date === targetDay && day.timezone === timezone) setDaySummary(day);
+      if (current() && isCurrent() && day.date === targetDay && day.timezone === timezone) setDaySummary(day);
     }).catch(() => {});
-  }, [dateKey, summaries, targetDay, timezone, validDay]);
+  }, [capture, dateKey, summaries, targetDay, timezone, validDay]);
   useEffect(() => {
     refreshTotals();
     return summaries.cancelReads;
-  }, [refreshTotals, summaries]);
+  }, [refreshTotals, routeKey, summaries]);
 
-  async function writeMeal(body: CreateMealRequest) {
-    const complete = summaries.startWrite(dateKey);
-    const result = await submitForDay(body, loggingDay, timezone, (request) => api.createMeal(request));
-    const action = complete();
+  async function writeMeal(body: CreateMealRequest, current?: () => boolean) {
+    const screen = capture();
+    let complete: ReturnType<typeof summaries.startWrite>;
+    const result = await mealWrite(body, loggingDay, timezone, (request) => {
+      complete = summaries.startWrite(dateKey);
+      return api.createMeal(request);
+    }).catch((error: unknown) => {
+      if (error instanceof MealWriteError && error.kind === "ambiguous") refreshTotals();
+      throw error;
+    });
+    if (!screen()) throw new MealWriteError("stale");
+    const action = complete!();
     if (action !== "ignore") {
       // A late older write still changed the day, so read fresh totals instead of adopting its snapshot.
       if (action === "refresh" || result.day.date !== targetDay || result.day.timezone !== timezone) {
@@ -125,17 +139,17 @@ export function FoodSearchPage() {
         setDaySummary(result.day);
       }
     }
+    if (current?.() === false) throw new MealWriteError("stale");
     return result;
   }
   async function reloadHistory() {
-    setHistory(await api.foodHistory());
+    const current = capture();
+    const history = await api.foodHistory();
+    if (current()) setHistory(history);
   }
   useEffect(() => {
-    void api
-      .foodHistory()
-      .then(setHistory)
-      .catch(() => {});
-  }, []);
+    void reloadHistory().catch(() => {});
+  }, [routeKey]);
   function afterLogged() {
     if (!summaries.isSelected(dateKey)) return;
     setNotice(t("Meal logged!"));
@@ -146,6 +160,7 @@ export function FoodSearchPage() {
     portion?: { quantity: number; unitName: string },
   ) {
     if (adding || !food.defaultUnit) return;
+    const current = capture();
     setAdding(true);
     setDetailError(null);
     try {
@@ -159,10 +174,11 @@ export function FoodSearchPage() {
           },
         ],
       });
+      if (!current()) return;
       announceRewards(result.rewards, cheer());
       afterLogged();
     } catch (error) {
-      setDetailError(errorText(error, t("Could not log this meal.")));
+      if (!mealWriteStale(error)) setDetailError(errorText(error, t("Could not log this meal.")));
     } finally {
       setAdding(false);
     }
@@ -202,6 +218,7 @@ export function FoodSearchPage() {
 
   async function logSelection() {
     if (loggingSelection || selection.size === 0) return;
+    const current = capture();
     setLoggingSelection(true);
     setSelectNotice("");
     try {
@@ -213,11 +230,12 @@ export function FoodSearchPage() {
           unitName: entry.unitName,
         })),
       });
+      if (!current()) return;
       setSelection(new Map());
       announceRewards(res.rewards, cheer());
       afterLogged();
     } catch (error) {
-      setSelectNotice(errorText(error, t("Could not log this meal.")));
+      if (!mealWriteStale(error)) setSelectNotice(errorText(error, t("Could not log this meal.")));
     } finally {
       setLoggingSelection(false);
     }
@@ -228,18 +246,20 @@ export function FoodSearchPage() {
     quantity,
     unitName,
     mealType,
-  }: AddToLogInput) {
+  }: AddToLogInput, current: () => boolean) {
     const res = await writeMeal({
       mealType,
       items: [{ foodId: food.id, quantity, unitName }],
-    });
+    }, current);
+    if (!current()) return;
     setSelected(null);
     announceRewards(res.rewards, cheer());
     afterLogged();
   }
 
-  async function logRecipe(body: CreateMealRequest) {
-    const result = await writeMeal(body);
+  async function logRecipe(body: CreateMealRequest, current: () => boolean) {
+    const result = await writeMeal(body, current);
+    if (!current()) return;
     setSelectedRecipe(null);
     announceRewards(result.rewards, cheer());
     afterLogged();
@@ -374,6 +394,7 @@ export function FoodSearchPage() {
         </button>
       </div>
 
+      <MealWriteFeedback />
       {loggingDay !== null && (
         <p className="text-sm text-muted">{t("Logging for {{date}}", { date: dateText(loggingDay, locale(), { day: "numeric", month: "long", year: "numeric" }) })}</p>
       )}
@@ -470,7 +491,7 @@ export function FoodSearchPage() {
                 {history.recent.map((entry) => (
                   <li key={entry.food.id} className="w-24 shrink-0">
                     <button
-                      disabled={adding}
+                      disabled={adding || writeBlocked}
                       type="button"
                       aria-label={t("Add {{name}}", {
                         name: foodName(entry.food),
@@ -508,7 +529,7 @@ export function FoodSearchPage() {
               <FoodList
                 foods={history.picks.map((entry) => entry.food)}
                 onOpen={openFood}
-                adding={adding}
+                adding={adding || writeBlocked}
                 onAdd={(food) =>
                   void addDefault(
                     food,
@@ -574,7 +595,7 @@ export function FoodSearchPage() {
             <button
               type="button"
               className="logger-pill-log"
-              disabled={loggingSelection}
+              disabled={loggingSelection || writeBlocked}
               onClick={() => void logSelection()}
             >
               {loggingSelection
