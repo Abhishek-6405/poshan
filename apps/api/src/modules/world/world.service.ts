@@ -39,9 +39,8 @@ const RecipeUnlockSchema = z.object({
 export class WorldService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async context(userId: string) {
+  async context(userId: string, now = new Date()) {
     const timezone = await getUserTimezone(this.prisma, userId);
-    const now = new Date();
     return { timezone, now, date: localDateOf(now, timezone) };
   }
 
@@ -99,8 +98,8 @@ export class WorldService {
     return true;
   }
 
-  async sync(userId: string) {
-    const { date, timezone, now } = await this.context(userId);
+  async sync(userId: string, now = new Date()) {
+    const { date, timezone } = await this.context(userId, now);
     await this.withUser(userId, async (tx) => {
       const profile = await tx.userProfile.findUnique({ where: { userId } });
       const diet = profile?.dietType ?? 'NON_VEGETARIAN';
@@ -109,6 +108,7 @@ export class WorldService {
           userId,
           localDate: toDbDate(date),
           deletedAt: null,
+          isBackfilled: false,
           loggedAt: { lte: now },
         },
         include: {

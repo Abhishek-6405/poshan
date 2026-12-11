@@ -92,9 +92,10 @@ export class MealsService {
     input: CreateMealRequest,
   ): Promise<MealResponse> {
     const timezone = await getUserTimezone(this.prisma, userId);
-    const loggedAt = input.loggedAt ? new Date(input.loggedAt) : new Date();
+    const now = new Date();
+    const loggedAt = input.loggedAt ? new Date(input.loggedAt) : now;
     const localDate = localDateOf(loggedAt, timezone);
-    const isBackfilled = this.backfillState(localDate, timezone);
+    const isBackfilled = this.backfillState(localDate, localDateOf(now, timezone));
     const items = await this.buildItems(userId, input.items);
     if (input.cookingOilGrams) {
       items.push(
@@ -135,7 +136,7 @@ export class MealsService {
       // XP comes only from real logging consistency, never from back-filling.
       rewards: isBackfilled
         ? undefined
-        : await this.engagement.recordActivity(userId, localDate),
+        : await this.engagement.recordActivity(userId, localDate, now),
     };
   }
 
@@ -265,13 +266,14 @@ export class MealsService {
     });
     const date = fromDbDate(meal.localDate);
     const stillThere = updated && !updated.deletedAt;
+    const day = await this.getDay(userId, date);
+    const now = new Date();
     return {
       meal: stillThere ? toMealDto(updated) : null,
-      day: await this.getDay(userId, date),
-      // Editing a back-filled meal must not award XP for that past day.
+      day,
       rewards:
-        stillThere && !meal.isBackfilled
-          ? await this.engagement.recordActivity(userId, date)
+        stillThere && !meal.isBackfilled && date === localDateOf(now, day.timezone)
+          ? await this.engagement.recordActivity(userId, date, now)
           : undefined,
     };
   }
@@ -295,9 +297,10 @@ export class MealsService {
   ): Promise<MealResponse> {
     const source = await this.findOwned(userId, input.sourceMealLogId);
     const timezone = await getUserTimezone(this.prisma, userId);
-    const loggedAt = input.loggedAt ? new Date(input.loggedAt) : new Date();
+    const now = new Date();
+    const loggedAt = input.loggedAt ? new Date(input.loggedAt) : now;
     const localDate = localDateOf(loggedAt, timezone);
-    const isBackfilled = this.backfillState(localDate, timezone);
+    const isBackfilled = this.backfillState(localDate, localDateOf(now, timezone));
 
     const row = await this.prisma.mealLog.create({
       data: {
@@ -332,7 +335,7 @@ export class MealsService {
       // XP comes only from real logging consistency, never from back-filling.
       rewards: isBackfilled
         ? undefined
-        : await this.engagement.recordActivity(userId, localDate),
+        : await this.engagement.recordActivity(userId, localDate, now),
     };
   }
 
@@ -357,8 +360,7 @@ export class MealsService {
    * user's timezone; the flag is never trusted from the client. Future days
    * are refused so logging cannot be rewarded before it happens.
    */
-  private backfillState(localDate: string, timezone: string): boolean {
-    const today = localDateOf(new Date(), timezone);
+  private backfillState(localDate: string, today: string): boolean {
     if (localDate > today)
       throw new BadRequestException(
         'Meals can be logged for today or earlier.',

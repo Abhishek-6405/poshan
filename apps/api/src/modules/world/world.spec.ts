@@ -16,6 +16,53 @@ import {
 import { WorldService } from './world.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
+describe('WorldService backfill eligibility', () => {
+  it('excludes a backfill on the current local date from coins and every meal-based quest', async () => {
+    const now = new Date('2026-12-09T20:00:00Z');
+    const meal = {
+      id: 'current', isBackfilled: false, mealType: 'LUNCH',
+      items: [{ proteinG: 20, food: { id: 'food', vegetableColors: ['GREEN'] } }],
+    };
+    const backfill = {
+      ...meal, id: 'backfill', isBackfilled: true, mealType: 'DINNER',
+      items: [{ proteinG: 90, food: { id: 'other', vegetableColors: ['RED'] } }],
+    };
+    const metrics = ['MEALS', 'MAIN_MEALS', 'PROTEIN', 'COLORS', 'VARIETY', 'WATER'];
+    const quests = metrics.map((metric) => ({
+      id: metric, questId: metric, target: metric === 'WATER' ? 500 : 100,
+      completedAt: null, quest: { metric, coinReward: 10, xpReward: 0 },
+    }));
+    const completedAt = new Date('2026-12-09T19:00:00Z');
+    const completed = { ...quests[0], id: 'earned', target: 2, completedAt };
+    const tx = {
+      userProfile: { findUnique: jest.fn().mockResolvedValue({ dietType: 'NON_VEGETARIAN' }) },
+      mealLog: { findMany: jest.fn().mockImplementation(async ({ where }) =>
+        [meal, backfill].filter((row) => where.isBackfilled === undefined || row.isBackfilled === where.isBackfilled)) },
+      coinLedger: { count: jest.fn().mockResolvedValue(0) },
+      macroTarget: { findFirst: jest.fn().mockResolvedValue(null) },
+      quest: { findMany: jest.fn().mockResolvedValue(metrics.map((metric) =>
+        ({ id: metric, metric, dietTypes: ['NON_VEGETARIAN'] }))) },
+      userQuest: { findMany: jest.fn().mockResolvedValueOnce(quests).mockResolvedValueOnce([...quests, completed]), update: jest.fn() },
+      waterLog: { findMany: jest.fn().mockResolvedValue([{ loggedAt: now, amountMl: 250 }]) },
+      buddyAdventure: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new WorldService({ userProfile: {
+      findUnique: jest.fn().mockResolvedValue({ timezone: 'Asia/Kathmandu' }),
+    } } as unknown as PrismaService);
+    jest.spyOn(service, 'withUser').mockImplementation(async (_userId, work) => work(tx as never));
+    const earn = jest.spyOn(service, 'earn').mockImplementation(async (_tx, _user, _date, key) => key !== 'quest:earned');
+    await service.sync('user', now);
+    expect(tx.mealLog.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ localDate: new Date('2026-12-10T00:00:00Z'), isBackfilled: false }),
+    }));
+    expect(earn.mock.calls.filter((call) => call[5] === 'MEAL').map((call) => call.slice(2, 5)))
+      .toEqual([['2026-12-10', 'meal:current', 10]]);
+    expect(tx.userQuest.update.mock.calls.map(([{ where, data }]) => [where.id, data.progress]))
+      .toEqual([['MEALS', 1], ['MAIN_MEALS', 1], ['PROTEIN', 20], ['COLORS', 1], ['VARIETY', 1], ['WATER', 250], ['earned', 2]]);
+    expect(tx.userQuest.update).toHaveBeenCalledWith({ where: { id: 'earned' }, data: { progress: 2, completedAt } });
+  });
+});
+
 describe('Coin ledger and server limits', () => {
   it('balances every earn and spend', () =>
     expect(coinBalance([{ amount: 10 }, { amount: 20 }, { amount: -25 }])).toBe(

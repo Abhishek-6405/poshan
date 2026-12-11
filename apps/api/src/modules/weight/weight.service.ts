@@ -37,7 +37,8 @@ export class WeightService {
     input: CreateWeightRequest,
   ): Promise<CreateWeightResponse> {
     const timezone = await getUserTimezone(this.prisma, userId);
-    const loggedAt = input.loggedAt ? new Date(input.loggedAt) : new Date();
+    const now = new Date();
+    const loggedAt = input.loggedAt ? new Date(input.loggedAt) : now;
     const localDate = localDateOf(loggedAt, timezone);
     const row = await this.prisma.weightLog.create({
       data: {
@@ -53,7 +54,10 @@ export class WeightService {
     return {
       weightLog: toWeightDto(row),
       trendWeightKg: roundKg(latest?.trendKg ?? row.weightKg),
-      rewards: await this.engagement.recordActivity(userId, localDate),
+      rewards:
+        localDate === localDateOf(now, timezone)
+          ? await this.engagement.recordActivity(userId, localDate, now)
+          : undefined,
     };
   }
 

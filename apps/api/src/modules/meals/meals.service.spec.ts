@@ -189,7 +189,7 @@ describe('MealsService', () => {
         items: [{ quickAdd: true, energyKcal: 180, proteinG: 0, carbsG: 0, fatG: 0 }],
       });
       expect(result.meal).toMatchObject({ localDate: '2026-12-10', isBackfilled: false });
-      expect(engagement.recordActivity).toHaveBeenCalledWith(USER_ID, '2026-12-10');
+      expect(engagement.recordActivity).toHaveBeenCalledWith(USER_ID, '2026-12-10', new Date());
       expect(result.rewards).toEqual(rewards);
     } finally {
       jest.useRealTimers();
@@ -400,6 +400,7 @@ describe('MealsService', () => {
   });
 
   describe('back-filled meals (XP only from real logging)', () => {
+    afterEach(() => jest.useRealTimers());
     it('a copy to a past day is flagged and earns no XP', async () => {
       prisma.mealLog.findFirst.mockResolvedValue(mealRow());
       const result = await service.logAgain(USER_ID, {
@@ -453,7 +454,26 @@ describe('MealsService', () => {
       expect(result.meal).not.toBeNull();
     });
 
-    it('editing a normal meal still awards XP for its day', async () => {
+    it('editing an originally on-time meal after local midnight updates nutrition without rewards', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-09-20T18:30:01Z'));
+      const original = mealRow();
+      const updated = mealRow({
+        items: [itemRow({ quantity: 1, gramsTotal: 40, energyKcal: 118.8 })],
+      });
+      prisma.mealLog.findFirst.mockResolvedValue(original);
+      prisma.mealLog.findUnique.mockResolvedValue(updated);
+      prisma.mealLog.findMany.mockResolvedValue([updated]);
+      const result = await service.update(USER_ID, MEAL_ID, {
+        items: [{ id: original.items[0].id, quantity: 1 }],
+      });
+      expect(result.meal).toMatchObject({ localDate: '2026-09-20', isBackfilled: false });
+      expect(result.day).toMatchObject({ date: '2026-09-20', totals: { energyKcal: 119 } });
+      expect(result.rewards).toBeUndefined();
+      expect(engagement.recordActivity).not.toHaveBeenCalled();
+    });
+
+    it('editing a normal meal on its current local day still evaluates rewards', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-09-20T18:29:59Z'));
       prisma.mealLog.findFirst.mockResolvedValue(mealRow());
       prisma.mealLog.findUnique.mockResolvedValue(mealRow());
       engagement.recordActivity.mockResolvedValue({ xpGained: 5 });
@@ -463,6 +483,7 @@ describe('MealsService', () => {
       expect(engagement.recordActivity).toHaveBeenCalledWith(
         USER_ID,
         '2026-09-20',
+        new Date(),
       );
       expect(result.rewards).toEqual({ xpGained: 5 });
     });

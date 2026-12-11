@@ -35,8 +35,8 @@ export class EngagementService {
     private readonly world: WorldService,
   ) {}
 
-  async today(userId: string): Promise<string> {
-    return localDateOf(new Date(), await getUserTimezone(this.prisma, userId));
+  async today(userId: string, now = new Date()): Promise<string> {
+    return localDateOf(now, await getUserTimezone(this.prisma, userId));
   }
 
   /** Recomputes the logging streak from history and stores the result. */
@@ -146,10 +146,17 @@ export class EngagementService {
   }
 
   /**
-   * Call after logging a meal or weight for `date`. Awards any new XP for that day
-   * (each kind at most once per day), updates the streak and reports a level-up.
+   * Evaluate current-day meal or weight activity, at most once per XP kind.
+   * Historical corrections do not trigger reward synchronization.
    */
-  async recordActivity(userId: string, date: string): Promise<Rewards> {
+  async recordActivity(
+    userId: string,
+    date: string,
+    now = new Date(),
+  ): Promise<Rewards | undefined> {
+    const today = await this.today(userId, now);
+    if (date !== today) return undefined;
+
     const previousQuestXp =
       (
         await this.prisma.coinLedger.aggregate({
@@ -157,14 +164,13 @@ export class EngagementService {
           _sum: { xpEarned: true },
         })
       )._sum.xpEarned ?? 0;
-    await this.world.sync(userId);
-    const today = await this.today(userId);
+    await this.world.sync(userId, now);
     const [facts, streak, before] = await Promise.all([
       this.dayFacts(userId, date),
       this.streak(userId, today),
       this.prisma.xpEvent.aggregate({ where: { userId }, _sum: { xp: true } }),
     ]);
-    const comeback = date === today && streak.comebackToday;
+    const comeback = streak.comebackToday;
     const earned = xpKindsForDay({ ...facts, comeback });
 
     const existing = await this.prisma.xpEvent.findMany({
@@ -185,9 +191,7 @@ export class EngagementService {
       });
     }
 
-    const todayFacts =
-      date === today ? facts : await this.dayFacts(userId, today);
-    const companion = await this.companion(userId, todayFacts);
+    const companion = await this.companion(userId, facts);
     const beforeStage = stageForXp(
       (before._sum.xp ?? 0) + previousQuestXp,
     ).stage;
