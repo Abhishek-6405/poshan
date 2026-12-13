@@ -1,4 +1,13 @@
 {
+  "I checked Food Log.": "मैंने भोजन लॉग देख लिया है।",
+  "The server did not confirm duplicate protection. Check Food Log and verify server support before sending another meal.": "सर्वर ने दोहरी प्रविष्टि से सुरक्षा की पुष्टि नहीं की। नया भोजन भेजने से पहले भोजन लॉग और सर्वर की सहायता जाँचें।",
+  "The original request was saved, but its meal is no longer in Food Log.": "मूल अनुरोध सहेजा गया था, लेकिन उसका भोजन अब भोजन लॉग में नहीं है।",
+  "The unresolved meal request was recovered.": "भोजन के लंबित अनुरोध की पुष्टि हो गई।",
+  "This request conflicts with a saved operation. Check Food Log before starting a new meal.": "यह अनुरोध एक सहेजे गए अनुरोध से मेल नहीं खाता। नया भोजन दर्ज करने से पहले भोजन लॉग देखें।",
+  "The intended logging date changed. Check Food Log before starting a new meal.": "भोजन दर्ज करने की तय तारीख बदल गई है। नया भोजन दर्ज करने से पहले भोजन लॉग देखें।",
+  "Your earlier meal may still be saved. Check your session before trying again.": "आपका पिछला भोजन शायद सहेजा जा चुका है। फिर से कोशिश करने से पहले अपना सत्र जाँचें।",
+  "Retry the same meal request": "उसी भोजन अनुरोध को फिर से भेजें",
+  "One copy is unresolved. Review it before continuing.": "एक कॉपी की पुष्टि बाकी है। आगे बढ़ने से पहले उसे जाँचें।",
   "If the date changed while saving, also check the next day.": "अगर सहेजते समय तारीख बदल गई हो, तो अगला दिन भी देखें।",
   "A meal is being saved.": "भोजन सहेजा जा रहा है।",
   "This meal may have been saved. Check Food Log before submitting again.": "यह भोजन शायद सहेजा जा चुका है। फिर से दर्ज करने से पहले भोजन लॉग देखें।",

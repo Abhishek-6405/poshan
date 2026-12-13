@@ -1,4 +1,13 @@
 {
+  "I checked Food Log.": "मी अन्न नोंद तपासली आहे.",
+  "The server did not confirm duplicate protection. Check Food Log and verify server support before sending another meal.": "सर्व्हरने दुहेरी नोंदीपासून संरक्षणाची पुष्टी केली नाही. नवीन जेवण पाठवण्यापूर्वी अन्न नोंद आणि सर्व्हरचे समर्थन तपासा.",
+  "The original request was saved, but its meal is no longer in Food Log.": "मूळ विनंती जतन झाली होती, पण ते जेवण आता अन्न नोंदीत नाही.",
+  "The unresolved meal request was recovered.": "प्रलंबित जेवणाच्या विनंतीची पुष्टी झाली.",
+  "This request conflicts with a saved operation. Check Food Log before starting a new meal.": "ही विनंती जतन केलेल्या विनंतीशी जुळत नाही. नवीन जेवण नोंदवण्यापूर्वी अन्न नोंद तपासा.",
+  "The intended logging date changed. Check Food Log before starting a new meal.": "जेवण नोंदवण्याची ठरलेली तारीख बदलली आहे. नवीन जेवण नोंदवण्यापूर्वी अन्न नोंद तपासा.",
+  "Your earlier meal may still be saved. Check your session before trying again.": "तुमचे आधीचे जेवण कदाचित जतन झाले आहे. पुन्हा प्रयत्न करण्यापूर्वी तुमचे सत्र तपासा.",
+  "Retry the same meal request": "तीच जेवणाची विनंती पुन्हा पाठवा",
+  "One copy is unresolved. Review it before continuing.": "एका प्रतीची पुष्टी बाकी आहे. पुढे जाण्यापूर्वी ती तपासा.",
   "If the date changed while saving, also check the next day.": "जतन करताना तारीख बदलली असेल, तर पुढचा दिवसही तपासा.",
   "A meal is being saved.": "जेवण जतन होत आहे.",
   "This meal may have been saved. Check Food Log before submitting again.": "हे जेवण कदाचित जतन झाले असेल. पुन्हा नोंद करण्यापूर्वी अन्न नोंद तपासा.",

@@ -41,9 +41,12 @@ function handlers(file, component, names, context) {
   return runInNewContext(outputText, context);
 }
 
-function fixture() {
-  const operations = createMealWrites();
+function fixture(keyed = false) {
+  const operations = createMealWrites({
+    enabled: keyed, auth: () => ({ account: "test-account", authenticated: true }),
+  });
   const writes = [];
+  const options = [];
   const rewards = [];
   const returnedDay = { date: loggingDay, timezone, totals: { energyKcal: 180 } };
   const summaries = createDaySummaryGate();
@@ -52,11 +55,12 @@ function fixture() {
   summaries.select(dateKey);
   const noop = () => {};
   const fail = (error) => { if (error) assert.fail(error); };
-  const write = async (body) => {
+  const write = async (body, keyedOptions) => {
     writes.push(body);
-    return { day: returnedDay, meal: null };
+    options.push(keyedOptions);
+    return { day: returnedDay, meal: null, ...(keyed && { idempotencyStatus: "replayed" }) };
   };
-  return { writes, rewards, totals, returnedDay, context: {
+  return { writes, options, rewards, totals, returnedDay, context: {
     loggingDay, timezone, targetDay: loggingDay, mealType: "BREAKFAST",
     mealWrite: (body, date, zone, call, options) => operations.write(body, date, zone, call, { ...options, now }),
     capture: () => () => true, MealWriteError, mealWriteStale,
@@ -88,6 +92,38 @@ test("Food Search default portion, detail and multi-select write once to the sel
   for (const write of state.writes) assert.equal(localDateOf(new Date(write.loggedAt), timezone), loggingDay);
   assert.deepEqual(state.totals, Array(4).fill(state.returnedDay));
   assert.deepEqual(state.rewards, Array(4).fill(undefined));
+});
+
+test("historical logger handlers forward keyed options and suppress deleted-replay reward feedback", async () => {
+  const state = fixture(true);
+  const noop = () => {};
+  const chosen = [
+    { suggestion: { food: { id: "food" } }, food: { id: "food" }, quantityText: "2", unitName: "piece" },
+  ];
+  const foodSearch = handlers("./FoodSearchPage.tsx", "FoodSearchPage", ["writeMeal"], state.context);
+  await assert.rejects(foodSearch.writeMeal({ mealType: "LUNCH", items: [] }), { kind: "stale" });
+  const recipes = handlers("../recipes/RecipesPages.tsx", "RecipesListPage", ["log"], {
+    ...state.context, setLogging: noop,
+  });
+  await recipes.log({ mealType: "LUNCH", items: [{ recipeId: "recipe", servings: 2 }] }, () => true);
+  const text = handlers("../today/TextLogBox.tsx", "TextLogBox", ["confirm"], {
+    ...state.context, createMeal: undefined, chosen, setRows: noop, setText: noop, onLogged: noop,
+  });
+  await text.confirm();
+  const photo = handlers("../ai/PhotoLogPage.tsx", "PhotoLogPage", ["confirm"], {
+    ...state.context, chosen, unresolvedIncluded: false, busy: false, logged: false, hasCookedItems: false,
+    setLogged: noop, successTimer: {}, loggingContext: { current: 0 }, window: { setTimeout: noop }, reduceMotion: true,
+  });
+  await photo.confirm();
+  const recent = handlers("../today/TodayPage.tsx", "RecentView", ["logAgain"], {
+    ...state.context, currentMealType: () => "BREAKFAST", setBusyId: noop,
+  });
+  await recent.logAgain({ id: "saved", items: [{ name: "Food" }] });
+  assert.equal(state.writes.length, 5);
+  assert.ok(state.options.every(option => option?.intendedDay === loggingDay));
+  assert.equal(new Set(state.options.map(option => option.idempotencyKey)).size, 5);
+  for (const body of state.writes) assert.equal(localDateOf(new Date(body.loggedAt), timezone), loggingDay);
+  assert.deepEqual(state.rewards, []);
 });
 
 test("Quick Add and both recipe modes share the dated Food Search completion path", async () => {

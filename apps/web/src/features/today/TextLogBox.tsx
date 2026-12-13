@@ -187,8 +187,8 @@ export function TextLogBox({
           addedFatGrams: r.addedFatGrams,
         })),
       };
-      const res = await (createMeal ? createMeal(body, current) : mealWrite(body, loggingDay, timezone, (request) => api.createMeal(request), { current }));
-      if (!current()) return;
+      const res = await (createMeal ? createMeal(body, current) : mealWrite(body, loggingDay, timezone, (request, keyed) => api.createMeal(request, keyed), { current }));
+      if (!current() || ("idempotencyStatus" in res && res.idempotencyStatus === "replayed")) return;
       onLogged(res.day);
       setRows(null);
       setText("");

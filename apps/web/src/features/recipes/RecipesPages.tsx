@@ -66,9 +66,10 @@ export function RecipesListPage() {
   }, []);
 
   async function log(body: CreateMealRequest, current: () => boolean) {
-    const res = await mealWrite(body, loggingDay, timezone, (request) => api.createMeal(request), { current });
+    const res = await mealWrite(body, loggingDay, timezone, (request, keyed) => api.createMeal(request, keyed), { current });
     if (!current()) return;
     setLogging(null);
+    if (res.idempotencyStatus === "replayed") return;
     announceRewards(res.rewards, cheer());
   }
 

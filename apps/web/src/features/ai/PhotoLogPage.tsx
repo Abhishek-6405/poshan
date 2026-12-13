@@ -615,8 +615,8 @@ export function PhotoLogPage() {
           quantity: Number(row.quantityText),
           unitName: row.unitName,
         })),
-      }, loggingDay, timezone, (request) => api.createMeal(request));
-      if (context !== loggingContext.current) return;
+      }, loggingDay, timezone, (request, keyed) => api.createMeal(request, keyed));
+      if (context !== loggingContext.current || result.idempotencyStatus === "replayed") return;
       announceRewards(result.rewards, cheer());
       setLogged(true);
       successTimer.current = window.setTimeout(

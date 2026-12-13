@@ -54,11 +54,20 @@ type CopyCheckpoint = {
   failed: number;
   target: CopyTarget;
   remainingIds: string[];
-  unresolved: boolean;
+  unresolvedId?: string;
 };
 let interruptedCopy: { session: number; sourceDate: string; checkpoint: CopyCheckpoint } | null = null;
 mealWrites.subscribe(() => {
   if (interruptedCopy?.session !== mealWrites.generation()) interruptedCopy = null;
+  const receipt = mealWrites.receipt();
+  if (interruptedCopy && receipt && interruptedCopy.checkpoint.unresolvedId === receipt.id &&
+      (receipt.phase === "confirmed" || mealWrites.get() === null)) {
+    const checkpoint = interruptedCopy.checkpoint;
+    interruptedCopy = { ...interruptedCopy, checkpoint: {
+      ...checkpoint, unresolvedId: undefined,
+      succeeded: checkpoint.succeeded + (receipt.phase === "confirmed" && receipt.notice !== "deleted" ? 1 : 0),
+    } };
+  }
 });
 
 export function TodayPage() {
@@ -154,6 +163,7 @@ function DayView({
   const location = useLocation();
   const writeStatus = useMealWriteStatus();
   const receipt = useMealWriteReceipt();
+  const adoptedReceipt = useRef(receipt?.summary ? receipt.id : undefined);
   const confirmedId = receipt?.phase === "confirmed" && receipt.date === date ? receipt.id : null;
   const reviewId = writeStatus && writeStatus !== "pending" &&
     writeStatus.phase === "ambiguous" && writeStatus.date === date ? writeStatus.id : null;
@@ -205,6 +215,10 @@ function DayView({
     let cancelled = false;
     const current = capture();
     const version = ++loadVersion.current;
+    if (receipt?.summary && adoptedReceipt.current !== receipt.id) {
+      adoptedReceipt.current = receipt.id;
+      if (receipt.summary.date === date && receipt.summary.timezone === timezone) setDay(receipt.summary);
+    }
     setError(null);
     void api.getDay(date).then((res) => {
       if (!cancelled && current() && version === loadVersion.current) {
@@ -368,8 +382,8 @@ function DayView({
         const res = await mealWrites.write({
           sourceMealLogId: meal.id,
           mealType: meal.mealType,
-        }, null, timezone, (body) => api.logMealAgain(body), {
-          lease, now, expectedDay: targetDate,
+        }, null, timezone, (body, keyed) => api.logMealAgain(body, keyed), {
+          lease, now, expectedDay: targetDate, kind: "LOG_AGAIN",
           copyTimestamp: target.kind === "date" ? copyTimestamp(meal.loggedAt, targetDate, timezone) : pinnedNow,
           label: meal.items.map((item) => item.name).join(", "),
         });
@@ -379,12 +393,13 @@ function DayView({
       }, current);
       if (session !== mealWrites.generation()) return;
       const remainingIds = result.remaining.map((meal) => meal.id);
+      const unresolved = mealWrites.get();
       const checkpoint = result.unresolved || remainingIds.length > 0 ? {
         succeeded: (copyFailure?.succeeded ?? 0) + result.succeeded.length,
         failed: remainingIds.length,
         target,
         remainingIds,
-        unresolved: !!result.unresolved || !!copyFailure?.unresolved,
+        unresolvedId: result.unresolved && unresolved && unresolved !== "pending" ? unresolved.id : undefined,
       } : null;
       interruptedCopy = checkpoint && { session, sourceDate: date, checkpoint };
       if (!current()) return;
@@ -569,7 +584,7 @@ function DayView({
                   value1: copyFailure.succeeded, value2: copyFailure.failed,
                 })}
               </p>
-              {copyFailure.unresolved && <p className="diary-copy-note">{t("One copy is unresolved and will not be retried.")}</p>}
+              {copyFailure.unresolvedId && <p className="diary-copy-note">{t("One copy is unresolved. Review it before continuing.")}</p>}
               {copyFailure.remainingIds.length > 0 && (
                 <button type="button" disabled={writeStatus !== null}
                   onClick={() => void runCopy(copyFailure.target, copyFailure.remainingIds)}>
@@ -748,8 +763,8 @@ function RecentView({ today, loggingDay }: { today: string; loggingDay: string |
       const res = await mealWrite({
         sourceMealLogId: meal.id,
         mealType: currentMealType(timezone),
-      }, loggingDay, timezone, (body) => api.logMealAgain(body), { current });
-      if (!current()) return;
+      }, loggingDay, timezone, (body, keyed) => api.logMealAgain(body, keyed), { current, kind: "LOG_AGAIN" });
+      if (!current() || res.idempotencyStatus === "replayed") return;
       if (res.meal) setMeals((prev) => (prev ? [res.meal!, ...prev] : prev));
       announceRewards(
         res.rewards,

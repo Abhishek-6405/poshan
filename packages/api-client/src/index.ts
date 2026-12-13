@@ -123,10 +123,15 @@ type AuthApiResponse = {
 };
 
 export class ApiHttpError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly code?: string) {
     super(message);
   }
 }
+
+export type MealWriteRequestOptions = { idempotencyKey: string; intendedDay: string };
+export type MealWriteResponse = MealResponse & { idempotencyStatus?: "created" | "replayed" };
+
+export class MealAcknowledgementError extends Error {}
 
 export class PoshanApiClient {
   private readonly baseUrl: string;
@@ -507,13 +512,8 @@ export class PoshanApiClient {
 
   // --- Meals ---
 
-  async createMeal(body: CreateMealRequest): Promise<MealResponse> {
-    const res = await this.request("/meals", {
-      method: "POST",
-      body,
-      auth: true,
-    });
-    return MealResponseSchema.parse(await res.json());
+  async createMeal(body: CreateMealRequest, options?: MealWriteRequestOptions): Promise<MealWriteResponse> {
+    return this.writeMeal("/meals", body, options);
   }
 
   async getDay(date: string): Promise<DaySummary> {
@@ -550,13 +550,28 @@ export class PoshanApiClient {
     return MealResponseSchema.parse(await res.json());
   }
 
-  async logMealAgain(body: LogAgainRequest): Promise<MealResponse> {
-    const res = await this.request("/meals/log-again", {
+  async logMealAgain(body: LogAgainRequest, options?: MealWriteRequestOptions): Promise<MealWriteResponse> {
+    return this.writeMeal("/meals/log-again", body, options);
+  }
+
+  private async writeMeal(
+    path: string, body: CreateMealRequest | LogAgainRequest, options?: MealWriteRequestOptions,
+  ): Promise<MealWriteResponse> {
+    const res = await this.request(path, {
       method: "POST",
       body,
       auth: true,
+      headers: options && {
+        "Idempotency-Key": options.idempotencyKey,
+        "Idempotency-Local-Date": options.intendedDay,
+      },
     });
-    return MealResponseSchema.parse(await res.json());
+    const status = options && res.headers.get("Idempotency-Status");
+    if (options && status !== "created" && status !== "replayed") throw new MealAcknowledgementError();
+    const meal = MealResponseSchema.parse(await res.json());
+    return options && (status === "created" || status === "replayed")
+      ? { ...meal, idempotencyStatus: status }
+      : meal;
   }
 
   async parseMealText(text: string): Promise<ParseMealTextResponse> {
@@ -992,10 +1007,12 @@ export class PoshanApiClient {
       method: string;
       body?: unknown;
       auth: boolean;
+      headers?: Record<string, string>;
     },
   ): Promise<Response> {
     const headers: Record<string, string> = {
       Accept: "application/json",
+      ...options.headers,
     };
     const isFormData =
       typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -1023,8 +1040,11 @@ export class PoshanApiClient {
 
     if (!res.ok) {
       let message = `Request failed (${res.status})`;
+      let code: string | undefined;
       try {
         const errJson: unknown = await res.json();
+        if (errJson && typeof errJson === "object" && "code" in errJson && typeof errJson.code === "string")
+          code = errJson.code;
         if (
           errJson &&
           typeof errJson === "object" &&
@@ -1043,7 +1063,7 @@ export class PoshanApiClient {
       } catch {
         // keep default message
       }
-      throw new ApiHttpError(message, res.status);
+      throw new ApiHttpError(message, res.status, code);
     }
 
     return res;

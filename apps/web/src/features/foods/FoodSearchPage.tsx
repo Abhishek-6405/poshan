@@ -41,7 +41,7 @@ import { defaultPortionKcal, defaultQuantityFor } from "./portion.ts";
 import { RecipeLogSheet } from "./RecipeLogSheet.tsx";
 import { FoodIcon } from "../../components/FoodIcon.tsx";
 import { QuickAddForm } from "./FoodEntryForms.tsx";
-import { MealWriteError, MealWriteFeedback, mealWriteStale, useMealWrite, useMealWriteScope, useMealWriteStatus } from "../../lib/meal-write.ts";
+import { MealWriteError, MealWriteFeedback, mealWriteStale, useMealWrite, useMealWriteReceipt, useMealWriteScope, useMealWriteStatus } from "../../lib/meal-write.ts";
 import { createDaySummaryGate, dateRoute, dateText, loggingDate, validLoggingDate } from "../today/diary.ts";
 import { TextLogBox } from "../today/TextLogBox.tsx";
 import { LOGGER_TABS, loggerTabFromParam, type LoggerTab } from "./logger-tabs.ts";
@@ -82,6 +82,8 @@ export function FoodSearchPage() {
   useLocale();
   const mealWrite = useMealWrite();
   const capture = useMealWriteScope();
+  const receipt = useMealWriteReceipt();
+  const adoptedReceipt = useRef(receipt?.summary ? receipt.id : undefined);
   const writeBlocked = useMealWriteStatus() !== null;
   const [params, setParams] = useSearchParams();
   const { key: routeKey } = useLocation();
@@ -119,12 +121,21 @@ export function FoodSearchPage() {
     return summaries.cancelReads;
   }, [refreshTotals, routeKey, summaries]);
 
+  useEffect(() => {
+    if (!receipt?.summary || adoptedReceipt.current === receipt.id) return;
+    adoptedReceipt.current = receipt.id;
+    const summary = receipt?.summary;
+    if (summary?.date === targetDay && summary.timezone === timezone) {
+      summaries.cancelReads();
+      setDaySummary(summary);
+    }
+  }, [receipt, summaries, targetDay, timezone]);
+
   async function writeMeal(body: CreateMealRequest, current?: () => boolean) {
     const screen = capture();
     let complete: ReturnType<typeof summaries.startWrite>;
-    const result = await mealWrite(body, loggingDay, timezone, (request) => {
-      complete = summaries.startWrite(dateKey);
-      return api.createMeal(request);
+    const result = await mealWrite(body, loggingDay, timezone, (request, keyed) => api.createMeal(request, keyed), {
+      onSend: () => { complete = summaries.startWrite(dateKey); },
     }).catch((error: unknown) => {
       if (error instanceof MealWriteError && error.kind === "ambiguous") refreshTotals();
       throw error;
@@ -139,7 +150,7 @@ export function FoodSearchPage() {
         setDaySummary(result.day);
       }
     }
-    if (current?.() === false) throw new MealWriteError("stale");
+    if (current?.() === false || result.idempotencyStatus === "replayed") throw new MealWriteError("stale");
     return result;
   }
   async function reloadHistory() {

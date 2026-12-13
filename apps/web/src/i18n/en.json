@@ -1,4 +1,13 @@
 {
+  "I checked Food Log.": "I checked Food Log.",
+  "The server did not confirm duplicate protection. Check Food Log and verify server support before sending another meal.": "The server did not confirm duplicate protection. Check Food Log and verify server support before sending another meal.",
+  "The original request was saved, but its meal is no longer in Food Log.": "The original request was saved, but its meal is no longer in Food Log.",
+  "The unresolved meal request was recovered.": "The unresolved meal request was recovered.",
+  "This request conflicts with a saved operation. Check Food Log before starting a new meal.": "This request conflicts with a saved operation. Check Food Log before starting a new meal.",
+  "The intended logging date changed. Check Food Log before starting a new meal.": "The intended logging date changed. Check Food Log before starting a new meal.",
+  "Your earlier meal may still be saved. Check your session before trying again.": "Your earlier meal may still be saved. Check your session before trying again.",
+  "Retry the same meal request": "Retry the same meal request",
+  "One copy is unresolved. Review it before continuing.": "One copy is unresolved. Review it before continuing.",
   "If the date changed while saving, also check the next day.": "If the date changed while saving, also check the next day.",
   "A meal is being saved.": "A meal is being saved.",
   "This meal may have been saved. Check Food Log before submitting again.": "This meal may have been saved. Check Food Log before submitting again.",
