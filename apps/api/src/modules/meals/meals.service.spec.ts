@@ -1,8 +1,10 @@
+import type { MealWriteOperation, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EngagementService } from '../engagement/engagement.service';
 import { RecipesService } from '../recipes/recipes.service';
 import { MealsService } from './meals.service';
 import type { MealTextParser } from './parser/meal-text-parser.interface';
+import type { MealWriteInput } from './meal-write-request';
 
 const USER_ID = '11111111-1111-1111-1111-111111111111';
 const MEAL_ID = '22222222-2222-2222-2222-222222222222';
@@ -37,7 +39,7 @@ function mealRow(overrides: Record<string, unknown> = {}) {
     localDate: new Date('2026-09-20T00:00:00.000Z'),
     isBackfilled: false,
     notes: null,
-    deletedAt: null,
+    deletedAt: null as Date | null,
     createdAt: new Date(),
     updatedAt: new Date(),
     items: [itemRow()],
@@ -487,5 +489,292 @@ describe('MealsService', () => {
       );
       expect(result.rewards).toEqual({ xpGained: 5 });
     });
+  });
+});
+
+describe('MealsService keyed writes', () => {
+  const key = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const otherKey = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const otherUser = '66666666-6666-4666-8666-666666666666';
+  const loggedAt = '2026-12-11T18:25:00.000Z';
+  const target = '2026-12-11';
+  const headers = { key, intendedDay: target };
+  const input: MealWriteInput = {
+    operation: 'CREATE',
+    body: {
+      mealType: 'LUNCH',
+      loggedAt,
+      items: [{ quickAdd: true, energyKcal: 235, proteinG: 10, carbsG: 20, fatG: 5 }],
+    },
+  };
+  const copy: MealWriteInput = {
+    operation: 'LOG_AGAIN',
+    body: { sourceMealLogId: MEAL_ID, loggedAt },
+  };
+
+  function setup() {
+    const receipts = new Map<string, MealWriteOperation>();
+    const meals = new Map<string, ReturnType<typeof mealRow>>();
+    const keyFor = ({ userId, key }: { userId: string; key: string }) => `${userId}/${key}`;
+    const source = jest.fn().mockResolvedValue(mealRow());
+    const profile = jest.fn().mockResolvedValue({ timezone: 'Asia/Kolkata', katoriSize: 'MEDIUM' });
+    const recipe = jest.fn().mockResolvedValue({
+      name: 'Dosa', perServing: { grams: 100, energyKcal: 160, proteinG: 10, carbsG: 21, fatG: 4 },
+    });
+    const engagement = { recordActivity: jest.fn().mockResolvedValue({ xpGained: 10 }) };
+    const txCreate = jest.fn(({ data }: { data: Prisma.MealLogUncheckedCreateInput }) => {
+      const items = data.items?.create;
+      const row = mealRow({
+        ...data,
+        id: `00000000-0000-4000-8000-${String(txCreate.mock.calls.length).padStart(12, '0')}`,
+        items: (Array.isArray(items) ? items : [items]).map((item) => itemRow({ ...item })),
+      });
+      return row;
+    });
+    const rootCreate = jest.fn();
+    const findDay = jest.fn(async ({ where }: {
+      where: { userId: string; localDate: Date };
+    }) => [...meals.values()].filter(
+      row => row.userId === where.userId && row.localDate.getTime() === where.localDate.getTime() && !row.deletedAt,
+    ));
+    let previousTransaction = Promise.resolve();
+    const claim = jest.fn();
+    const link = jest.fn();
+    type Claim = Omit<MealWriteOperation, 'mealId' | 'createdAt'>;
+    type Where = { userId_key: { userId: string; key: string } };
+    const findReceipt = jest.fn(async ({ where }: { where: Where }) =>
+      receipts.get(keyFor(where.userId_key)) ?? null,
+    );
+    const txLookups = {
+      userProfile: { findUnique: profile },
+      food: { findMany: jest.fn() },
+      recipe: { findFirst: jest.fn() },
+    };
+    const transaction = jest.fn((work: (tx: unknown) => Promise<unknown>) => {
+      // Serialize claims in the mock and publish writes only when the callback succeeds.
+      const pending = previousTransaction.then(async () => {
+        let pendingReceipt: MealWriteOperation | undefined;
+        let pendingMeal: ReturnType<typeof mealRow> | undefined;
+        const result = await work({
+          ...txLookups,
+          mealWriteOperation: {
+            createMany: ({ data, skipDuplicates }: { data: Claim; skipDuplicates: boolean }) => {
+              claim({ data, skipDuplicates });
+              if (receipts.has(keyFor(data))) return { count: 0 };
+              pendingReceipt = { ...data, mealId: null, createdAt: new Date() };
+              return { count: 1 };
+            },
+            update: ({ where, data }: { where: Where; data: { mealId: string } }) => {
+              link({ where, data });
+              if (!pendingReceipt) throw new Error('Link called without a claim');
+              pendingReceipt.mealId = data.mealId;
+              return pendingReceipt;
+            },
+          },
+          mealLog: {
+            findFirst: source,
+            create: (args: { data: Prisma.MealLogUncheckedCreateInput }) => {
+              pendingMeal = txCreate(args);
+              return pendingMeal;
+            },
+          },
+        });
+        if (pendingReceipt) receipts.set(keyFor(pendingReceipt), pendingReceipt);
+        if (pendingMeal) meals.set(pendingMeal.id, pendingMeal);
+        return result;
+      });
+      previousTransaction = pending.then(() => undefined, () => undefined);
+      return pending;
+    });
+    const prisma = {
+      $transaction: transaction,
+      userProfile: { findUnique: profile },
+      mealWriteOperation: { findUnique: findReceipt },
+      mealLog: { findMany: findDay, create: rootCreate },
+      dayStatus: { findUnique: jest.fn().mockResolvedValue(null) },
+      macroTarget: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    return {
+      service: new MealsService(prisma as unknown as PrismaService, { forLogging: recipe } as unknown as RecipesService,
+        { parse: jest.fn() }, engagement as unknown as EngagementService),
+      engagement, meals, receipts, profile, source, recipe, txCreate, claim, link,
+      transaction, txLookups, findDay, findReceipt, rootCreate,
+    };
+  }
+
+  beforeEach(() => jest.useFakeTimers().setSystemTime(new Date('2026-12-11T18:29:00.000Z')));
+  afterEach(() => jest.useRealTimers());
+
+  it('persists a current-day create, snapshot, and receipt together, then evaluates rewards once', async () => {
+    const f = setup();
+    const result = await f.service.writeKeyed(USER_ID, input, headers);
+    expect(result).toMatchObject({ status: 'created', body: {
+      day: { date: target, totals: { energyKcal: 235 } }, rewards: { xpGained: 10 },
+    } });
+    expect(f.claim).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
+    expect(f.txCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ isBackfilled: false, loggedAt: new Date(loggedAt) }),
+    }));
+    expect(f.link).toHaveBeenCalledTimes(1);
+    expect([...f.receipts.values()][0]).toMatchObject({ userId: USER_ID, mealId: result.body.meal?.id, operation: 'CREATE' });
+    expect(f.rootCreate).not.toHaveBeenCalled();
+    expect(f.engagement.recordActivity).toHaveBeenCalledWith(USER_ID, target, new Date());
+  });
+
+  it('arbitrates concurrent matching requests and allows identical meals under another key', async () => {
+    const f = setup();
+    const [first, second] = await Promise.all([
+      f.service.writeKeyed(USER_ID, input, headers),
+      f.service.writeKeyed(USER_ID, input, headers),
+    ]);
+    expect([first.status, second.status]).toEqual(['created', 'replayed']);
+    expect(first.body.meal?.id).toBe(second.body.meal?.id);
+    expect(second.body).not.toHaveProperty('rewards');
+    expect(f.claim).toHaveBeenCalledTimes(2);
+    expect(f.txCreate).toHaveBeenCalledTimes(1);
+    expect(f.engagement.recordActivity).toHaveBeenCalledTimes(1);
+    await f.service.writeKeyed(USER_ID, input, { ...headers, key: otherKey });
+    expect(f.meals.size).toBe(2);
+  });
+
+  it('returns conflicts for concurrent or later drift in payload or endpoint', async () => {
+    const f = setup();
+    const changed: MealWriteInput = { ...input, body: { ...input.body, mealType: 'SNACK' } };
+    const [first, second] = await Promise.allSettled([
+      f.service.writeKeyed(USER_ID, input, headers),
+      f.service.writeKeyed(USER_ID, changed, headers),
+    ]);
+    expect(first.status).toBe('fulfilled');
+    expect(second).toMatchObject({ status: 'rejected', reason: {
+      status: 409, response: { code: 'MEAL_IDEMPOTENCY_CONFLICT' },
+    } });
+    await expect(f.service.writeKeyed(USER_ID, copy, headers)).rejects.toMatchObject({
+      status: 409, response: { code: 'MEAL_IDEMPOTENCY_CONFLICT' },
+    });
+    expect(f.txCreate).toHaveBeenCalledTimes(1);
+    expect(f.source).not.toHaveBeenCalled();
+  });
+
+  it('scopes the receipt and the returned diary to the authenticated account', async () => {
+    const f = setup();
+    const a = await f.service.writeKeyed(USER_ID, input, headers);
+    const b = await f.service.writeKeyed(otherUser, input, headers);
+    expect(b.status).toBe('created');
+    expect(b.body.meal?.id).not.toBe(a.body.meal?.id);
+    expect(b.body.day.meals.map(meal => meal.id)).toEqual([b.body.meal?.id]);
+    expect(f.receipts.size).toBe(2);
+  });
+
+  it('keeps the frozen date and skips engagement if the first request arrives after midnight', async () => {
+    jest.setSystemTime(new Date('2026-12-11T18:31:00Z'));
+    const f = setup();
+    const first = await f.service.writeKeyed(USER_ID, input, headers);
+    const replay = await f.service.writeKeyed(USER_ID, input, headers);
+    expect(first.body.meal).toMatchObject({ localDate: target, isBackfilled: true, loggedAt });
+    expect(replay.body.day).toMatchObject({ date: target, totals: { energyKcal: 235 } });
+    expect(replay.body).not.toHaveProperty('rewards');
+    expect(f.engagement.recordActivity).not.toHaveBeenCalled();
+  });
+
+  it('rejects a changed intended day or a future day before committing', async () => {
+    const f = setup();
+    await expect(f.service.writeKeyed(USER_ID, input, { ...headers, intendedDay: '2026-12-12' }))
+      .rejects.toMatchObject({ status: 409, response: { code: 'MEAL_LOGGING_DATE_CHANGED' } });
+    await expect(f.service.writeKeyed(USER_ID, {
+      ...input, body: { ...input.body, loggedAt: '2026-12-12T12:00:00Z' },
+    }, { key })).rejects.toMatchObject({ status: 400 });
+    expect(f.receipts.size).toBe(0);
+    expect(f.meals.size).toBe(0);
+    expect(f.txCreate).not.toHaveBeenCalled();
+  });
+
+  it('copies owned source snapshots once and replays after source deletion and timezone change', async () => {
+    const f = setup();
+    const first = await f.service.writeKeyed(USER_ID, copy, headers);
+    expect(first.body.meal).toMatchObject({ mealType: 'LUNCH', totals: { energyKcal: 238 } });
+    expect(f.source).toHaveBeenCalledWith(expect.objectContaining({
+      where: { userId: USER_ID, id: MEAL_ID, deletedAt: null },
+    }));
+    f.source.mockResolvedValue(null);
+    f.profile.mockResolvedValue({ timezone: 'Asia/Tokyo' });
+    jest.setSystemTime(new Date('2026-12-12T01:00:00Z'));
+    const replay = await f.service.writeKeyed(USER_ID, copy, headers);
+    expect(replay).toMatchObject({ status: 'replayed', body: {
+      meal: { id: first.body.meal?.id, localDate: target },
+      day: { date: target, timezone: 'Asia/Tokyo' },
+    } });
+    expect(f.source).toHaveBeenCalledTimes(1);
+    expect(f.engagement.recordActivity).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves recipes through the transaction and replays the saved snapshot after recipe change', async () => {
+    const f = setup();
+    const recipeInput: MealWriteInput = {
+      ...input, body: { ...input.body, items: [{ recipeId: FOOD_ID, servings: 1 }] },
+    };
+    const first = await f.service.writeKeyed(USER_ID, recipeInput, headers);
+    expect(f.recipe).toHaveBeenCalledWith(USER_ID, FOOD_ID, expect.objectContaining(f.txLookups));
+    expect(first.body.meal?.items[0].name).toBe('Dosa');
+    f.recipe.mockRejectedValue(new Error('Recipe changed or removed'));
+    const replay = await f.service.writeKeyed(USER_ID, recipeInput, headers);
+    expect(replay.body.meal).toEqual(first.body.meal);
+    expect(f.recipe).toHaveBeenCalledTimes(1);
+  });
+
+  it('replays edited entries, soft deletion and hard-delete tombstones with current totals', async () => {
+    const f = setup();
+    const first = await f.service.writeKeyed(USER_ID, input, headers);
+    const id = first.body.meal!.id;
+    const row = f.meals.get(id)!;
+    row.items[0].energyKcal = 300;
+    const edited = await f.service.writeKeyed(USER_ID, input, headers);
+    expect(edited.body.meal?.totals.energyKcal).toBe(300);
+    expect(edited.body.day.totals.energyKcal).toBe(300);
+    f.meals.set(id, { ...row, deletedAt: new Date() });
+    const soft = await f.service.writeKeyed(USER_ID, input, headers);
+    expect(soft.body).toMatchObject({ meal: null, day: { date: target, totals: { energyKcal: 0 } } });
+    f.meals.delete(id);
+    // Simulate the approved ON DELETE SET NULL action.
+    [...f.receipts.values()][0].mealId = null;
+    const hard = await f.service.writeKeyed(USER_ID, input, headers);
+    expect(hard).toEqual(soft);
+    expect(f.receipts.size).toBe(1);
+    expect(f.txCreate).toHaveBeenCalledTimes(1);
+    expect(f.engagement.recordActivity).toHaveBeenCalledTimes(1);
+  });
+
+  it('rolls back a claimed operation on an unrelated unique failure and allows the same key to retry', async () => {
+    const f = setup();
+    const unrelated = Object.assign(new Error('Unrelated constraint'), { code: 'P2002' });
+    f.link.mockImplementationOnce(() => { throw unrelated; });
+    await expect(f.service.writeKeyed(USER_ID, input, headers)).rejects.toBe(unrelated);
+    expect(f.receipts.size).toBe(0);
+    expect(f.meals.size).toBe(0);
+    expect(f.engagement.recordActivity).not.toHaveBeenCalled();
+    await expect(f.service.writeKeyed(USER_ID, input, headers)).resolves.toMatchObject({ status: 'created' });
+  });
+
+  it.each(['summary', 'rewards', 'discarded response'])('replays after a post-commit %s failure', async (step) => {
+    const f = setup();
+    if (step === 'summary') f.findDay.mockRejectedValueOnce(new Error('Summary failed'));
+    if (step === 'rewards') f.engagement.recordActivity.mockRejectedValueOnce(new Error('Reward step failed'));
+    const first = f.service.writeKeyed(USER_ID, input, headers);
+    if (step === 'discarded response') await first;
+    else await expect(first).rejects.toThrow();
+    const replay = await f.service.writeKeyed(USER_ID, input, headers);
+    expect(replay).toMatchObject({ status: 'replayed', body: { meal: { localDate: target } } });
+    expect(replay.body).not.toHaveProperty('rewards');
+    expect(f.receipts.size).toBe(1);
+    expect(f.txCreate).toHaveBeenCalledTimes(1);
+    expect(f.engagement.recordActivity).toHaveBeenCalledTimes(step === 'summary' ? 0 : 1);
+  });
+
+  it('fails without unkeyed fallback if the lost claim has no readable winner', async () => {
+    const f = setup();
+    f.transaction.mockResolvedValueOnce(null);
+    await expect(f.service.writeKeyed(USER_ID, input, headers)).rejects.toMatchObject({ status: 503 });
+    expect(f.findReceipt).toHaveBeenCalledTimes(2);
+    expect(f.rootCreate).not.toHaveBeenCalled();
+    expect(f.txCreate).not.toHaveBeenCalled();
   });
 });

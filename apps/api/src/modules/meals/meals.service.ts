@@ -1,9 +1,12 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
+import type { MealWriteOperation, Prisma } from '@prisma/client';
 import {
   daysBetween,
   foodIcon,
@@ -27,6 +30,7 @@ import {
   type ParseMealTextResponse,
   type UpdateMealRequest,
 } from '@poshan/shared';
+import { hashMealWrite, type MealWriteHeaders, type MealWriteInput } from './meal-write-request';
 import { fromDbDate, gramsPerUnitFor, toDbDate } from '../../common/local-date';
 import { getUserTimezone } from '../../common/user-timezone';
 import { getKatoriSize } from '../../common/katori-preference';
@@ -96,47 +100,133 @@ export class MealsService {
     const loggedAt = input.loggedAt ? new Date(input.loggedAt) : now;
     const localDate = localDateOf(loggedAt, timezone);
     const isBackfilled = this.backfillState(localDate, localDateOf(now, timezone));
-    const items = await this.buildItems(userId, input.items);
-    if (input.cookingOilGrams) {
-      items.push(
-        itemData(
-          {
-            foodId: null,
-            recipeId: null,
-            nameSnapshot: 'Cooking oil / ghee',
-            quantity: input.cookingOilGrams,
-            unitName: 'g',
-          },
-          {
-            grams: input.cookingOilGrams,
-            energyKcal: input.cookingOilGrams * 9,
-            proteinG: 0,
-            carbsG: 0,
-            fatG: input.cookingOilGrams,
-          },
-        ),
-      );
-    }
+    const data = await this.createData(userId, input, loggedAt, localDate, isBackfilled);
+    const row = await this.prisma.mealLog.create({ data, include: mealInclude });
+    return this.finishWrite(userId, row, localDate, isBackfilled, now);
+  }
 
-    const row = await this.prisma.mealLog.create({
-      data: {
-        userId,
-        mealType: input.mealType,
-        loggedAt,
-        localDate: toDbDate(localDate),
-        isBackfilled,
-        notes: input.notes ?? null,
-        items: { create: items },
-      },
-      include: mealInclude,
-    });
+  async writeKeyed(
+    userId: string,
+    input: MealWriteInput,
+    headers: MealWriteHeaders,
+  ): Promise<{ status: 'created' | 'replayed'; body: MealResponse }> {
+    const loggedAt = new Date(input.body.loggedAt ?? NaN);
+    if (!Number.isFinite(loggedAt.getTime()))
+      throw new BadRequestException('Keyed meal writes require an explicit loggedAt');
+
+    const now = new Date();
+    const identity = { userId, key: headers.key };
+    const where = { userId_key: identity };
+    const requestHash = hashMealWrite(input, headers.intendedDay);
+    const existing = await this.prisma.mealWriteOperation.findUnique({ where });
+    if (existing)
+      return this.replayWrite(userId, existing, input.operation, requestHash);
+
+    const committed = await this.prisma.$transaction(async (tx) => {
+      const timezone = await getUserTimezone(tx, userId);
+      const localDate = localDateOf(loggedAt, timezone);
+      // The claim has no mealId, so only the composite key can collide here.
+      const claim = await tx.mealWriteOperation.createMany({
+        data: { ...identity, operation: input.operation, requestHash, localDate: toDbDate(localDate) },
+        skipDuplicates: true,
+      });
+      if (claim.count === 0) return null;
+
+      if (headers.intendedDay !== undefined && headers.intendedDay !== localDate)
+        throw new ConflictException({
+          code: 'MEAL_LOGGING_DATE_CHANGED',
+          message: 'The logging date changed. Review the intended day before submitting again.',
+        });
+      const isBackfilled = this.backfillState(localDate, localDateOf(now, timezone));
+      const data = input.operation === 'CREATE'
+        ? await this.createData(userId, input.body, loggedAt, localDate, isBackfilled, tx)
+        : this.copyData(
+          userId, input.body, await this.findOwned(userId, input.body.sourceMealLogId, tx),
+          loggedAt, localDate, isBackfilled,
+        );
+      const row = await tx.mealLog.create({ data, include: mealInclude });
+      await tx.mealWriteOperation.update({ where, data: { mealId: row.id } });
+      return { row, localDate, isBackfilled };
+    }, { isolationLevel: 'ReadCommitted' });
+
+    if (!committed) {
+      const winner = await this.prisma.mealWriteOperation.findUnique({ where });
+      if (!winner) throw new ServiceUnavailableException('Meal write could not be confirmed. Try the same request again.');
+      return this.replayWrite(userId, winner, input.operation, requestHash);
+    }
+    return {
+      status: 'created',
+      body: await this.finishWrite(userId, committed.row, committed.localDate, committed.isBackfilled, now),
+    };
+  }
+
+  private async replayWrite(
+    userId: string,
+    receipt: MealWriteOperation,
+    operation: MealWriteInput['operation'],
+    requestHash: string,
+  ): Promise<{ status: 'replayed'; body: MealResponse }> {
+    if (receipt.operation !== operation || receipt.requestHash !== requestHash)
+      throw new ConflictException({
+        code: 'MEAL_IDEMPOTENCY_CONFLICT',
+        message: 'This operation key is already associated with a different meal request.',
+      });
+    const day = await this.getDay(userId, fromDbDate(receipt.localDate));
+    return {
+      status: 'replayed',
+      body: { day, meal: day.meals.find((meal) => meal.id === receipt.mealId) ?? null },
+    };
+  }
+
+  private async finishWrite(
+    userId: string,
+    row: Prisma.MealLogGetPayload<{ include: typeof mealInclude }>,
+    localDate: string,
+    isBackfilled: boolean,
+    now: Date,
+  ): Promise<MealResponse> {
     return {
       meal: toMealDto(row),
       day: await this.getDay(userId, localDate),
-      // XP comes only from real logging consistency, never from back-filling.
-      rewards: isBackfilled
-        ? undefined
-        : await this.engagement.recordActivity(userId, localDate, now),
+      rewards: isBackfilled ? undefined : await this.engagement.recordActivity(userId, localDate, now),
+    };
+  }
+
+  private async createData(
+    userId: string,
+    input: CreateMealRequest,
+    loggedAt: Date,
+    localDate: string,
+    isBackfilled: boolean,
+    prisma: Pick<Prisma.TransactionClient, 'food' | 'recipe' | 'userProfile'> = this.prisma,
+  ): Promise<Prisma.MealLogUncheckedCreateInput> {
+    const items = await this.buildItems(userId, input.items, prisma);
+    if (input.cookingOilGrams) {
+      items.push(itemData(
+        {
+          foodId: null,
+          recipeId: null,
+          nameSnapshot: 'Cooking oil / ghee',
+          quantity: input.cookingOilGrams,
+          unitName: 'g',
+        },
+        {
+          grams: input.cookingOilGrams,
+          energyKcal: input.cookingOilGrams * 9,
+          proteinG: 0,
+          carbsG: 0,
+          fatG: input.cookingOilGrams,
+        },
+      ));
+    }
+    return {
+      userId,
+      mealType: input.mealType,
+      loggedAt,
+      localDate: toDbDate(localDate),
+      isBackfilled,
+      notes: input.notes ?? null,
+      items: { create: items },
     };
   }
 
@@ -302,40 +392,42 @@ export class MealsService {
     const localDate = localDateOf(loggedAt, timezone);
     const isBackfilled = this.backfillState(localDate, localDateOf(now, timezone));
 
-    const row = await this.prisma.mealLog.create({
-      data: {
-        userId,
-        mealType: input.mealType ?? source.mealType,
-        loggedAt,
-        localDate: toDbDate(localDate),
-        isBackfilled,
-        notes: source.notes,
-        items: {
-          create: source.items.map((item) => ({
-            ...itemData(
-              {
-                foodId: item.foodId,
-                recipeId: item.recipeId,
-                nameSnapshot: item.nameSnapshot,
-                quantity: item.quantity,
-                unitName: item.unitName,
-              },
-              itemSnapshot(item),
-            ),
-            iconSnapshot: item.iconSnapshot,
-            isQuickAdd: item.isQuickAdd,
-          })),
-        },
-      },
-      include: mealInclude,
-    });
+    const data = this.copyData(userId, input, source, loggedAt, localDate, isBackfilled);
+    const row = await this.prisma.mealLog.create({ data, include: mealInclude });
+    return this.finishWrite(userId, row, localDate, isBackfilled, now);
+  }
+
+  private copyData(
+    userId: string,
+    input: LogAgainRequest,
+    source: Prisma.MealLogGetPayload<{ include: typeof mealInclude }>,
+    loggedAt: Date,
+    localDate: string,
+    isBackfilled: boolean,
+  ): Prisma.MealLogUncheckedCreateInput {
     return {
-      meal: toMealDto(row),
-      day: await this.getDay(userId, localDate),
-      // XP comes only from real logging consistency, never from back-filling.
-      rewards: isBackfilled
-        ? undefined
-        : await this.engagement.recordActivity(userId, localDate, now),
+      userId,
+      mealType: input.mealType ?? source.mealType,
+      loggedAt,
+      localDate: toDbDate(localDate),
+      isBackfilled,
+      notes: source.notes,
+      items: {
+        create: source.items.map((item) => ({
+          ...itemData(
+            {
+              foodId: item.foodId,
+              recipeId: item.recipeId,
+              nameSnapshot: item.nameSnapshot,
+              quantity: item.quantity,
+              unitName: item.unitName,
+            },
+            itemSnapshot(item),
+          ),
+          iconSnapshot: item.iconSnapshot,
+          isQuickAdd: item.isQuickAdd,
+        })),
+      },
     };
   }
 
@@ -346,8 +438,11 @@ export class MealsService {
     return { suggestions: await this.parser.parse(userId, text) };
   }
 
-  private async findOwned(userId: string, id: string) {
-    const meal = await this.prisma.mealLog.findFirst({
+  private async findOwned(
+    userId: string, id: string,
+    prisma: Pick<Prisma.TransactionClient, 'mealLog'> = this.prisma,
+  ) {
+    const meal = await prisma.mealLog.findFirst({
       where: { id, userId, deletedAt: null },
       include: mealInclude,
     });
@@ -385,11 +480,12 @@ export class MealsService {
   private async buildItems(
     userId: string,
     inputs: MealItemInput[],
+    prisma: Pick<Prisma.TransactionClient, 'food' | 'recipe' | 'userProfile'>,
   ): Promise<ItemData[]> {
-    const size = await getKatoriSize(this.prisma, userId);
+    const size = await getKatoriSize(prisma, userId);
     const foodIds = inputs.flatMap((i) => ('foodId' in i ? [i.foodId] : []));
     const foods = foodIds.length
-      ? await this.prisma.food.findMany({
+      ? await prisma.food.findMany({
           where: {
             id: { in: foodIds },
             deletedAt: null,
@@ -419,7 +515,7 @@ export class MealsService {
         continue;
       }
       if ('recipeId' in input) {
-        const recipe = await this.recipes.forLogging(userId, input.recipeId);
+        const recipe = await this.recipes.forLogging(userId, input.recipeId, prisma);
         items.push(
           itemData(
             {

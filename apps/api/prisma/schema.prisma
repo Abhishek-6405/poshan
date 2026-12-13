@@ -77,6 +77,11 @@ enum MealType {
   OTHER
 }
 
+enum MealWriteKind {
+  CREATE
+  LOG_AGAIN
+}
+
 enum QuestType {
   DAILY
   WEEKLY
@@ -158,6 +163,7 @@ model User {
   tdeeEstimates      TdeeEstimate[]
   macroTargets       MacroTarget[]
   mealLogs           MealLog[]
+  mealWriteOperations MealWriteOperation[]
   waterLogs          WaterLog[]
   moodCheckins       MoodCheckin[]
   recipes            Recipe[]
@@ -452,9 +458,25 @@ model MealLog {
   items        MealLogItem[]
   photos       MealPhoto[]
   moodCheckins MoodCheckin[]
+  writeOperation MealWriteOperation?
 
   @@index([userId, loggedAt])
   @@index([userId, localDate])
+}
+
+model MealWriteOperation {
+  userId      String
+  key         String        @db.VarChar(36)
+  operation   MealWriteKind
+  requestHash String        @db.VarChar(67)
+  localDate   DateTime      @db.Date
+  mealId      String?       @unique
+  createdAt   DateTime      @default(now())
+
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  meal MealLog? @relation(fields: [mealId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@id([userId, key])
 }
 
 model MealLogItem {

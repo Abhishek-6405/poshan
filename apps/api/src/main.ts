@@ -14,6 +14,7 @@ async function bootstrap() {
   app.enableCors({
     origin: process.env.APP_URL ?? 'http://localhost:5173',
     credentials: true,
+    exposedHeaders: ['Idempotency-Status'],
   });
 
   const port = Number(process.env.API_PORT ?? process.env.PORT ?? 3000);

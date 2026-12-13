@@ -211,13 +211,18 @@ export class RecipesService {
   async forLogging(
     userId: string,
     id: string,
+    prisma: Pick<Prisma.TransactionClient, 'recipe'> = this.prisma,
   ): Promise<{ name: string; perServing: NutritionSnapshot }> {
-    const row = await this.findOwned(userId, id);
+    const row = await this.findOwned(userId, id, prisma);
     return { name: row.name, perServing: exactNutrition(row).perServing };
   }
 
-  private async findOwned(userId: string, id: string): Promise<RecipeRow> {
-    const row = await this.prisma.recipe.findFirst({
+  private async findOwned(
+    userId: string,
+    id: string,
+    prisma: Pick<Prisma.TransactionClient, 'recipe'> = this.prisma,
+  ): Promise<RecipeRow> {
+    const row = await prisma.recipe.findFirst({
       where: { id, userId, deletedAt: null },
       include: recipeInclude,
     });

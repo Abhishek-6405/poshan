@@ -4,11 +4,15 @@ import {
   Delete,
   Get,
   HttpCode,
+  HttpException,
+  InternalServerErrorException,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -32,6 +36,8 @@ import {
   type AuthRequestUser,
 } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import type { Request, Response } from 'express';
+import { parseMealWriteHeaders, type MealWriteInput } from './meal-write-request';
 import { MealsService } from './meals.service';
 
 @Controller('meals')
@@ -54,16 +60,38 @@ export class MealsController {
     @CurrentUser() user: AuthRequestUser,
     @Body(new ZodValidationPipe(CreateMealRequestSchema))
     body: CreateMealRequest,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.meals.create(user.userId, body);
+    return this.write(user.userId, { operation: 'CREATE', body }, request, response);
   }
 
   @Post('log-again')
   logAgain(
     @CurrentUser() user: AuthRequestUser,
     @Body(new ZodValidationPipe(LogAgainRequestSchema)) body: LogAgainRequest,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.meals.logAgain(user.userId, body);
+    return this.write(user.userId, { operation: 'LOG_AGAIN', body }, request, response);
+  }
+
+  private async write(userId: string, input: MealWriteInput, request: Request, response: Response) {
+    const headers = parseMealWriteHeaders(request.rawHeaders, input.body.loggedAt);
+    if (!headers) {
+      return input.operation === 'CREATE'
+        ? this.meals.create(userId, input.body)
+        : this.meals.logAgain(userId, input.body);
+    }
+    try {
+      const result = await this.meals.writeKeyed(userId, input, headers);
+      response.setHeader('Idempotency-Status', result.status);
+      return result.body;
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      // The default exception logger can print ORM invocation arguments.
+      throw new InternalServerErrorException('Meal write could not be confirmed. Try the same request again.');
+    }
   }
 
   @Post('parse-text')
