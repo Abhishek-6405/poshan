@@ -258,6 +258,7 @@
   "Photo scan": "Photo scan",
   "{{value1}} / {{value2}} kcal": "{{value1}} / {{value2}} kcal",
   "Today's calories · open Food Log": "Today's calories · open Food Log",
+  "Calories for {{date}} · open Food Log": "Calories for {{date}} · open Food Log",
   "{{value1}} left": "{{value1}} left",
   "Scan results": "Scan results",
   "+ Add item": "+ Add item",

@@ -392,7 +392,11 @@ export function FoodSearchPage() {
           type="button"
           className="logger-totals"
           onClick={() => navigate(diaryRoute)}
-          aria-label={t("Today's calories · open Food Log")}
+          aria-label={targetDay === today
+            ? t("Today's calories · open Food Log")
+            : t("Calories for {{date}} · open Food Log", {
+                date: dateText(targetDay, locale(), { day: "numeric", month: "long", year: "numeric" }),
+              })}
         >
           {!daySummary
             ? "…"

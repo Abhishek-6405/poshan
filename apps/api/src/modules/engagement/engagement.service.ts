@@ -11,12 +11,11 @@ import {
   type CompanionView,
   type Rewards,
   type StreakState,
-  type XpKind,
 } from '@poshan/shared';
 import { fromDbDate, toDbDate } from '../../common/local-date';
 import { getUserTimezone } from '../../common/user-timezone';
 import { PrismaService } from '../../prisma/prisma.service';
-import { WorldService } from '../world/world.service';
+import { WorldService, type WorldTx } from '../world/world.service';
 
 const LOGGING_STREAK = 'logging';
 
@@ -72,9 +71,9 @@ export class EngagementService {
     return state;
   }
 
-  async dayFacts(userId: string, date: string): Promise<DayFacts> {
+  async dayFacts(userId: string, date: string, tx: WorldTx = this.prisma): Promise<DayFacts> {
     const [meals, target, weighIns] = await Promise.all([
-      this.prisma.mealLog.findMany({
+      tx.mealLog.findMany({
         // Facts feed XP rules; back-filled meals must not earn for past days.
         where: {
           userId,
@@ -85,12 +84,12 @@ export class EngagementService {
         },
         select: { mealType: true, items: { select: { proteinG: true } } },
       }),
-      this.prisma.macroTarget.findFirst({
+      tx.macroTarget.findFirst({
         where: { userId, weekStartDate: { lte: toDbDate(date) } },
         orderBy: { weekStartDate: 'desc' },
         select: { proteinG: true },
       }),
-      this.prisma.weightLog.count({
+      tx.weightLog.count({
         where: { userId, localDate: toDbDate(date), deletedAt: null },
       }),
     ]);
@@ -108,15 +107,22 @@ export class EngagementService {
 
   /** Mango's view: XP comes only from stored consistency events. */
   async companion(userId: string, facts: DayFacts): Promise<CompanionView> {
-    const [sum, state, questXp] = await Promise.all([
-      this.prisma.xpEvent.aggregate({ where: { userId }, _sum: { xp: true } }),
-      this.prisma.companionState.findUnique({ where: { userId } }),
-      this.prisma.coinLedger.aggregate({
-        where: { userId },
-        _sum: { xpEarned: true },
-      }),
+    return this.world.withUser(userId, (tx) => this.companionLocked(tx, userId, facts));
+  }
+
+  private async totalXp(tx: WorldTx, userId: string): Promise<number> {
+    const [activity, quests] = await Promise.all([
+      tx.xpEvent.aggregate({ where: { userId }, _sum: { xp: true } }),
+      tx.coinLedger.aggregate({ where: { userId }, _sum: { xpEarned: true } }),
     ]);
-    const xp = (sum._sum.xp ?? 0) + (questXp._sum.xpEarned ?? 0);
+    return (activity._sum.xp ?? 0) + (quests._sum.xpEarned ?? 0);
+  }
+
+  private async companionLocked(tx: WorldTx, userId: string, facts: DayFacts): Promise<CompanionView> {
+    const [xp, state] = await Promise.all([
+      this.totalXp(tx, userId),
+      tx.companionState.findUnique({ where: { userId } }),
+    ]);
     const stage = stageForXp(xp);
     const mood = companionMood({
       loggedToday: facts.mealsLogged > 0,
@@ -127,7 +133,7 @@ export class EngagementService {
         facts.proteinTargetG && facts.proteinEatenG >= facts.proteinTargetG,
       ),
     });
-    await this.prisma.companionState.upsert({
+    await tx.companionState.upsert({
       where: { userId },
       update: { xp, stage: stage.stage, mood },
       create: { userId, xp, stage: stage.stage, mood },
@@ -157,56 +163,38 @@ export class EngagementService {
     const today = await this.today(userId, now);
     if (date !== today) return undefined;
 
-    const previousQuestXp =
-      (
-        await this.prisma.coinLedger.aggregate({
-          where: { userId },
-          _sum: { xpEarned: true },
-        })
-      )._sum.xpEarned ?? 0;
-    await this.world.sync(userId, now);
-    const [facts, streak, before] = await Promise.all([
-      this.dayFacts(userId, date),
-      this.streak(userId, today),
-      this.prisma.xpEvent.aggregate({ where: { userId }, _sum: { xp: true } }),
-    ]);
-    const comeback = streak.comebackToday;
-    const earned = xpKindsForDay({ ...facts, comeback });
-
-    const existing = await this.prisma.xpEvent.findMany({
-      where: { userId, localDate: toDbDate(date) },
-      select: { kind: true },
+    const streak = await this.streak(userId, today);
+    return this.world.withUser(userId, async (tx) => {
+      const beforeStage = stageForXp(await this.totalXp(tx, userId)).stage;
+      await this.world.syncLocked(tx, userId, now);
+      const facts = await this.dayFacts(userId, date, tx);
+      const candidates = xpKindsForDay({ ...facts, comeback: streak.comebackToday });
+      const inserted = candidates.length
+        ? await tx.xpEvent.createManyAndReturn({
+            data: candidates.map((kind) => ({
+              userId,
+              kind,
+              localDate: toDbDate(date),
+              xp: XP_RULES[kind],
+            })),
+            skipDuplicates: true,
+            select: { kind: true, xp: true },
+          })
+        : [];
+      const kinds = candidates.filter((kind) => inserted.some((event) => event.kind === kind));
+      const companion = await this.companionLocked(tx, userId, facts);
+      return {
+        xpGained: inserted.reduce((sum, event) => sum + event.xp, 0),
+        kinds,
+        levelUp:
+          companion.stage > beforeStage
+            ? { stage: companion.stage, stageName: companion.stageName }
+            : null,
+        comeback: kinds.includes('COMEBACK'),
+        message: rewardMessage(kinds),
+        streak: toStreakSummary(streak),
+        companion,
+      };
     });
-    const have = new Set(existing.map((e) => e.kind));
-    const fresh: XpKind[] = earned.filter((k) => !have.has(k));
-    if (fresh.length) {
-      await this.prisma.xpEvent.createMany({
-        data: fresh.map((kind) => ({
-          userId,
-          kind,
-          localDate: toDbDate(date),
-          xp: XP_RULES[kind],
-        })),
-        skipDuplicates: true,
-      });
-    }
-
-    const companion = await this.companion(userId, facts);
-    const beforeStage = stageForXp(
-      (before._sum.xp ?? 0) + previousQuestXp,
-    ).stage;
-    const xpGained = fresh.reduce((s, k) => s + XP_RULES[k], 0);
-    return {
-      xpGained,
-      kinds: fresh,
-      levelUp:
-        companion.stage > beforeStage
-          ? { stage: companion.stage, stageName: companion.stageName }
-          : null,
-      comeback: fresh.includes('COMEBACK'),
-      message: rewardMessage(fresh),
-      streak: toStreakSummary(streak),
-      companion,
-    };
   }
 }

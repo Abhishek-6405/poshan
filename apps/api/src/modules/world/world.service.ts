@@ -99,194 +99,198 @@ export class WorldService {
   }
 
   async sync(userId: string, now = new Date()) {
-    const { date, timezone } = await this.context(userId, now);
-    await this.withUser(userId, async (tx) => {
-      const profile = await tx.userProfile.findUnique({ where: { userId } });
-      const diet = profile?.dietType ?? 'NON_VEGETARIAN';
-      const meals = await tx.mealLog.findMany({
-        where: {
+    await this.withUser(userId, (tx) => this.syncLocked(tx, userId, now));
+  }
+
+  /** Synchronize inside the transaction already holding the user's reward lock. */
+  async syncLocked(tx: WorldTx, userId: string, now: Date) {
+    const timezone = await getUserTimezone(tx, userId);
+    const date = localDateOf(now, timezone);
+    const profile = await tx.userProfile.findUnique({ where: { userId } });
+    const diet = profile?.dietType ?? 'NON_VEGETARIAN';
+    const meals = await tx.mealLog.findMany({
+      where: {
+        userId,
+        localDate: toDbDate(date),
+        deletedAt: null,
+        isBackfilled: false,
+        loggedAt: { lte: now },
+      },
+      include: {
+        items: {
+          include: {
+            food: true,
+            recipe: { include: { ingredients: { include: { food: true } } } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    const nonempty = meals.filter((meal) => meal.items.length > 0);
+    let awarded = await tx.coinLedger.count({
+      where: { userId, localDate: toDbDate(date), reason: 'MEAL' },
+    });
+    for (const meal of nonempty) {
+      if (awarded >= WORLD_RULES.mealDailyCap) break;
+      if (
+        await this.earn(
+          tx,
           userId,
-          localDate: toDbDate(date),
-          deletedAt: null,
-          isBackfilled: false,
-          loggedAt: { lte: now },
-        },
-        include: {
-          items: {
-            include: {
-              food: true,
-              recipe: { include: { ingredients: { include: { food: true } } } },
-            },
-          },
-        },
-        orderBy: { createdAt: 'asc' },
-      });
-      const nonempty = meals.filter((meal) => meal.items.length > 0);
-      let awarded = await tx.coinLedger.count({
-        where: { userId, localDate: toDbDate(date), reason: 'MEAL' },
-      });
-      for (const meal of nonempty) {
-        if (awarded >= WORLD_RULES.mealDailyCap) break;
-        if (
-          await this.earn(
-            tx,
-            userId,
-            date,
-            `meal:${meal.id}`,
-            WORLD_RULES.mealCoins,
-            'MEAL',
-          )
+          date,
+          `meal:${meal.id}`,
+          WORLD_RULES.mealCoins,
+          'MEAL',
         )
-          awarded++;
-      }
-      const target = await tx.macroTarget.findFirst({
-        where: { userId, weekStartDate: { lte: toDbDate(date) } },
-        orderBy: { weekStartDate: 'desc' },
-      });
-      const pool = (
-        await tx.quest.findMany({
-          where: { type: 'DAILY', code: { startsWith: 'daily-' } },
-          orderBy: { code: 'asc' },
-        })
-      ).filter((quest) => quest.dietTypes.includes(diet));
-      if (pool.length < 3)
-        throw new BadRequestException('Please run the world seed first');
-      const first = pool.find((quest) => quest.metric === 'MEALS')!;
-      const rest = pool.filter((quest) => quest.id !== first.id);
-      const rotation = puzzleOrdinal(now, timezone, rest.length);
-      const chosen = [
-        first,
-        rest[rotation],
-        rest[(rotation + 2) % rest.length],
-      ];
-      const assigned = await tx.userQuest.findMany({
-        where: { userId, periodKey: date },
-        select: { questId: true },
-      });
-      for (const quest of chosen) {
-        if (assigned.length >= 3) break;
-        if (assigned.some((row) => row.questId === quest.id)) continue;
-        await tx.userQuest.upsert({
-          where: {
-            userId_questId_periodKey: {
-              userId,
-              questId: quest.id,
-              periodKey: date,
-            },
-          },
-          update: {},
-          create: {
+      )
+        awarded++;
+    }
+    const target = await tx.macroTarget.findFirst({
+      where: { userId, weekStartDate: { lte: toDbDate(date) } },
+      orderBy: { weekStartDate: 'desc' },
+    });
+    const pool = (
+      await tx.quest.findMany({
+        where: { type: 'DAILY', code: { startsWith: 'daily-' } },
+        orderBy: { code: 'asc' },
+      })
+    ).filter((quest) => quest.dietTypes.includes(diet));
+    if (pool.length < 3)
+      throw new BadRequestException('Please run the world seed first');
+    const first = pool.find((quest) => quest.metric === 'MEALS')!;
+    const rest = pool.filter((quest) => quest.id !== first.id);
+    const rotation = puzzleOrdinal(now, timezone, rest.length);
+    const chosen = [
+      first,
+      rest[rotation],
+      rest[(rotation + 2) % rest.length],
+    ];
+    const assigned = await tx.userQuest.findMany({
+      where: { userId, periodKey: date },
+      select: { questId: true },
+    });
+    for (const quest of chosen) {
+      if (assigned.length >= 3) break;
+      if (assigned.some((row) => row.questId === quest.id)) continue;
+      await tx.userQuest.upsert({
+        where: {
+          userId_questId_periodKey: {
             userId,
             questId: quest.id,
             periodKey: date,
-            target:
-              quest.metric === 'PROTEIN'
-                ? (target?.proteinG ?? quest.target)
-                : quest.target,
-          },
-        });
-        assigned.push({ questId: quest.id });
-      }
-      const foods = nonempty
-        .flatMap((meal) =>
-          meal.items.flatMap((item) =>
-            item.food
-              ? [item.food]
-              : (item.recipe?.ingredients.map(
-                  (ingredient) => ingredient.food,
-                ) ?? []),
-          ),
-        )
-        .filter((food) => matchesDiet(food, diet));
-      const colors = new Set(foods.flatMap((food) => food.vegetableColors));
-      const water = await tx.waterLog.findMany({
-        where: {
-          userId,
-          loggedAt: {
-            gte: new Date(toDbDate(date).getTime() - 86400000),
-            lte: now,
           },
         },
+        update: {},
+        create: {
+          userId,
+          questId: quest.id,
+          periodKey: date,
+          target:
+            quest.metric === 'PROTEIN'
+              ? (target?.proteinG ?? quest.target)
+              : quest.target,
+        },
       });
-      const facts: QuestFacts = {
-        meals: nonempty.length,
-        mainMeals: new Set(
-          nonempty
-            .filter((meal) =>
-              ['BREAKFAST', 'LUNCH', 'DINNER'].includes(meal.mealType),
-            )
-            .map((meal) => meal.mealType),
-        ).size,
-        protein: nonempty.reduce(
-          (sum, meal) =>
-            sum +
-            meal.items.reduce((subtotal, item) => subtotal + item.proteinG, 0),
-          0,
+      assigned.push({ questId: quest.id });
+    }
+    const foods = nonempty
+      .flatMap((meal) =>
+        meal.items.flatMap((item) =>
+          item.food
+            ? [item.food]
+            : (item.recipe?.ingredients.map(
+                (ingredient) => ingredient.food,
+              ) ?? []),
         ),
-        waterMl: water
-          .filter((log) => localDateOf(log.loggedAt, timezone) === date)
-          .reduce((sum, log) => sum + log.amountMl, 0),
-        colors: colors.size,
-        foods: new Set(foods.map((food) => food.id)).size,
-      };
-      const quests = await tx.userQuest.findMany({
-        where: { userId, periodKey: date },
-        include: { quest: true },
-      });
-      for (const row of quests) {
-        const progress = row.completedAt
-          ? row.target
-          : questProgress(
-              QuestMetricSchema.parse(row.quest.metric),
-              row.target,
-              facts,
-            );
-        const complete = progress >= row.target;
-        if (complete)
-          await this.earn(
-            tx,
-            userId,
-            date,
-            `quest:${row.id}`,
-            row.quest.coinReward,
-            'QUEST',
-            row.quest.xpReward,
-          );
-        await tx.userQuest.update({
-          where: { id: row.id },
-          data: {
-            progress,
-            completedAt: complete ? (row.completedAt ?? now) : null,
-          },
-        });
-      }
-      const adventure = await tx.buddyAdventure.findFirst({
-        where: { userId, collectedAt: null },
-        orderBy: { startedAt: 'desc' },
-      });
-      if (adventure) {
-        const mealCount = await tx.mealLog.count({
-          where: {
-            userId,
-            deletedAt: null,
-            createdAt: { gte: adventure.startedAt, lte: now },
-            loggedAt: { gte: adventure.startedAt, lte: now },
-            items: { some: {} },
-          },
-        });
-        const reductions = Math.max(
-          adventure.reductions,
-          Math.min(WORLD_RULES.maxShortenings, mealCount),
-        );
-        await tx.buddyAdventure.update({
-          where: { id: adventure.id },
-          data: {
-            reductions,
-            returnsAt: adventureReturn(adventure.startedAt, reductions),
-          },
-        });
-      }
+      )
+      .filter((food) => matchesDiet(food, diet));
+    const colors = new Set(foods.flatMap((food) => food.vegetableColors));
+    const water = await tx.waterLog.findMany({
+      where: {
+        userId,
+        loggedAt: {
+          gte: new Date(toDbDate(date).getTime() - 86400000),
+          lte: now,
+        },
+      },
     });
+    const facts: QuestFacts = {
+      meals: nonempty.length,
+      mainMeals: new Set(
+        nonempty
+          .filter((meal) =>
+            ['BREAKFAST', 'LUNCH', 'DINNER'].includes(meal.mealType),
+          )
+          .map((meal) => meal.mealType),
+      ).size,
+      protein: nonempty.reduce(
+        (sum, meal) =>
+          sum +
+          meal.items.reduce((subtotal, item) => subtotal + item.proteinG, 0),
+        0,
+      ),
+      waterMl: water
+        .filter((log) => localDateOf(log.loggedAt, timezone) === date)
+        .reduce((sum, log) => sum + log.amountMl, 0),
+      colors: colors.size,
+      foods: new Set(foods.map((food) => food.id)).size,
+    };
+    const quests = await tx.userQuest.findMany({
+      where: { userId, periodKey: date },
+      include: { quest: true },
+    });
+    for (const row of quests) {
+      const progress = row.completedAt
+        ? row.target
+        : questProgress(
+            QuestMetricSchema.parse(row.quest.metric),
+            row.target,
+            facts,
+          );
+      const complete = progress >= row.target;
+      if (complete)
+        await this.earn(
+          tx,
+          userId,
+          date,
+          `quest:${row.id}`,
+          row.quest.coinReward,
+          'QUEST',
+          row.quest.xpReward,
+        );
+      await tx.userQuest.update({
+        where: { id: row.id },
+        data: {
+          progress,
+          completedAt: complete ? (row.completedAt ?? now) : null,
+        },
+      });
+    }
+    const adventure = await tx.buddyAdventure.findFirst({
+      where: { userId, collectedAt: null },
+      orderBy: { startedAt: 'desc' },
+    });
+    if (adventure) {
+      const mealCount = await tx.mealLog.count({
+        where: {
+          userId,
+          deletedAt: null,
+          createdAt: { gte: adventure.startedAt, lte: now },
+          loggedAt: { gte: adventure.startedAt, lte: now },
+          items: { some: {} },
+        },
+      });
+      const reductions = Math.max(
+        adventure.reductions,
+        Math.min(WORLD_RULES.maxShortenings, mealCount),
+      );
+      await tx.buddyAdventure.update({
+        where: { id: adventure.id },
+        data: {
+          reductions,
+          returnsAt: adventureReturn(adventure.startedAt, reductions),
+        },
+      });
+    }
   }
 
   async state(userId: string): Promise<WorldState> {
