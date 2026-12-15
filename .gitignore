@@ -17,6 +17,11 @@ packages/*/dist/
 .env.*.local
 apps/api/.env
 apps/web/.env
+*.dump
+*.dump.partial
+poshan-backup.key
+database-backup/.*.pending
+database-backup/.publication.lock
 
 # IDE / OS
 .idea/

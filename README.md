@@ -14,49 +14,9 @@ AI-powered nutrition & fitness tracking — eat smarter without feeling like hom
 | Shared   | Zod schemas & constants (`@poshan/shared`) |
 | Monorepo | pnpm workspaces + Turborepo                |
 
-## Prerequisites
+## Windows setup and database restore
 
-- Node.js 20+
-- pnpm 9+ (`npm install -g pnpm`)
-- Git
-- PostgreSQL (needed from Step C onward)
-- Redis (needed when caching/streaks land)
-
-## Setup
-
-```bash
-# From repo root
-pnpm install
-
-# Copy env template (fill secrets locally; never commit .env)
-copy .env.example .env
-# macOS/Linux: cp .env.example .env
-
-# Build shared packages once (also runs via pnpm prepare)
-pnpm --filter @poshan/shared build
-pnpm --filter @poshan/api-client build
-```
-
-## Database
-
-Requires PostgreSQL with `DATABASE_URL` set in `.env`.
-
-```bash
-# Apply migrations
-pnpm db:migrate
-
-# Show SQL difference: live DB vs schema.prisma (read-only, safe)
-pnpm db:diff
-
-# Seed Indian foods + streak kinds + companion defaults (safe to re-run)
-pnpm db:seed
-
-# Browse data in Prisma Studio (http://localhost:5555)
-pnpm db:studio
-
-# Wipe DB and re-apply migrations + seed
-pnpm db:reset
-```
+Follow the [Windows setup guide](SETUP.md) to install Node.js 24, pnpm 12.6.0, and PostgreSQL 18, configure the local checkout, and restore the [encrypted database snapshot](database-backup/README.md) into an empty database.
 
 ## Khel Games
 
@@ -102,7 +62,9 @@ types keep the SVG renderer. The GLB is built locally from Mixamo FBX sources,
 kept outside this repository. With Blender 5.2 installed, run from the repo root:
 
 ```powershell
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b --python scripts/build-orange-buddy.py -- 'D:\Development\poshan-assets' 'apps/web/public/buddies/orange/orange.glb'
+$blender = (Get-Command blender.exe).Source # Or use the path to your Blender executable.
+$orangeSources = Read-Host 'Directory containing the original Orange FBX files'
+& $blender -b --python scripts/build-orange-buddy.py -- $orangeSources 'apps/web/public/buddies/orange/orange.glb'
 pnpm --dir apps/web exec gltf-transform optimize public/buddies/orange/orange.glb public/buddies/orange/orange-final.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify true --simplify-ratio 0.8 --simplify-error 0.001 --meshopt-level high
 Move-Item apps/web/public/buddies/orange/orange-final.glb apps/web/public/buddies/orange/orange.glb -Force
 ```
